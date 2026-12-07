@@ -1,11 +1,12 @@
-import { ArrowLeft, Ban, Printer, Undo2 } from 'lucide-react'
+import { ArrowLeft, Ban, Download, FileCheck2, Printer, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { useContainers, useSale, useSaleReturns } from '../api/queries'
+import { downloadInvoice, useContainers, useSale, useSaleReturns } from '../api/queries'
 import type { SaleResponse } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { isZero } from '../features/pos/totals'
+import { IssueInvoiceForm } from '../features/invoices/IssueInvoiceForm'
 import { CancelForm } from '../features/sales/CancelForm'
 import { ReturnForm } from '../features/sales/ReturnForm'
 import { REFUND_LABEL, refundedByLine, type SaleReturn } from '../features/sales/returns'
@@ -60,6 +61,7 @@ function SaleView({ sale }: { sale: SaleResponse }) {
   const names = new Map((containers.data ?? []).map((c) => [c.id, c.name]))
   const [cancelling, setCancelling] = useState(false)
   const [returning, setReturning] = useState(false)
+  const [invoicing, setInvoicing] = useState(false)
   const cancelled = sale.status === 'cancelled'
   const returns = useSaleReturns(sale.id)
   const hasReturns = sale.lines.some((l) => l.returned_quantity > 0)
@@ -77,7 +79,7 @@ function SaleView({ sale }: { sale: SaleResponse }) {
             {sale.customer_name ?? 'Client anonyme'} · vendeur : {sale.seller_name}
           </p>
         </div>
-        <div className="flex gap-2 print:hidden">
+        <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="secondary" onClick={() => window.print()}>
             <Printer className="size-4" aria-hidden /> Imprimer
           </Button>
@@ -86,7 +88,12 @@ function SaleView({ sale }: { sale: SaleResponse }) {
               <Undo2 className="size-4" aria-hidden /> Retour
             </Button>
           )}
-          {manager && !cancelled && !hasReturns && (
+          {!cancelled && !hasReturns && !sale.invoice_id && (
+            <Button variant="secondary" onClick={() => setInvoicing(true)}>
+              <FileCheck2 className="size-4" aria-hidden /> Facturer
+            </Button>
+          )}
+          {manager && !cancelled && !hasReturns && !sale.invoice_id && (
             <Button variant="secondary" className="text-red-700!" onClick={() => setCancelling(true)}>
               <Ban className="size-4" aria-hidden /> Annuler
             </Button>
@@ -101,6 +108,17 @@ function SaleView({ sale }: { sale: SaleResponse }) {
             {sale.cancelled_by_name && ` par ${sale.cancelled_by_name}`}
           </p>
           {sale.cancel_reason && <p>Motif : {sale.cancel_reason}</p>}
+        </div>
+      )}
+
+      {sale.invoice_id && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 print:hidden">
+          <span>
+            Facture <strong>{sale.invoice_number}</strong> émise (figée)
+          </span>
+          <Button variant="secondary" onClick={() => sale.invoice_id && downloadInvoice(sale.invoice_id)}>
+            <Download className="size-4" aria-hidden /> PDF
+          </Button>
         </div>
       )}
 
@@ -179,6 +197,10 @@ function SaleView({ sale }: { sale: SaleResponse }) {
         {returning && returns.data && (
           <ReturnForm sale={sale} refunded={refundedByLine(returns.data)} onDone={() => setReturning(false)} />
         )}
+      </Sheet>
+
+      <Sheet open={invoicing} onOpenChange={setInvoicing} title={`Facturer ${sale.number}`}>
+        {invoicing && <IssueInvoiceForm sale={sale} onDone={() => setInvoicing(false)} />}
       </Sheet>
 
       <Sheet open={cancelling} onOpenChange={setCancelling} title={`Annuler ${sale.number}`}>

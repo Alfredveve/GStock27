@@ -34,7 +34,7 @@ fn format_of(p: ExportFormatParam) -> ExportFormat {
 }
 
 /// Nom de fichier sûr (ASCII alphanumérique, `-`, `_`).
-fn safe(s: &str) -> String {
+pub fn safe(s: &str) -> String {
     s.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
@@ -160,6 +160,9 @@ pub async fn sales(
         columns,
         rows,
         totals: Some(totals),
+        summary: vec![],
+        notes: vec![],
+        portrait: false,
     };
     let stem = format!("ventes-{code}-{slug}-{}", period.from.format("%Y%m%d"));
     file(&table, format, stem)
@@ -228,6 +231,9 @@ pub async fn stock(
             Cell::Empty,
             Cell::Money(value),
         ]),
+        summary: vec![],
+        notes: vec![],
+        portrait: false,
     };
     file(
         &table,

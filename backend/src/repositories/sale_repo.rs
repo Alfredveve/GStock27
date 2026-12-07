@@ -331,11 +331,12 @@ pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<SaleSummary>, sqlx::
 pub async fn names(conn: &mut PgConnection, sale_id: Uuid) -> Result<SaleNames, sqlx::Error> {
     sqlx::query_as::<_, SaleNames>(
         "SELECT u.full_name AS seller_name, c.name AS customer_name, \
-                x.full_name AS cancelled_by_name \
+                x.full_name AS cancelled_by_name, i.id AS invoice_id, i.number AS invoice_number \
          FROM sales s \
          JOIN users u ON u.id = s.seller_id \
          LEFT JOIN customers c ON c.id = s.customer_id \
          LEFT JOIN users x ON x.id = s.cancelled_by \
+         LEFT JOIN invoices i ON i.sale_id = s.id \
          WHERE s.id = $1",
     )
     .bind(sale_id)

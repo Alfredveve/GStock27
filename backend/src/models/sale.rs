@@ -136,4 +136,6 @@ pub struct SaleNames {
     pub seller_name: String,
     pub customer_name: Option<String>,
     pub cancelled_by_name: Option<String>,
+    pub invoice_id: Option<Uuid>,
+    pub invoice_number: Option<String>,
 }

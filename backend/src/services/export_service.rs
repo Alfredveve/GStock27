@@ -54,6 +54,12 @@ pub struct Table {
     pub columns: Vec<Column>,
     pub rows: Vec<Vec<Cell>>,
     pub totals: Option<Vec<Cell>>,
+    /// Lignes après le total (même grille, police normale) : récapitulatif d'un document.
+    pub summary: Vec<Vec<Cell>>,
+    /// Texte libre en fin de document (PDF : sous le tableau ; Excel : sous le tableau).
+    pub notes: Vec<String>,
+    /// PDF A4 portrait (documents) plutôt que paysage (rapports).
+    pub portrait: bool,
 }
 
 pub fn render(table: &Table, format: ExportFormat) -> AppResult<Vec<u8>> {
@@ -169,13 +175,28 @@ fn render_xlsx(t: &Table) -> AppResult<Vec<u8>> {
         row += 1;
         write_row(ws, row, totals, true)?;
     }
+    for cells in &t.summary {
+        row += 1;
+        write_row(ws, row, cells, false)?;
+    }
+    row += 1;
+    for n in &t.notes {
+        row += 1;
+        ws.write_string(row, 0, n).map_err(xlsx_err)?;
+    }
     wb.save_to_buffer().map_err(xlsx_err)
 }
 
 // ----------------------------------------- PDF -----------------------------------------
 
-const PAGE_W: f32 = 297.0;
-const PAGE_H: f32 = 210.0;
+/// A4 (largeur, hauteur) en mm.
+fn page_size(t: &Table) -> (f32, f32) {
+    if t.portrait {
+        (210.0, 297.0)
+    } else {
+        (297.0, 210.0)
+    }
+}
 const MARGIN: f32 = 12.0;
 const ROW_H: f32 = 6.0;
 const FONT_SIZE: f32 = 9.0;
@@ -233,7 +254,7 @@ fn text(ops: &mut Vec<Op>, x: f32, y: f32, s: String, font: BuiltinFont, size: f
     ]);
 }
 
-fn hline(ops: &mut Vec<Op>, y: f32) {
+fn hline(ops: &mut Vec<Op>, y: f32, page_w: f32) {
     ops.extend([
         Op::SetOutlineColor {
             col: Color::Rgb(Rgb {
@@ -252,7 +273,7 @@ fn hline(ops: &mut Vec<Op>, y: f32) {
                         bezier: false,
                     },
                     LinePoint {
-                        p: Point::new(Mm(PAGE_W - MARGIN), Mm(y)),
+                        p: Point::new(Mm(page_w - MARGIN), Mm(y)),
                         bezier: false,
                     },
                 ],
@@ -278,19 +299,32 @@ fn draw_row(ops: &mut Vec<Op>, t: &Table, y: f32, cells: &[Cell], font: BuiltinF
     }
 }
 
+/// Colonne numérique (en-tête aligné à droite) : aucune cellule texte dans les lignes.
+fn numeric_column(t: &Table, i: usize) -> bool {
+    !t.rows
+        .iter()
+        .any(|r| matches!(r.get(i), Some(Cell::Text(_))))
+}
+
 fn draw_header(ops: &mut Vec<Op>, t: &Table, y: f32) {
     let mut x = MARGIN;
-    for col in &t.columns {
+    for (i, col) in t.columns.iter().enumerate() {
         let s = fit(col.header, col.width_mm - 2.0, FONT_SIZE);
-        text(ops, x + 1.0, y, s, BuiltinFont::HelveticaBold, FONT_SIZE);
+        let tx = if numeric_column(t, i) {
+            x + col.width_mm - 1.0 - text_width_mm(&s, FONT_SIZE)
+        } else {
+            x + 1.0
+        };
+        text(ops, tx, y, s, BuiltinFont::HelveticaBold, FONT_SIZE);
         x += col.width_mm;
     }
-    hline(ops, y - 1.8);
+    hline(ops, y - 1.8, page_size(t).0);
 }
 
 fn render_pdf(t: &Table) -> Vec<u8> {
+    let (page_w, page_h) = page_size(t);
     // Lignes de tableau par page (en-tête de document sur la première page uniquement).
-    let top = PAGE_H - MARGIN;
+    let top = page_h - MARGIN;
     let first_body_top = top - 8.0 - ROW_H * (t.subtitle.len() as f32) - 4.0 - ROW_H;
     let body_bottom = MARGIN + 8.0;
     let per_page = |start_y: f32| (((start_y - body_bottom) / ROW_H).floor().max(1.0)) as usize;
@@ -302,6 +336,11 @@ fn render_pdf(t: &Table) -> Vec<u8> {
     if let Some(tot) = &t.totals {
         lines.push((tot.as_slice(), BuiltinFont::HelveticaBold));
     }
+    lines.extend(
+        t.summary
+            .iter()
+            .map(|r| (r.as_slice(), BuiltinFont::Helvetica)),
+    );
 
     let mut chunks: Vec<&[(&[Cell], BuiltinFont)]> = Vec::new();
     let mut rest = lines.as_slice();
@@ -317,8 +356,22 @@ fn render_pdf(t: &Table) -> Vec<u8> {
         rest = b;
     }
 
-    let total_pages = chunks.len();
+    // Notes : sous le tableau de la dernière page si la place suffit, sinon page dédiée.
+    let notes_h = if t.notes.is_empty() {
+        0.0
+    } else {
+        4.0 + ROW_H * t.notes.len() as f32
+    };
+    let last_rows = chunks.last().map_or(0, |c| c.len()) as f32;
+    let last_top = if chunks.len() == 1 {
+        first_body_top
+    } else {
+        top - ROW_H
+    };
+    let notes_page = notes_h > 0.0 && last_top - ROW_H * last_rows - notes_h < body_bottom;
+    let total_pages = chunks.len() + usize::from(notes_page);
     let mut pages = Vec::with_capacity(total_pages);
+    let n_chunks = chunks.len();
     for (i, chunk) in chunks.into_iter().enumerate() {
         let mut ops = Vec::new();
         let mut y = top;
@@ -349,27 +402,55 @@ fn render_pdf(t: &Table) -> Vec<u8> {
         draw_header(&mut ops, t, y);
         for (cells, font) in chunk {
             if *font == BuiltinFont::HelveticaBold {
-                hline(&mut ops, y - ROW_H + 4.2);
+                hline(&mut ops, y - ROW_H + 4.2, page_w);
             }
             y -= ROW_H;
             draw_row(&mut ops, t, y, cells, *font);
         }
-        let footer = format!("Page {} / {}", i + 1, total_pages);
-        let fw = text_width_mm(&footer, 8.0);
-        text(
-            &mut ops,
-            PAGE_W - MARGIN - fw,
-            MARGIN,
-            footer,
-            BuiltinFont::Helvetica,
-            8.0,
-        );
-        pages.push(PdfPage::new(Mm(PAGE_W), Mm(PAGE_H), ops));
+        if i + 1 == n_chunks && !notes_page {
+            draw_notes(&mut ops, t, y - 4.0);
+        }
+        footer(&mut ops, i + 1, total_pages, page_w);
+        pages.push(PdfPage::new(Mm(page_w), Mm(page_h), ops));
+    }
+    if notes_page {
+        let mut ops = Vec::new();
+        draw_notes(&mut ops, t, top);
+        footer(&mut ops, total_pages, total_pages, page_w);
+        pages.push(PdfPage::new(Mm(page_w), Mm(page_h), ops));
     }
     let mut warnings = Vec::new();
     PdfDocument::new(&t.title)
         .with_pages(pages)
         .save(&PdfSaveOptions::default(), &mut warnings)
+}
+
+fn draw_notes(ops: &mut Vec<Op>, t: &Table, mut y: f32) {
+    let max = page_size(t).0 - 2.0 * MARGIN;
+    for n in &t.notes {
+        y -= ROW_H;
+        text(
+            ops,
+            MARGIN,
+            y,
+            fit(n, max, FONT_SIZE),
+            BuiltinFont::Helvetica,
+            FONT_SIZE,
+        );
+    }
+}
+
+fn footer(ops: &mut Vec<Op>, page: usize, total: usize, page_w: f32) {
+    let s = format!("Page {page} / {total}");
+    let fw = text_width_mm(&s, 8.0);
+    text(
+        ops,
+        page_w - MARGIN - fw,
+        MARGIN,
+        s,
+        BuiltinFont::Helvetica,
+        8.0,
+    );
 }
 
 #[cfg(test)]
@@ -418,6 +499,13 @@ mod tests {
                 Cell::Empty,
                 Cell::Money(Decimal::ONE),
             ]),
+            summary: vec![vec![
+                Cell::Text("Payé".into()),
+                Cell::Empty,
+                Cell::Money(Decimal::ONE),
+            ]],
+            notes: vec!["Mention".into()],
+            portrait: false,
         }
     }
 
@@ -427,6 +515,11 @@ mod tests {
         assert!(xlsx.starts_with(b"PK"), "zip/xlsx");
         let pdf = render(&table(120), ExportFormat::Pdf)?;
         assert!(pdf.starts_with(b"%PDF"));
+        // Portrait : notes sur une page dédiée quand la dernière est pleine.
+        let mut t = table(36);
+        t.portrait = true;
+        t.notes = (0..10).map(|i| format!("note {i}")).collect();
+        assert!(render(&t, ExportFormat::Pdf)?.starts_with(b"%PDF"));
         Ok(())
     }
 

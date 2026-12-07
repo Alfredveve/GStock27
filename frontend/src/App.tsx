@@ -30,6 +30,7 @@ import { PosPage } from './pages/PosPage'
 import { SaleDetailPage } from './pages/SaleDetailPage'
 import { SalesPage } from './pages/SalesPage'
 import { NewQuotePage } from './pages/NewQuotePage'
+import { InvoicesPage } from './pages/InvoicesPage'
 import { QuoteDetailPage } from './pages/QuoteDetailPage'
 import { QuotesPage } from './pages/QuotesPage'
 import { isAdmin, isManager, useAuth } from './stores/auth'
@@ -76,6 +77,7 @@ const router = createBrowserRouter([
           { path: 'cash/:id', element: <CashSessionPage /> },
           { path: 'sales', element: <SalesPage /> },
           { path: 'sales/:id', element: <SaleDetailPage /> },
+          { path: 'invoices', element: <InvoicesPage /> },
           { path: 'quotes', element: <QuotesPage /> },
           { path: 'quotes/new', element: <NewQuotePage /> },
           { path: 'quotes/:id', element: <QuoteDetailPage /> },

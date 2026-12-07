@@ -286,6 +286,9 @@ export interface SaleResponse {
   cancelled_at: string | null
   cancelled_by_name: string | null
   cancel_reason: string | null
+  /** Facture émise (une par vente). */
+  invoice_id: string | null
+  invoice_number: string | null
   subtotal: string
   discount_total: string
   total: string
@@ -358,6 +361,37 @@ export interface QuoteLine {
 
 export interface QuoteResponse extends Quote {
   lines: QuoteLine[]
+}
+
+export interface InvoiceParty {
+  code: string
+  name: string
+  address: string | null
+  phone: string | null
+}
+
+/** Facture figée à l'émission (instantanés émetteur / client, montants, paiements). */
+export interface Invoice {
+  id: string
+  depot_id: string
+  number: string
+  sale_id: string
+  customer_id: string
+  issued_at: string
+  issued_by_name: string
+  seller: InvoiceParty
+  buyer: InvoiceParty
+  sale_number: string
+  sale_date: string
+  subtotal: string
+  discount_total: string
+  total: string
+  deposit_total: string
+  paid_total: string
+  change_due: string
+  /** Part portée au compte client (reste dû à l'émission). */
+  credit_total: string
+  payments: { method: PaymentMethod; amount: string; reference: string | null }[]
 }
 
 export interface CreateSale {

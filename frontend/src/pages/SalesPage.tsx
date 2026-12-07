@@ -83,7 +83,12 @@ export function SalesPage() {
 
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-semibold">Ventes</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">Ventes</h1>
+        <Link to="/invoices" className="text-sm font-medium text-brand-700 hover:underline">
+          Factures
+        </Link>
+      </div>
       <div className="space-y-2">
         <label className="relative block">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" aria-hidden />

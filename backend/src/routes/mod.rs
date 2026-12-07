@@ -78,6 +78,10 @@ pub fn router(state: AppState) -> Router {
         .route("/quotes/{id}", get(handlers::quotes::get))
         .route("/quotes/{id}/cancel", post(handlers::quotes::cancel))
         .route("/quotes/{id}/convert", post(handlers::quotes::convert))
+        .route("/sales/{id}/invoice", post(handlers::invoices::issue))
+        .route("/depots/{id}/invoices", get(handlers::invoices::list))
+        .route("/invoices/{id}", get(handlers::invoices::get))
+        .route("/invoices/{id}/pdf", get(handlers::invoices::pdf))
         .route("/sales/{id}", get(handlers::sales::get))
         .route("/sales/{id}/cancel", post(handlers::sales::cancel))
         .route(

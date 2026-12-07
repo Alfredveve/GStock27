@@ -7,6 +7,7 @@ pub mod customer_service;
 pub mod depot_service;
 pub mod export_service;
 pub mod inventory_service;
+pub mod invoice_service;
 pub mod jwt;
 pub mod password;
 pub mod purchase_service;

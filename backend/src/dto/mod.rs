@@ -7,6 +7,7 @@ pub mod container;
 pub mod customer;
 pub mod depot;
 pub mod inventory;
+pub mod invoice;
 pub mod purchase;
 pub mod quote;
 pub mod report;

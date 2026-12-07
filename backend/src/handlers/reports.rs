@@ -40,7 +40,7 @@ pub async fn sales(
         .map(Json)
 }
 
-fn attachment(f: svc_export::ExportFile) -> impl IntoResponse {
+pub fn attachment(f: svc_export::ExportFile) -> impl IntoResponse {
     (
         [
             (header::CONTENT_TYPE, f.content_type.to_string()),

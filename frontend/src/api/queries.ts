@@ -43,6 +43,7 @@ import type {
   ContainerMovementType,
   ContainerMovementView,
   Inventory,
+  Invoice,
   InventoryDetail,
   Transfer,
   TransferDetail,
@@ -448,6 +449,37 @@ export function useConvertQuote(depotId: string | null) {
     },
   })
 }
+
+// --------------------------------------- Factures ---------------------------------------
+
+export function useInvoices(depotId: string | null, q: string) {
+  return useInfiniteQuery({
+    queryKey: ['invoices', depotId ?? '', q],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<Invoice>>(`/depots/${depotId}/invoices`, { q: q || undefined, limit: SALES_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    enabled: !!depotId,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Émission (une par vente ; renvoie l'existante si déjà émise). */
+export function useIssueInvoice(saleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (customerId: string | null) =>
+      api.post<Invoice>(`/sales/${saleId}/invoice`, customerId ? { customer_id: customerId } : {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: salesKeys.detail(saleId) })
+      qc.invalidateQueries({ queryKey: ['invoices'] })
+    },
+  })
+}
+
+/** Télécharge le PDF figé d'une facture. */
+export const downloadInvoice = (id: string) => api.download(`/invoices/${id}/pdf`)
 
 /** Retours d'une vente (plus anciens d'abord). */
 export function useSaleReturns(saleId: string | undefined) {

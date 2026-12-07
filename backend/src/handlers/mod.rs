@@ -7,6 +7,7 @@ pub mod customers;
 pub mod depots;
 pub mod health;
 pub mod inventories;
+pub mod invoices;
 pub mod purchases;
 pub mod quotes;
 pub mod reports;

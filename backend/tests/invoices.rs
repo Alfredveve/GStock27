@@ -1,0 +1,243 @@
+//! Factures : émission depuis une vente, numérotation continue, contenu figé, PDF, droits.
+mod common;
+
+use axum::http::{Method, StatusCode, header};
+use chrono::Utc;
+use common::{Ctx, R, id_of};
+use gstock27_backend::models::user::Role;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+fn sale(key: &str, pk: &str, n: i64, customer: Option<&str>, method: &str, amount: &str) -> Value {
+    let mut s = json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+                       "payments": [{"method": method, "amount": amount}]});
+    if let Some(c) = customer {
+        s["customer_id"] = json!(c);
+    }
+    s
+}
+
+#[sqlx::test]
+async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, other) = c.user("chef", Role::Superuser).await?;
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            &admin,
+            Some(json!({"code": "D1", "name": "Central", "address": "Rue 12", "phone": "0102"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+    let (_, p) = c
+        .call(Method::POST, "/products", &admin, Some(json!({
+            "sku": "SOD", "name": "Soda", "base_unit": {"name": "bouteille", "price_retail": "650"}
+        })))
+        .await?;
+    let pk = p["packagings"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/stock/adjustments"),
+        &admin,
+        Some(json!({"idempotency_key": "stock-init-01", "reason": "init",
+                    "lines": [{"packaging_id": pk, "quantity": 100, "unit_cost": "400"}]})),
+    )
+    .await?;
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/cash-sessions"),
+        &admin,
+        Some(json!({"opening_float": "0"})),
+    )
+    .await?;
+    let (_, cu) = c
+        .call(Method::POST, "/customers", &admin, Some(json!({"code": "C1", "name": "Bar du Port", "credit_limit": "10000", "address": "Quai 3"})))
+        .await?;
+    let customer = id_of(&cu)?.to_string();
+    let sales = format!("/depots/{depot}/sales");
+    let (_, s1) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale(
+                "vente-000001",
+                &pk,
+                4,
+                Some(&customer),
+                "credit",
+                "2600",
+            )),
+        )
+        .await?;
+    let (_, s2) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale("vente-000002", &pk, 2, None, "cash", "1500")),
+        )
+        .await?;
+    let (_, s3) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale("vente-000003", &pk, 1, None, "cash", "650")),
+        )
+        .await?;
+    let inv = |s: &Value| -> R<String> { Ok(format!("/sales/{}/invoice", id_of(s)?)) };
+    let year = Utc::now().format("%Y");
+
+    // Superuser sans accès au dépôt : 404 ; vente anonyme sans client : 400.
+    let (st, _) = c
+        .call(Method::POST, &inv(&s1)?, &other, Some(json!({})))
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = c
+        .call(Method::POST, &inv(&s2)?, &admin, Some(json!({})))
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "client requis");
+
+    let (st, f1) = c
+        .call(Method::POST, &inv(&s1)?, &admin, Some(json!({})))
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{f1}");
+    assert_eq!(
+        f1["number"].as_str().map(String::from),
+        Some(format!("D1-F{year}-000001"))
+    );
+    assert_eq!(
+        (
+            f1["buyer"]["name"].as_str(),
+            f1["seller"]["address"].as_str(),
+            f1["credit_total"].as_str()
+        ),
+        (Some("Bar du Port"), Some("Rue 12"), Some("2600"))
+    );
+    assert_eq!(f1["lines"][0]["product_name"].as_str(), Some("Soda"));
+    let (st, again) = c
+        .call(Method::POST, &inv(&s1)?, &admin, Some(json!({})))
+        .await?;
+    assert_eq!(
+        (st, &again["id"]),
+        (StatusCode::OK, &f1["id"]),
+        "une facture par vente"
+    );
+
+    // Vente anonyme facturée à un client ; numéro suivant, sans trou.
+    let (st, f2) = c
+        .call(
+            Method::POST,
+            &inv(&s2)?,
+            &admin,
+            Some(json!({"customer_id": customer})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{f2}");
+    assert_eq!(
+        f2["number"].as_str().map(String::from),
+        Some(format!("D1-F{year}-000002"))
+    );
+
+    // Instantané figé : renommer le client ne change pas la facture ; la base refuse toute modification.
+    c.call(
+        Method::PATCH,
+        &format!("/customers/{customer}"),
+        &admin,
+        Some(json!({"name": "Nouveau nom"})),
+    )
+    .await?;
+    let (_, f) = c
+        .call(
+            Method::GET,
+            &format!("/invoices/{}", id_of(&f1)?),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(f["buyer"]["name"].as_str(), Some("Bar du Port"));
+    let blocked = sqlx::query("UPDATE invoices SET total = 0 WHERE id = $1")
+        .bind(id_of(&f1)?)
+        .execute(&c.db)
+        .await;
+    assert!(blocked.is_err(), "facture immuable");
+
+    // Vente facturée : annulation refusée ; vente annulée : facture refusée.
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/cancel", id_of(&s1)?),
+            &admin,
+            Some(json!({"reason": "erreur"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT);
+    c.call(
+        Method::POST,
+        &format!("/sales/{}/cancel", id_of(&s3)?),
+        &admin,
+        Some(json!({"reason": "erreur"})),
+    )
+    .await?;
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &inv(&s3)?,
+            &admin,
+            Some(json!({"customer_id": customer})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT);
+
+    // Détail de vente lié, liste, PDF, audit.
+    let (_, sd) = c
+        .call(
+            Method::GET,
+            &format!("/sales/{}", id_of(&s1)?),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(sd["invoice_number"], f1["number"]);
+    let (_, list) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{depot}/invoices?q=000002"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(list["items"].as_array().map(Vec::len), Some(1));
+    let (st, h, body) = c
+        .raw(&format!("/invoices/{}/pdf", id_of(&f1)?), &admin)
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    assert!(body.starts_with(b"%PDF"));
+    let disp = h
+        .get(header::CONTENT_DISPOSITION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    assert!(
+        disp.contains(&format!("facture-D1-F{year}-000001.pdf")),
+        "{disp}"
+    );
+    let (st, _, _) = c
+        .raw(&format!("/invoices/{}/pdf", id_of(&f1)?), &other)
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert_eq!(
+        c.audit_actions()
+            .await?
+            .iter()
+            .filter(|a| *a == "invoice.issue")
+            .count(),
+        2
+    );
+    Ok(())
+}
