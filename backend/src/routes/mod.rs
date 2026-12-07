@@ -10,6 +10,7 @@ pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/health", get(handlers::health::health))
         .route("/auth/login", post(handlers::auth::login))
+        .route("/audit-logs", get(handlers::audit::list))
         .route("/auth/me", get(handlers::auth::me))
         .route("/auth/password", post(handlers::auth::change_password))
         .route(

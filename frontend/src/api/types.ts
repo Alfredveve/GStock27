@@ -516,3 +516,19 @@ export interface DepotDetail extends Depot {
   created_at: string
   updated_at: string
 }
+
+export interface AuditLog {
+  id: number
+  user_id: string | null
+  user_name: string | null
+  depot_id: string | null
+  depot_code: string | null
+  action: string
+  entity_type: string
+  entity_id: string | null
+  old_values: unknown
+  new_values: unknown
+  reason: string | null
+  ip_address: string | null
+  created_at: string
+}

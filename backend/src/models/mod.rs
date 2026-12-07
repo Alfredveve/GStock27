@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod cash;
 pub mod catalog;
 pub mod container;

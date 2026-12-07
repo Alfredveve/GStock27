@@ -7,6 +7,7 @@ import { Spinner } from './components/ui'
 import { LoginPage } from './pages/LoginPage'
 import { AccountPage } from './pages/AccountPage'
 import { AdminPage } from './pages/AdminPage'
+import { AuditPage } from './pages/AuditPage'
 import { CashPage } from './pages/CashPage'
 import { CashSessionPage } from './pages/CashSessionPage'
 import { CatalogPage } from './pages/CatalogPage'
@@ -89,6 +90,7 @@ const router = createBrowserRouter([
           { path: 'catalog', element: <ManagerOnly><CatalogPage /></ManagerOnly> },
           { path: 'catalog/:id', element: <ManagerOnly><ProductPage /></ManagerOnly> },
           { path: 'account', element: <AccountPage /> },
+          { path: 'audit', element: <ManagerOnly><AuditPage /></ManagerOnly> },
           { path: 'admin', element: <AdminOnly><AdminPage /></AdminOnly> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],

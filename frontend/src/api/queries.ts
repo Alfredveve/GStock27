@@ -33,6 +33,7 @@ import type {
   SalesReport,
   StockMovement,
   AdminUser,
+  AuditLog,
   DepotDetail,
   ContainerMovementType,
   ContainerMovementView,
@@ -1063,5 +1064,31 @@ export function useSaveDepot(id?: string) {
     mutationFn: (body: Record<string, unknown>) =>
       id ? api.patch<DepotDetail>(`/depots/${id}`, body) : api.post<DepotDetail>('/depots', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.depots }),
+  })
+}
+
+// ------------------------------------ Journal d'audit ------------------------------------
+
+export interface AuditFilter {
+  /** `null` = tous les dépôts (Admin uniquement). */
+  depotId: string | null
+  category?: string
+  from?: string
+}
+
+export function useAuditLogs(f: AuditFilter, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ['audit', f],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<AuditLog>>('/audit-logs', {
+        depot_id: f.depotId ?? undefined,
+        category: f.category,
+        from: f.from,
+        limit: 50,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    enabled,
   })
 }
