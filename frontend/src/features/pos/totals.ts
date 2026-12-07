@@ -1,5 +1,5 @@
-import type { CompositionItem, Container, PriceType } from '../../api/types'
-import { addDecimal, compareDecimal, mulDecimalInt } from '../../lib/money'
+import type { CompositionItem, Container, PaymentMethod, PriceType } from '../../api/types'
+import { addDecimal, compareDecimal, isValidAmount, mulDecimalInt, subtractDecimal } from '../../lib/money'
 import { type CartLine, unitPrice } from './cart'
 
 export interface ContainerFlow {
@@ -14,15 +14,77 @@ export interface ContainerFlow {
   deposit: string
 }
 
-/** Total du panier ; `null` si une ligne n'a pas de prix au type courant. */
+/** Montant brut d'une ligne (prix × quantité) ; `null` sans prix au type courant. */
+export function lineGross(line: CartLine, priceType: PriceType): string | null {
+  const p = unitPrice(line, priceType)
+  return p === null ? null : mulDecimalInt(p, line.quantity)
+}
+
+/** Remise valide : montant ≥ 0, 4 décimales max, ≤ brut de la ligne (règle serveur). */
+export function discountValid(line: CartLine, priceType: PriceType): boolean {
+  const gross = lineGross(line, priceType)
+  return gross !== null && isValidAmount(line.discount) && compareDecimal(line.discount, gross) <= 0
+}
+
+/** Net d'une ligne (brut − remise) ; `null` si prix absent ou remise invalide. */
+export function lineNet(line: CartLine, priceType: PriceType): string | null {
+  const gross = lineGross(line, priceType)
+  if (gross === null || !discountValid(line, priceType)) return null
+  return subtractDecimal(gross, line.discount)
+}
+
+/** Total net du panier ; `null` si une ligne est invalide (prix absent, remise > brut). */
 export function cartTotal(lines: CartLine[], priceType: PriceType): string | null {
   let acc = '0'
   for (const l of lines) {
-    const p = unitPrice(l, priceType)
-    if (p === null) return null
-    acc = addDecimal(acc, mulDecimalInt(p, l.quantity))
+    const net = lineNet(l, priceType)
+    if (net === null) return null
+    acc = addDecimal(acc, net)
   }
   return acc
+}
+
+export function discountTotal(lines: CartLine[]): string {
+  return lines.reduce((acc, l) => (isValidAmount(l.discount) ? addDecimal(acc, l.discount) : acc), '0')
+}
+
+export interface PaymentEntry {
+  method: PaymentMethod
+  /** Saisie normalisée (chaîne décimale) ou `null` si invalide. */
+  amount: string | null
+}
+
+export type SettleResult =
+  | { ok: true; paid: string; change: string; credit: string; remaining: '0' }
+  | { ok: false; reason: 'invalid' | 'insufficient' | 'change_not_cash' | 'credit_without_customer'; paid: string; remaining: string }
+
+/**
+ * Même contrôle que le serveur (`sale_service::settle`) : Σ paiements ≥ dû, monnaie rendue
+ * uniquement sur la part espèces, crédit réservé à un client identifié.
+ */
+export function settle(due: string, payments: PaymentEntry[], hasCustomer: boolean): SettleResult {
+  let paid = '0'
+  let cash = '0'
+  let credit = '0'
+  let invalid = false
+  for (const p of payments) {
+    if (p.amount === null || compareDecimal(p.amount, '0') <= 0) {
+      invalid = true
+      continue
+    }
+    paid = addDecimal(paid, p.amount)
+    if (p.method === 'cash') cash = addDecimal(cash, p.amount)
+    if (p.method === 'credit') credit = addDecimal(credit, p.amount)
+  }
+  const diff = subtractDecimal(paid, due) ?? '0'
+  const remaining = compareDecimal(diff, '0') < 0 ? (subtractDecimal(due, paid) ?? '0') : '0'
+  if (invalid) return { ok: false, reason: 'invalid', paid, remaining }
+  if (compareDecimal(credit, '0') > 0 && !hasCustomer) {
+    return { ok: false, reason: 'credit_without_customer', paid, remaining }
+  }
+  if (compareDecimal(diff, '0') < 0) return { ok: false, reason: 'insufficient', paid, remaining }
+  if (compareDecimal(diff, cash) > 0) return { ok: false, reason: 'change_not_cash', paid, remaining }
+  return { ok: true, paid, change: diff, credit, remaining: '0' }
 }
 
 /**

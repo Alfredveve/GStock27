@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useCompositions, useContainers } from '../../api/queries'
 import { addDecimal } from '../../lib/money'
 import { useCart } from './cart'
-import { cartTotal, containerFlows, depositTotal, returnedExceedsOut } from './totals'
+import { cartTotal, containerFlows, depositTotal, discountTotal, returnedExceedsOut } from './totals'
 
 /** Totaux du panier : marchandise, emballages, consigne estimée et montant à encaisser. */
 export function useCartSummary() {
@@ -28,6 +28,7 @@ export function useCartSummary() {
     const deposit = depositTotal(flows)
     return {
       total,
+      discount: discountTotal(lines),
       flows,
       deposit,
       due: total === null ? null : addDecimal(total, deposit),

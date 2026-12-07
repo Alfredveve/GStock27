@@ -5,6 +5,7 @@ import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useDepots, useMe } from '../api/queries'
+import { useCart } from '../features/pos/cart'
 import { isManager, useAuth } from '../stores/auth'
 
 const ROLE_LABEL = { admin: 'Admin', superuser: 'Superuser', staff: 'Vendeur' } as const
@@ -96,6 +97,7 @@ function UserMenu() {
           <DropdownMenu.Item
             onSelect={() => {
               logout()
+              useCart.getState().clear()
               qc.clear()
             }}
             className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-highlighted:bg-red-50 data-highlighted:text-red-700"

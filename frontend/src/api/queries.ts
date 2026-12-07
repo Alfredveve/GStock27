@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
+import { useCart } from '../features/pos/cart'
 import { useAuth } from '../stores/auth'
 import type {
   CashSession,
@@ -46,6 +47,8 @@ export function useLogin() {
       api.post<LoginResponse>('/auth/login', v),
     onSuccess: (r) => {
       qc.clear()
+      // Le panier (localStorage) ne doit pas passer d'un utilisateur à l'autre.
+      useCart.getState().clear()
       login(r.access_token, r.expires_in, r.user)
     },
   })

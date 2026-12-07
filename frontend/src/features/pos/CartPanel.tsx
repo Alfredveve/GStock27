@@ -1,12 +1,57 @@
 import clsx from 'clsx'
-import { Package, Trash2 } from 'lucide-react'
+import { Package, Percent, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { Stepper } from '../../components/Stepper'
 import { Button } from '../../components/ui'
-import { formatMoney, mulDecimalInt } from '../../lib/money'
-import { unitPrice, useCart } from './cart'
+import { formatMoney, parseAmountInput } from '../../lib/money'
+import { isManager, useAuth } from '../../stores/auth'
+import { type CartLine, unitPrice, useCart } from './cart'
 import { CustomerPicker } from './CustomerPicker'
-import { isZero } from './totals'
+import { discountValid, isZero, lineGross, lineNet } from './totals'
 import { useCartSummary } from './useCartSummary'
+
+/** Remise en montant sur une ligne (Admin/Superuser) ; le serveur revérifie le rôle. */
+function DiscountEditor({ line }: { line: CartLine }) {
+  const priceType = useCart((s) => s.priceType)
+  const setDiscount = useCart((s) => s.setDiscount)
+  const [open, setOpen] = useState(!isZero(line.discount))
+  const [input, setInput] = useState(isZero(line.discount) ? '' : line.discount)
+  const invalid = !discountValid(line, priceType)
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-xs text-brand-700 hover:bg-brand-50"
+      >
+        <Percent className="size-3.5" aria-hidden /> Remise
+      </button>
+    )
+  }
+  return (
+    <label className="flex items-center gap-1 text-xs text-slate-600">
+      Remise
+      <input
+        autoFocus
+        inputMode="decimal"
+        aria-label={`Remise ${line.productName} ${line.packagingName}`}
+        aria-invalid={invalid}
+        value={input}
+        onChange={(e) => {
+          setInput(e.target.value)
+          const v = e.target.value.trim() === '' ? '0' : parseAmountInput(e.target.value)
+          // Saisie invalide conservée telle quelle pour bloquer l'encaissement.
+          setDiscount(line.packagingId, v ?? e.target.value)
+        }}
+        onBlur={() => {
+          if (input.trim() === '') setOpen(false)
+        }}
+        className="min-h-10 w-24 rounded-md border border-slate-300 px-2 text-right text-sm tabular-nums outline-brand-500 aria-invalid:border-red-400"
+      />
+    </label>
+  )
+}
 
 export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
   const lines = useCart((s) => s.lines)
@@ -17,6 +62,7 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
   const setReturned = useCart((s) => s.setReturned)
   const clear = useCart((s) => s.clear)
   const sum = useCartSummary()
+  const manager = isManager(useAuth((s) => s.user))
 
   const canCheckout =
     lines.length > 0 && sum.total !== null && !sum.returnedInvalid && !sum.containersLoading
@@ -55,6 +101,9 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
         )}
         {lines.map((l) => {
           const price = unitPrice(l, priceType)
+          const gross = lineGross(l, priceType)
+          const net = lineNet(l, priceType)
+          const discounted = !isZero(l.discount) && gross !== null
           return (
             <li key={l.packagingId} className="rounded-lg border border-slate-200 bg-white p-2">
               <div className="flex items-start justify-between gap-2">
@@ -70,11 +119,18 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
                     )}
                   </p>
                 </div>
-                <p className="text-sm font-semibold tabular-nums">
-                  {price === null ? '—' : formatMoney(mulDecimalInt(price, l.quantity))}
-                </p>
+                <div className="text-right tabular-nums">
+                  {discounted && (
+                    <p className="text-xs text-slate-400 line-through">{formatMoney(gross)}</p>
+                  )}
+                  <p className="text-sm font-semibold">{net === null ? '—' : formatMoney(net)}</p>
+                </div>
               </div>
-              <div className="mt-2 flex justify-end">
+              {discounted && net === null && (
+                <p className="mt-1 text-xs text-red-600">Remise invalide (supérieure au montant ou trop de décimales).</p>
+              )}
+              <div className="mt-2 flex items-center justify-between gap-2">
+                {manager ? <DiscountEditor line={l} /> : <span />}
                 <Stepper
                   label={`quantité ${l.productName} ${l.packagingName}`}
                   value={l.quantity}
@@ -122,8 +178,14 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
       )}
 
       <dl className="space-y-1 border-t border-slate-200 pt-2 text-sm">
+        {!isZero(sum.discount) && (
+          <div className="flex justify-between">
+            <dt className="text-slate-600">Remises</dt>
+            <dd className="tabular-nums">−{formatMoney(sum.discount)}</dd>
+          </div>
+        )}
         <div className="flex justify-between">
-          <dt className="text-slate-600">Marchandise</dt>
+          <dt className="text-slate-600">Marchandise (net)</dt>
           <dd className="tabular-nums">{sum.total === null ? '—' : formatMoney(sum.total)}</dd>
         </div>
         {!isZero(sum.deposit) && (

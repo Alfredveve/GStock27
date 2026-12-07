@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CartLine } from './cart'
-import { cartTotal, containerFlows, depositTotal, returnedExceedsOut } from './totals'
+import { cartTotal, containerFlows, depositTotal, discountValid, returnedExceedsOut, settle } from './totals'
 
 const line = (packagingId: string, unitPrice: string, quantity: number): CartLine => ({
   productId: 'p',
@@ -10,6 +10,7 @@ const line = (packagingId: string, unitPrice: string, quantity: number): CartLin
   unitsPerPackage: 1,
   prices: { retail: unitPrice, wholesale: null },
   quantity,
+  discount: '0',
 })
 
 const containers = [
@@ -45,5 +46,45 @@ describe('panier', () => {
     expect(depositTotal(flows)).toBe('0')
     expect(returnedExceedsOut(flows, false)).toBe(false)
     expect(returnedExceedsOut(containerFlows([], compositions, containers, { CAS: 1 }, true), true)).toBe(true)
+  })
+})
+
+describe('remises', () => {
+  it('déduites du total, plafonnées au brut de la ligne', () => {
+    const l = { ...line('casier', '14500', 2), discount: '1000.5' }
+    expect(cartTotal([l, line('btl', '650', 1)], 'retail')).toBe('28649.5')
+    expect(discountValid({ ...l, discount: '29000' }, 'retail')).toBe(true)
+    expect(discountValid({ ...l, discount: '29000.01' }, 'retail')).toBe(false)
+    expect(discountValid({ ...l, discount: '1.23456' }, 'retail')).toBe(false)
+    expect(cartTotal([{ ...l, discount: '30000' }], 'retail')).toBeNull()
+  })
+})
+
+describe('règlement mixte (règles serveur)', () => {
+  it('espèces + mobile money avec monnaie sur la part espèces', () => {
+    const r = settle('16000', [
+      { method: 'mobile_money', amount: '10000' },
+      { method: 'cash', amount: '7000' },
+    ], false)
+    expect(r).toEqual({ ok: true, paid: '17000', change: '1000', credit: '0', remaining: '0' })
+  })
+  it('refuse un trop-perçu supérieur à la part espèces (700 de monnaie, 200 en espèces)', () => {
+    const r = settle('16000', [
+      { method: 'card', amount: '15000' },
+      { method: 'cash', amount: '200' },
+      { method: 'mobile_money', amount: '1500' },
+    ], false)
+    expect(r.ok === false && r.reason).toBe('change_not_cash')
+  })
+  it('reste à payer, crédit partiel et crédit sans client', () => {
+    const short = settle('5600', [{ method: 'cash', amount: '2000' }], true)
+    expect(short.ok === false && short.reason).toBe('insufficient')
+    expect(short.remaining).toBe('3600')
+    expect(settle('5600', [{ method: 'cash', amount: '2000' }, { method: 'credit', amount: '3600' }], true))
+      .toEqual({ ok: true, paid: '5600', change: '0', credit: '3600', remaining: '0' })
+    const anon = settle('5600', [{ method: 'credit', amount: '5600' }], false)
+    expect(anon.ok === false && anon.reason).toBe('credit_without_customer')
+    const bad = settle('100', [{ method: 'cash', amount: null }], false)
+    expect(bad.ok === false && bad.reason).toBe('invalid')
   })
 })

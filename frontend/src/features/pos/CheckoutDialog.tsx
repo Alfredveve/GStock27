@@ -1,15 +1,19 @@
 import clsx from 'clsx'
-import { Banknote, CreditCard, Landmark, NotebookPen, Smartphone, X } from 'lucide-react'
+import { Banknote, CreditCard, Landmark, NotebookPen, Plus, Smartphone, Trash2, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useState } from 'react'
 import { useCreateSale } from '../../api/queries'
 import type { PaymentMethod, SaleResponse } from '../../api/types'
 import { Button, ErrorBox } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
-import { addDecimal, compareDecimal, formatMoney, parseAmountInput, subtractDecimal } from '../../lib/money'
+import { addDecimal, compareDecimal, formatMoney, parseAmountInput } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
 import { useCart } from './cart'
+import { isZero, type PaymentEntry, settle } from './totals'
 import { useCartSummary } from './useCartSummary'
+
+/** Limite serveur (`MAX_PAYMENTS`). */
+const MAX_PAYMENTS = 10
 
 const METHODS: { id: PaymentMethod; label: string; icon: typeof Banknote }[] = [
   { id: 'cash', label: 'Espèces', icon: Banknote },
@@ -39,36 +43,61 @@ export function CheckoutDialog({
   )
 }
 
+interface Row {
+  id: number
+  method: PaymentMethod
+  input: string
+}
+
+const REASON: Record<string, string> = {
+  invalid: 'Un montant est invalide ou nul.',
+  insufficient: 'Paiement insuffisant.',
+  change_not_cash: 'La monnaie ne peut être rendue que sur la part en espèces.',
+  credit_without_customer: 'Associez un client pour vendre à crédit.',
+}
+
 function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
   const depotId = useAuth((s) => s.depotId)
   const cart = useCart()
   const sum = useCartSummary()
   const sale = useCreateSale(depotId)
   const due = sum.due ?? '0'
-  const [method, setMethod] = useState<PaymentMethod>('cash')
-  const [received, setReceived] = useState(due)
+  const [rows, setRows] = useState<Row[]>([{ id: 1, method: 'cash', input: due }])
+  const nextId = Math.max(0, ...rows.map((r) => r.id)) + 1
 
-  const cash = method === 'cash'
-  const amount = cash ? parseAmountInput(received) : due
-  const enough = amount !== null && compareDecimal(amount, due) >= 0
-  const change = cash && amount !== null && enough ? subtractDecimal(amount, due) : null
-  const creditAfter = cart.customer ? addDecimal(cart.customer.balance, due) : null
+  const entries: PaymentEntry[] = rows.map((r) => ({ method: r.method, amount: parseAmountInput(r.input) }))
+  const result = settle(due, entries, cart.customer !== null)
+  const creditPart = result.ok ? result.credit : '0'
+  const creditAfter = cart.customer ? addDecimal(cart.customer.balance, creditPart) : null
   const overLimit =
-    method === 'credit' &&
     cart.customer !== null &&
     creditAfter !== null &&
+    compareDecimal(creditPart, '0') > 0 &&
     compareDecimal(creditAfter, cart.customer.credit_limit) > 0
-  const methodOk = method !== 'credit' || cart.customer !== null
+  const used = new Set(rows.map((r) => r.method))
+  const cashRow = rows.find((r) => r.method === 'cash')
+
+  const update = (id: number, patch: Partial<Row>) =>
+    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const addRow = (method: PaymentMethod) =>
+    setRows((rs) => [
+      ...rs,
+      { id: nextId, method, input: isZero(result.remaining) ? '' : result.remaining },
+    ])
 
   const submit = () => {
-    if (!amount || !enough || !methodOk) return
+    if (!result.ok || overLimit) return
     sale.mutate(
       {
         idempotency_key: cart.idempotencyKey,
         price_type: cart.priceType,
         customer_id: cart.customer?.id,
-        lines: cart.lines.map((l) => ({ packaging_id: l.packagingId, quantity: l.quantity })),
-        payments: [{ method, amount }],
+        lines: cart.lines.map((l) => ({
+          packaging_id: l.packagingId,
+          quantity: l.quantity,
+          ...(isZero(l.discount) ? {} : { discount: l.discount }),
+        })),
+        payments: entries.map((e) => ({ method: e.method, amount: e.amount ?? '0' })),
         containers_returned: Object.entries(cart.returned).map(([container_id, quantity]) => ({
           container_id,
           quantity,
@@ -81,103 +110,129 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
   // Pas de fermeture pendant l'envoi (la vente pourrait être enregistrée sans reçu).
   const block = (e: Event) => sale.isPending && e.preventDefault()
   return (
-        <Dialog.Content
-          onEscapeKeyDown={block}
-          onPointerDownOutside={block}
-          className="fixed inset-x-0 bottom-0 z-50 max-h-[92vh] overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[28rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl">
-          <div className="mb-4 flex items-center justify-between">
-            <Dialog.Title className="text-lg font-semibold">Encaissement</Dialog.Title>
-            <Dialog.Close className="grid size-10 place-items-center rounded-lg hover:bg-slate-100" aria-label="Fermer">
-              <X className="size-5" aria-hidden />
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="mb-4 text-3xl font-bold tabular-nums">
-            {formatMoney(due)}
-          </Dialog.Description>
+    <Dialog.Content
+      onEscapeKeyDown={block}
+      onPointerDownOutside={block}
+      className="fixed inset-x-0 bottom-0 z-50 max-h-[92vh] overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[30rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
+    >
+      <div className="mb-2 flex items-center justify-between">
+        <Dialog.Title className="text-lg font-semibold">Encaissement</Dialog.Title>
+        <Dialog.Close className="grid size-10 place-items-center rounded-lg hover:bg-slate-100" aria-label="Fermer">
+          <X className="size-5" aria-hidden />
+        </Dialog.Close>
+      </div>
+      <Dialog.Description className="mb-4 text-3xl font-bold tabular-nums">{formatMoney(due)}</Dialog.Description>
 
-          <div role="radiogroup" aria-label="Mode de paiement" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {METHODS.map(({ id, label, icon: Icon }) => {
-              const disabled = id === 'credit' && !cart.customer
-              return (
+      <ul className="mb-3 space-y-2" aria-label="Paiements">
+        {rows.map((r) => {
+          const meta = METHODS.find((m) => m.id === r.method) ?? METHODS[0]
+          const Icon = meta.icon
+          const invalid = parseAmountInput(r.input) === null
+          return (
+            <li key={r.id} className="flex items-center gap-2">
+              <span className="flex w-36 shrink-0 items-center gap-2 text-sm">
+                <Icon className="size-4 text-slate-500" aria-hidden />
+                {meta.label}
+              </span>
+              <input
+                inputMode="decimal"
+                aria-label={`Montant ${meta.label}`}
+                aria-invalid={invalid}
+                value={r.input}
+                onChange={(e) => update(r.id, { input: e.target.value })}
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-right tabular-nums outline-brand-500 aria-invalid:border-red-400"
+              />
+              {rows.length > 1 && (
                 <button
-                  key={id}
                   type="button"
-                  role="radio"
-                  aria-checked={method === id}
-                  disabled={disabled}
-                  title={disabled ? 'Associez un client pour vendre à crédit' : undefined}
-                  onClick={() => setMethod(id)}
-                  className={clsx(
-                    'flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border text-sm',
-                    method === id
-                      ? 'border-brand-600 bg-brand-50 text-brand-700'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50',
-                    'disabled:cursor-not-allowed disabled:opacity-40',
-                  )}
+                  aria-label={`Retirer le paiement ${meta.label}`}
+                  onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}
+                  className="grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
                 >
-                  <Icon className="size-5" aria-hidden />
-                  {label}
+                  <Trash2 className="size-4" aria-hidden />
                 </button>
-              )
-            })}
-          </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
 
-          {cash && (
-            <div className="mb-4 space-y-2">
-              <label className="block space-y-1">
-                <span className="text-sm font-medium">Montant reçu</span>
-                <input
-                  autoFocus
-                  inputMode="decimal"
-                  value={received}
-                  onChange={(e) => setReceived(e.target.value)}
-                  aria-invalid={!enough}
-                  className="min-h-12 w-full rounded-lg border border-slate-300 px-3 text-lg tabular-nums outline-brand-500 aria-invalid:border-red-400"
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" onClick={() => setReceived(due)}>
-                  Montant exact
-                </Button>
-                {['500', '1000', '5000', '10000'].map((step) => (
-                  <Button
-                    key={step}
-                    variant="secondary"
-                    onClick={() => setReceived(addDecimal(parseAmountInput(received) ?? due, step))}
-                  >
-                    +{formatMoney(step)}
-                  </Button>
-                ))}
-              </div>
-              <p className="text-sm">
-                {change !== null ? (
-                  <>
-                    Monnaie à rendre :{' '}
-                    <span className="text-lg font-semibold tabular-nums">{formatMoney(change)}</span>
-                  </>
-                ) : (
-                  <span className="text-red-600">Montant insuffisant ou invalide.</span>
-                )}
-              </p>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {METHODS.filter((m) => !used.has(m.id)).map(({ id, label, icon: Icon }) => {
+          const disabled = id === 'credit' && !cart.customer
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={disabled || rows.length >= MAX_PAYMENTS}
+              title={disabled ? 'Associez un client pour vendre à crédit' : undefined}
+              onClick={() => addRow(id)}
+              className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Plus className="size-4" aria-hidden />
+              <Icon className="size-4" aria-hidden />
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      {cashRow && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {['500', '1000', '5000', '10000'].map((step) => (
+            <Button
+              key={step}
+              variant="secondary"
+              onClick={() =>
+                update(cashRow.id, { input: addDecimal(parseAmountInput(cashRow.input) ?? '0', step) })
+              }
+            >
+              Espèces +{formatMoney(step)}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <dl className="mb-3 space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
+        <div className="flex justify-between">
+          <dt className="text-slate-600">Payé</dt>
+          <dd className="tabular-nums">{formatMoney(result.paid)}</dd>
+        </div>
+        {result.ok ? (
+          !isZero(result.change) && (
+            <div className="flex justify-between text-base font-semibold">
+              <dt>Monnaie à rendre</dt>
+              <dd className="tabular-nums">{formatMoney(result.change)}</dd>
             </div>
-          )}
-          {method === 'credit' && cart.customer && creditAfter && (
-            <p className={clsx('mb-4 text-sm', overLimit ? 'text-red-600' : 'text-slate-600')}>
-              Encours après vente : {formatMoney(creditAfter)} / plafond{' '}
-              {formatMoney(cart.customer.credit_limit)}
-              {overLimit && ' — plafond dépassé'}
-            </p>
-          )}
+          )
+        ) : (
+          <>
+            {!isZero(result.remaining) && (
+              <div className="flex justify-between font-semibold">
+                <dt>Reste à payer</dt>
+                <dd className="tabular-nums">{formatMoney(result.remaining)}</dd>
+              </div>
+            )}
+            <p className="text-red-600">{REASON[result.reason]}</p>
+          </>
+        )}
+        {cart.customer && creditAfter && !isZero(creditPart) && (
+          <p className={clsx(overLimit ? 'text-red-600' : 'text-slate-600')}>
+            Encours après vente : {formatMoney(creditAfter)} / plafond {formatMoney(cart.customer.credit_limit)}
+            {overLimit && ' — plafond dépassé'}
+          </p>
+        )}
+      </dl>
 
-          {sale.isError && <ErrorBox message={errorMessage(sale.error)} />}
-          <Button
-            onClick={submit}
-            loading={sale.isPending}
-            disabled={!enough || !methodOk || overLimit}
-            className="mt-4 min-h-12 w-full text-base"
-          >
-            Valider la vente
-          </Button>
-        </Dialog.Content>
+      {sale.isError && <ErrorBox message={errorMessage(sale.error)} />}
+      <Button
+        onClick={submit}
+        loading={sale.isPending}
+        disabled={!result.ok || overLimit}
+        className="mt-2 min-h-12 w-full text-base"
+      >
+        Valider la vente
+      </Button>
+    </Dialog.Content>
   )
 }

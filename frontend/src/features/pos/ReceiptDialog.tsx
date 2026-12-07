@@ -5,6 +5,14 @@ import { Button } from '../../components/ui'
 import { formatMoney } from '../../lib/money'
 import { isZero } from './totals'
 
+const METHOD_LABEL: Record<string, string> = {
+  cash: 'Espèces',
+  mobile_money: 'Mobile money',
+  card: 'Carte',
+  bank_transfer: 'Virement',
+  credit: 'Crédit client',
+}
+
 export function ReceiptDialog({ sale, onClose }: { sale: SaleResponse | null; onClose: () => void }) {
   return (
     <Dialog.Root open={sale !== null} onOpenChange={(o) => !o && onClose()}>
@@ -17,6 +25,18 @@ export function ReceiptDialog({ sale, onClose }: { sale: SaleResponse | null; on
               <Dialog.Title className="mt-2 text-lg font-semibold">Vente enregistrée</Dialog.Title>
               <Dialog.Description className="text-sm text-slate-500">{sale.number}</Dialog.Description>
               <dl className="mt-4 space-y-1 text-left text-sm">
+                {!isZero(sale.discount_total) && (
+                  <>
+                    <div className="flex justify-between text-slate-500">
+                      <dt>Sous-total</dt>
+                      <dd className="tabular-nums">{formatMoney(sale.subtotal)}</dd>
+                    </div>
+                    <div className="flex justify-between text-slate-500">
+                      <dt>Remises</dt>
+                      <dd className="tabular-nums">−{formatMoney(sale.discount_total)}</dd>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between">
                   <dt>Total</dt>
                   <dd className="tabular-nums">{formatMoney(sale.total)}</dd>
@@ -27,7 +47,13 @@ export function ReceiptDialog({ sale, onClose }: { sale: SaleResponse | null; on
                     <dd className="tabular-nums">{formatMoney(sale.deposit_total)}</dd>
                   </div>
                 )}
-                <div className="flex justify-between">
+                {sale.payments.map((p) => (
+                  <div key={p.method} className="flex justify-between text-slate-500">
+                    <dt>{METHOD_LABEL[p.method] ?? p.method}</dt>
+                    <dd className="tabular-nums">{formatMoney(p.amount)}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between border-t border-slate-100 pt-1">
                   <dt>Payé</dt>
                   <dd className="tabular-nums">{formatMoney(sale.paid_total)}</dd>
                 </div>

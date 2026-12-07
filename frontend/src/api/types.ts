@@ -190,6 +190,8 @@ export interface CompositionItem {
 export interface SaleResponse {
   id: string
   number: string
+  subtotal: string
+  discount_total: string
   total: string
   deposit_total: string
   paid_total: string
@@ -209,7 +211,7 @@ export interface CreateSale {
   idempotency_key: string
   price_type: PriceType
   customer_id?: string
-  lines: { packaging_id: string; quantity: number }[]
+  lines: { packaging_id: string; quantity: number; discount?: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
 }

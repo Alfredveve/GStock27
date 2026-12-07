@@ -11,6 +11,8 @@ export interface CartLine {
   /** Prix catalogue (chaînes décimales) ; `null` = non vendu à ce type de prix. */
   prices: Record<PriceType, string | null>
   quantity: number
+  /** Remise en montant sur la ligne (Admin/Superuser), chaîne décimale ; « 0 » = aucune. */
+  discount: string
 }
 
 /** Prix unitaire au type de prix courant (`null` si indisponible : vente bloquée). */
@@ -31,7 +33,8 @@ interface CartState {
    */
   idempotencyKey: string
   ensureDepot: (depotId: string) => void
-  add: (line: Omit<CartLine, 'quantity'>, quantity?: number) => void
+  add: (line: Omit<CartLine, 'quantity' | 'discount'>, quantity?: number) => void
+  setDiscount: (packagingId: string, discount: string) => void
   setQuantity: (packagingId: string, quantity: number) => void
   remove: (packagingId: string) => void
   setPriceType: (t: PriceType) => void
@@ -69,9 +72,14 @@ export const useCart = create<CartState>()(
                   ? { ...l, quantity: Math.min(MAX_QTY, l.quantity + quantity) }
                   : l,
               )
-            : [...s.lines, { ...line, quantity }]
+            : [...s.lines, { ...line, quantity, discount: '0' }]
           return { lines, idempotencyKey: newKey() }
         }),
+      setDiscount: (packagingId, discount) =>
+        set((s) => ({
+          lines: s.lines.map((l) => (l.packagingId === packagingId ? { ...l, discount } : l)),
+          idempotencyKey: newKey(),
+        })),
       setQuantity: (packagingId, quantity) =>
         set((s) => ({
           lines:
@@ -102,6 +110,12 @@ export const useCart = create<CartState>()(
       clear: () =>
         set({ lines: [], customer: null, returned: {}, idempotencyKey: newKey() }),
     }),
-    { name: 'gstock27-cart', version: 2, storage: createJSONStorage(() => localStorage) },
+    {
+      name: 'gstock27-cart',
+      version: 3,
+      storage: createJSONStorage(() => localStorage),
+      // Ancien format de panier : on repart d'un panier vide.
+      migrate: () => ({ lines: [], returned: {}, customer: null }) as unknown as CartState,
+    },
   ),
 )
