@@ -76,3 +76,99 @@ export interface SalesReport {
   }[]
   totals: { revenue: string; cost: string; margin: string }
 }
+
+export type PaymentMethod = 'cash' | 'mobile_money' | 'card' | 'bank_transfer' | 'credit'
+export type PriceType = 'retail' | 'wholesale'
+
+export interface Packaging {
+  id: string
+  product_id: string
+  name: string
+  units_per_package: number
+  is_base: boolean
+  barcode: string | null
+  price_retail: string | null
+  price_wholesale: string | null
+  is_sellable: boolean
+  is_active: boolean
+}
+
+export interface Product {
+  id: string
+  sku: string
+  name: string
+  category_id: string | null
+  is_alcoholic: boolean
+  track_stock: boolean
+  is_active: boolean
+  /** Triés par facteur croissant (unité de base en premier). */
+  packagings: Packaging[]
+}
+
+export interface StockView {
+  product_id: string
+  quantity_base: number
+  balances: { packaging_id: string; name: string; units_per_package: number; quantity: number }[]
+}
+
+export interface Customer {
+  id: string
+  code: string
+  name: string
+  phone: string | null
+  credit_limit: string
+  balance: string
+  is_active: boolean
+}
+
+export interface CashSession {
+  id: string
+  depot_id: string
+  status: 'open' | 'closed'
+  opening_float: string
+  opened_at: string
+  current_cash: string
+}
+
+export interface Container {
+  id: string
+  code: string
+  name: string
+  deposit_price: string
+  is_active: boolean
+}
+
+export interface CompositionItem {
+  packaging_id: string
+  container_id: string
+  code: string
+  name: string
+  quantity: number
+}
+
+export interface SaleResponse {
+  id: string
+  number: string
+  total: string
+  deposit_total: string
+  paid_total: string
+  change_due: string
+  created_at: string
+  lines: { packaging_id: string; quantity: number; unit_price: string; line_total: string }[]
+  payments: { method: PaymentMethod; amount: string }[]
+  containers: {
+    container_id: string
+    quantity_out: number
+    quantity_returned: number
+    deposit_amount: string
+  }[]
+}
+
+export interface CreateSale {
+  idempotency_key: string
+  price_type: PriceType
+  customer_id?: string
+  lines: { packaging_id: string; quantity: number }[]
+  payments: { method: PaymentMethod; amount: string }[]
+  containers_returned: { container_id: string; quantity: number }[]
+}

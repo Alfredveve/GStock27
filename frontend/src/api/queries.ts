@@ -1,7 +1,28 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { ApiError, api } from '../lib/api'
 import { useAuth } from '../stores/auth'
-import type { Dashboard, Depot, LoginResponse, Me, Page, SalesReport } from './types'
+import type {
+  CashSession,
+  CompositionItem,
+  Container,
+  CreateSale,
+  Customer,
+  Dashboard,
+  Depot,
+  LoginResponse,
+  Me,
+  Page,
+  Product,
+  SaleResponse,
+  SalesReport,
+  StockView,
+} from './types'
 
 export const keys = {
   me: ['me'] as const,
@@ -78,5 +99,109 @@ export function useSalesReport(
       }),
     enabled: !!depotId,
     placeholderData: keepPreviousData,
+  })
+}
+
+// ------------------------------------ Caisse (POS) ------------------------------------
+
+export const posKeys = {
+  products: (search: string) => ['products', search] as const,
+  stock: (depotId: string) => ['stock', depotId] as const,
+  customers: (search: string) => ['customers', search] as const,
+  session: ['cash-session', 'current'] as const,
+  containers: ['containers'] as const,
+  composition: (productId: string, packagingId: string) =>
+    ['composition', productId, packagingId] as const,
+}
+
+export function useProducts(search: string) {
+  return useQuery({
+    queryKey: posKeys.products(search),
+    queryFn: () =>
+      api.get<Page<Product>>('/products', { active: true, search: search || undefined, limit: 200 }),
+    select: (p) => p.items,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** Stock du dépôt indexé par produit (unité de base). */
+export function useStock(depotId: string | null) {
+  return useQuery({
+    queryKey: posKeys.stock(depotId ?? ''),
+    queryFn: () => api.get<Page<StockView>>(`/depots/${depotId}/stock`, { limit: 200 }),
+    select: (p) => new Map(p.items.map((s) => [s.product_id, s.quantity_base])),
+    enabled: !!depotId,
+    refetchInterval: 60_000,
+  })
+}
+
+export function useCustomers(search: string) {
+  return useQuery({
+    queryKey: posKeys.customers(search),
+    queryFn: () => api.get<Page<Customer>>('/customers', { search: search || undefined, limit: 20 }),
+    select: (p) => p.items.filter((c) => c.is_active),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Session de caisse ouverte de l'utilisateur ; `null` si aucune (404). */
+export function useCashSession() {
+  return useQuery({
+    queryKey: posKeys.session,
+    queryFn: async () => {
+      try {
+        return await api.get<CashSession>('/cash-sessions/current')
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }
+    },
+  })
+}
+
+export function useOpenCashSession(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (openingFloat: string) =>
+      api.post<CashSession>(`/depots/${depotId}/cash-sessions`, { opening_float: openingFloat }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: posKeys.session }),
+  })
+}
+
+export function useContainers() {
+  return useQuery({
+    queryKey: posKeys.containers,
+    queryFn: () => api.get<Container[]>('/containers'),
+    staleTime: 10 * 60_000,
+  })
+}
+
+/** Compositions en emballages des conditionnements du panier. */
+export function useCompositions(lines: { productId: string; packagingId: string }[]) {
+  return useQueries({
+    queries: lines.map((l) => ({
+      queryKey: posKeys.composition(l.productId, l.packagingId),
+      queryFn: () =>
+        api.get<CompositionItem[]>(`/products/${l.productId}/packagings/${l.packagingId}/containers`),
+      staleTime: 10 * 60_000,
+    })),
+    combine: (results) => ({
+      data: results.flatMap((r) => r.data ?? []),
+      isPending: results.some((r) => r.isPending),
+      isError: results.some((r) => r.isError),
+    }),
+  })
+}
+
+export function useCreateSale(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreateSale) => api.post<SaleResponse>(`/depots/${depotId}/sales`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: posKeys.session })
+      qc.invalidateQueries({ queryKey: posKeys.stock(depotId ?? '') })
+      qc.invalidateQueries({ queryKey: ['customers'] })
+    },
   })
 }

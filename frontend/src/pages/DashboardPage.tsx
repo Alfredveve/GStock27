@@ -23,7 +23,7 @@ const METHOD_LABEL: Record<string, string> = {
   card: 'Carte',
   mobile_money: 'Mobile money',
   credit: 'Crédit client',
-  transfer: 'Virement',
+  bank_transfer: 'Virement',
 }
 
 /** [début du jour local − (n − 1) jours, début de demain local[ en ISO UTC. */

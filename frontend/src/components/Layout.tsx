@@ -32,7 +32,7 @@ function DepotSelect() {
 
   if (allowed.length === 0) return null
   return (
-    <Select.Root value={depotId ?? undefined} onValueChange={setDepot}>
+    <Select.Root value={depotId ?? ''} onValueChange={setDepot}>
       <Select.Trigger
         aria-label="Dépôt"
         className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm"

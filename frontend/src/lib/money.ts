@@ -22,23 +22,69 @@ export function chartNumber(value: string): number {
   return Number.isFinite(n) ? n : 0
 }
 
-function parseDecimal(v: string): { int: bigint; scale: number } | null {
+type Dec = { int: bigint; scale: number }
+
+function parseDecimal(v: string): Dec | null {
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(v.trim())
   if (!m) return null
   const [, sign, i, f = ''] = m
   return { int: BigInt(`${sign}${i}${f}`), scale: f.length }
 }
 
-/** a − b exact (chaînes décimales, BigInt ; aucun flottant). `null` si une entrée est invalide. */
+function align(a: Dec, b: Dec): [bigint, bigint, number] {
+  const scale = Math.max(a.scale, b.scale)
+  return [a.int * 10n ** BigInt(scale - a.scale), b.int * 10n ** BigInt(scale - b.scale), scale]
+}
+
+function render(n: bigint, scale: number): string {
+  const neg = n < 0n
+  const digits = (neg ? -n : n).toString().padStart(scale + 1, '0')
+  const int = digits.slice(0, digits.length - scale)
+  const frac = scale > 0 ? digits.slice(-scale).replace(/0+$/, '') : ''
+  return `${neg ? '-' : ''}${int}${frac ? `.${frac}` : ''}`
+}
+
+/** Montant valide pour l'API : ≥ 0, 4 décimales max (même règle que le serveur). */
+export function isValidAmount(v: string): boolean {
+  return /^\d+(\.\d{1,4})?$/.test(v.trim())
+}
+
+/** Saisie utilisateur « 1 500,5 » → « 1500.5 » (null si invalide). */
+export function parseAmountInput(v: string): string | null {
+  const s = v.replace(/[\s ]/g, '').replace(',', '.')
+  return isValidAmount(s) ? render(parseDecimal(s)!.int, parseDecimal(s)!.scale) : null
+}
+
+/** a + b exact. */
+export function addDecimal(a: string, b: string): string {
+  const x = parseDecimal(a)
+  const y = parseDecimal(b)
+  if (!x || !y) throw new Error(`montant invalide : ${a} / ${b}`)
+  const [p, q, scale] = align(x, y)
+  return render(p + q, scale)
+}
+
+/** a − b exact. `null` si une entrée est invalide. */
 export function subtractDecimal(a: string, b: string): string | null {
   const x = parseDecimal(a)
   const y = parseDecimal(b)
   if (!x || !y) return null
-  const scale = Math.max(x.scale, y.scale)
-  const diff = x.int * 10n ** BigInt(scale - x.scale) - y.int * 10n ** BigInt(scale - y.scale)
-  const neg = diff < 0n
-  const digits = (neg ? -diff : diff).toString().padStart(scale + 1, '0')
-  const int = digits.slice(0, digits.length - scale)
-  const frac = scale > 0 ? `.${digits.slice(-scale)}` : ''
-  return `${neg ? '-' : ''}${int}${frac}`
+  const [p, q, scale] = align(x, y)
+  return render(p - q, scale)
+}
+
+/** a × n (entier) exact. */
+export function mulDecimalInt(a: string, n: number): string {
+  const x = parseDecimal(a)
+  if (!x || !Number.isSafeInteger(n)) throw new Error(`montant invalide : ${a} × ${n}`)
+  return render(x.int * BigInt(n), x.scale)
+}
+
+/** Comparaison exacte : −1, 0 ou 1. */
+export function compareDecimal(a: string, b: string): number {
+  const x = parseDecimal(a)
+  const y = parseDecimal(b)
+  if (!x || !y) throw new Error(`montant invalide : ${a} / ${b}`)
+  const [p, q] = align(x, y)
+  return p < q ? -1 : p > q ? 1 : 0
 }

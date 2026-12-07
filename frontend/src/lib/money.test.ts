@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, subtractDecimal } from './money'
+import {
+  addDecimal,
+  compareDecimal,
+  formatMoney,
+  isValidAmount,
+  mulDecimalInt,
+  parseAmountInput,
+  subtractDecimal,
+} from './money'
 
 describe('formatMoney', () => {
   it('groupe les milliers et garde les décimales exactes', () => {
@@ -20,5 +28,22 @@ describe('subtractDecimal', () => {
     expect(subtractDecimal('0.1', '0.3')).toBe('-0.2')
     expect(subtractDecimal('1300.5', '400.123456')).toBe('900.376544')
     expect(subtractDecimal('10', 'x')).toBeNull()
+  })
+})
+
+describe('arithmétique décimale exacte', () => {
+  it('additionne, multiplie, compare', () => {
+    expect(addDecimal('0.1', '0.2')).toBe('0.3')
+    expect(mulDecimalInt('650.25', 3)).toBe('1950.75')
+    expect(mulDecimalInt('0.0001', 0)).toBe('0')
+    expect(compareDecimal('10.50', '10.5')).toBe(0)
+    expect(compareDecimal('9.9999', '10')).toBe(-1)
+  })
+  it('valide et normalise les saisies', () => {
+    expect(isValidAmount('12.3456')).toBe(true)
+    expect(isValidAmount('12.34567')).toBe(false)
+    expect(isValidAmount('-1')).toBe(false)
+    expect(parseAmountInput('1 500,50')).toBe('1500.5')
+    expect(parseAmountInput('abc')).toBeNull()
   })
 })
