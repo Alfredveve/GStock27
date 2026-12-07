@@ -317,3 +317,76 @@ async fn purchase_receives_and_returns_containers(db: PgPool) -> R {
     assert_eq!(empties(&c, &admin, w.depot).await?, (0, 0));
     Ok(())
 }
+
+#[sqlx::test]
+async fn anonymous_deposit_refund(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let w = world(&c, &admin).await?;
+    let ops = format!("/depots/{}/containers/movements", w.depot);
+    let refund = |key: &str| {
+        json!({"idempotency_key": key, "movement_type": "deposit_refund",
+               "lines": [{"packaging_id": w.crate_, "quantity": 1},
+                         {"container_id": w.btl, "quantity": 2}]})
+    };
+    // Caisse vide : refus, rien n'est enregistré.
+    let (st, e) = c
+        .call(Method::POST, &ops, &admin, Some(refund("remb-00000001")))
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{e}");
+    assert_eq!(empties(&c, &admin, w.depot).await?, (0, 0));
+
+    // Vente anonyme sans retour : 11000 + consigne 1500 + 24 × 100 = 14900.
+    let (st, s) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/sales", w.depot),
+            &admin,
+            Some(sale("vente-000001", &w.crate_, 1, "14900", json!([]))),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{s}");
+
+    // Le client rapporte le casier (1 CAS + 24 BTL) et 2 bouteilles : 1500 + 26 × 100 = 4100.
+    let (st, r) = c
+        .call(Method::POST, &ops, &admin, Some(refund("remb-00000002")))
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(r["refund_amount"].as_str(), Some("4100"));
+    assert_eq!(empties(&c, &admin, w.depot).await?, (1, 26));
+    let session = get(&c, &admin, "/cash-sessions/current").await?;
+    assert_eq!(
+        session["current_cash"].as_str(),
+        Some("10800"),
+        "14900 − 4100"
+    );
+    assert!(session["movements"].as_array().is_some_and(|m| {
+        m.iter()
+            .any(|x| x["movement_type"] == "deposit_refund" && x["amount"] == "-4100")
+    }));
+    assert!(
+        c.audit_actions()
+            .await?
+            .contains(&"container.deposit_refund".to_string())
+    );
+
+    // Rejeu idempotent : même réponse, pas de second remboursement.
+    let (st, r2) = c
+        .call(Method::POST, &ops, &admin, Some(refund("remb-00000002")))
+        .await?;
+    assert_eq!(
+        (st, &r2["operation_id"]),
+        (StatusCode::OK, &r["operation_id"])
+    );
+    assert_eq!(
+        get(&c, &admin, "/cash-sessions/current").await?["current_cash"].as_str(),
+        Some("10800")
+    );
+
+    // Pas de tiers pour un remboursement de consigne.
+    let mut bad = refund("remb-00000003");
+    bad["customer_id"] = json!(Uuid::new_v4());
+    let (st, _) = c.call(Method::POST, &ops, &admin, Some(bad)).await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    Ok(())
+}

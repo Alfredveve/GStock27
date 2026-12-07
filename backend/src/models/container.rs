@@ -68,6 +68,8 @@ pub enum ContainerMovementType {
     Exchange,
     /// Annulation d'une vente : variations inverses calculées par la vente.
     SaleCancel,
+    /// Vides rapportés sans vente par un client anonyme : consigne remboursée en espèces.
+    DepositRefund,
 }
 
 impl ContainerMovementType {
@@ -80,6 +82,7 @@ impl ContainerMovementType {
             Self::Adjustment => "adjustment",
             Self::Exchange => "exchange",
             Self::SaleCancel => "sale_cancel",
+            Self::DepositRefund => "deposit_refund",
         }
     }
 
@@ -90,7 +93,7 @@ impl ContainerMovementType {
             Self::CustomerOut | Self::SupplierIn => (0, n),
             Self::CustomerReturn => (n, -n),
             Self::SupplierReturn => (-n, -n),
-            Self::Adjustment | Self::Exchange => (n, 0),
+            Self::Adjustment | Self::Exchange | Self::DepositRefund => (n, 0),
             // Calculé au cas par cas par l'annulation (voir sale_service::cancel).
             Self::SaleCancel => (0, 0),
         }

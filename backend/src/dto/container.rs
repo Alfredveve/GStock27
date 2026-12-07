@@ -90,4 +90,7 @@ pub struct BalancesResponse {
 pub struct OperationResponse {
     pub operation_id: Uuid,
     pub movements: Vec<ContainerMovement>,
+    /// `deposit_refund` : consigne remboursée en espèces (Σ quantité × prix de consigne).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refund_amount: Option<Decimal>,
 }

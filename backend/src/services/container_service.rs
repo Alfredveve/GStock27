@@ -33,7 +33,7 @@ use crate::{
         idempotency_repo::{self, Claim},
         purchase_repo,
     },
-    services::stock_service,
+    services::{cash_service, stock_service},
     state::AppState,
 };
 
@@ -285,7 +285,7 @@ fn party_ids(
             Ok((Some(id), None))
         }
         (T::SupplierIn | T::SupplierReturn, Party::Supplier(id)) => Ok((None, Some(id))),
-        (T::Adjustment | T::Exchange, Party::None) => Ok((None, None)),
+        (T::Adjustment | T::Exchange | T::DepositRefund, Party::None) => Ok((None, None)),
         (T::SaleCancel, Party::None) if party_delta == 0 => Ok((None, None)),
         _ => Err(AppError::Internal(
             "tiers incohérent avec l'opération".into(),
@@ -482,10 +482,15 @@ pub async fn operate(
     let party = match (req.movement_type, req.customer_id, req.supplier_id) {
         (T::CustomerOut | T::CustomerReturn, Some(c), None) => Party::Customer(c),
         (T::SupplierIn | T::SupplierReturn, None, Some(s)) => Party::Supplier(s),
-        (T::Adjustment, None, None) => Party::None,
+        (T::Adjustment | T::DepositRefund, None, None) => Party::None,
+        (T::Exchange | T::SaleCancel, _, _) => {
+            return Err(AppError::BadRequest(
+                "exchange et sale_cancel sont réservés aux ventes".into(),
+            ));
+        }
         _ => {
             return Err(AppError::BadRequest(
-                "customer_id requis pour customer_*, supplier_id pour supplier_*, aucun tiers pour adjustment".into(),
+                "customer_id requis pour customer_*, supplier_id pour supplier_*, aucun tiers pour adjustment / deposit_refund".into(),
             ));
         }
     };
@@ -544,6 +549,42 @@ pub async fn operate(
         reason: reason.as_deref(),
     };
     let movements = apply_deltas(&mut tx, &ctx, deltas_for(req.movement_type, &direct)?).await?;
+    // Remboursement de consigne : prix courant, espèces de la caisse de l'opérateur (après les
+    // emballages : ordre des verrous emballages → caisse), audité.
+    let refund_amount = if req.movement_type == T::DepositRefund {
+        let ids: Vec<Uuid> = direct.keys().copied().collect();
+        let prices = prices(&mut tx, &ids).await?;
+        let mut amount = Decimal::ZERO;
+        for (id, &n) in &direct {
+            let price = prices.get(id).copied().unwrap_or_default();
+            amount = price
+                .checked_mul(Decimal::from(n))
+                .and_then(|v| amount.checked_add(v))
+                .ok_or_else(|| AppError::BadRequest("montant hors limites".into()))?;
+        }
+        if amount > Decimal::ZERO {
+            cash_service::record_deposit_refund(&mut tx, auth.id(), depot_id, operation_id, amount)
+                .await?;
+        }
+        audit_repo::insert(
+            &mut tx,
+            AuditEntry {
+                user_id: Some(auth.id()),
+                depot_id: Some(depot_id),
+                action: "container.deposit_refund",
+                entity_type: "container_operation",
+                entity_id: Some(operation_id.to_string()),
+                old_values: None,
+                new_values: Some(json!({ "quantities": direct, "amount": amount })),
+                reason: reason.as_deref(),
+                ip_address: None,
+            },
+        )
+        .await?;
+        Some(amount)
+    } else {
+        None
+    };
     if req.movement_type == T::Adjustment {
         audit_repo::insert(
             &mut tx,
@@ -564,6 +605,7 @@ pub async fn operate(
     let response = serde_json::to_value(OperationResponse {
         operation_id,
         movements,
+        refund_amount,
     })
     .map_err(|e| AppError::Internal(format!("sérialisation emballages : {e}")))?;
     idempotency_repo::store_response(&mut tx, auth.id(), key, &response).await?;
@@ -641,5 +683,6 @@ mod tests {
         assert_eq!(SupplierIn.deltas(3), (0, 3));
         assert_eq!(SupplierReturn.deltas(3), (-3, -3));
         assert_eq!(Adjustment.deltas(-2), (-2, 0));
+        assert_eq!(DepositRefund.deltas(3), (3, 0));
     }
 }

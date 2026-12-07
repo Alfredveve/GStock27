@@ -184,6 +184,29 @@ pub async fn record_supplier_payment(
     .await
 }
 
+/// Rembourse la consigne d'emballages rapportés (opération `operation_id`) depuis la session
+/// ouverte de `user_id`.
+pub async fn record_deposit_refund(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    depot_id: Uuid,
+    operation_id: Uuid,
+    amount: Decimal,
+) -> AppResult<Uuid> {
+    record_outflow(
+        conn,
+        Outflow {
+            user_id,
+            depot_id,
+            kind: CashMovementType::DepositRefund,
+            reference: ("container_operation", operation_id),
+            amount,
+            reason: None,
+        },
+    )
+    .await
+}
+
 struct Outflow<'a> {
     user_id: Uuid,
     depot_id: Uuid,

@@ -13,6 +13,7 @@ pub enum CashMovementType {
     CashOut,
     CustomerPayment,
     SupplierPayment,
+    DepositRefund,
 }
 
 impl CashMovementType {
@@ -25,6 +26,7 @@ impl CashMovementType {
             Self::CashOut => "cash_out",
             Self::CustomerPayment => "customer_payment",
             Self::SupplierPayment => "supplier_payment",
+            Self::DepositRefund => "deposit_refund",
         }
     }
 }
