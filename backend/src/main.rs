@@ -1,5 +1,11 @@
-use gstock27_backend::{config::Config, routes, state::AppState};
+use gstock27_backend::{
+    config::Config,
+    routes,
+    services::{auth_service, jwt::JwtKeys},
+    state::AppState,
+};
 use sqlx::postgres::PgPoolOptions;
+use std::sync::Arc;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -20,7 +26,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     sqlx::migrate!("./migrations").run(&db).await?;
 
-    let app = routes::router(AppState { db });
+    if let Some(admin) = &config.bootstrap_admin
+        && auth_service::bootstrap_admin(&db, admin).await?
+    {
+        tracing::warn!(
+            username = %admin.username,
+            "premier Admin créé : retirer BOOTSTRAP_ADMIN_* du .env"
+        );
+    }
+
+    let jwt = Arc::new(JwtKeys::new(&config.jwt_secret, config.jwt_ttl_minutes)?);
+    let app = routes::router(AppState { db, jwt });
     let addr = format!("{}:{}", config.host, config.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("GStock27 API en écoute sur http://{addr}");

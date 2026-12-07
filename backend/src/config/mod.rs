@@ -8,12 +8,38 @@ pub enum ConfigError {
     Invalid(&'static str),
 }
 
-#[derive(Debug, Clone)]
+/// Longueur minimale du secret JWT (HS256 : au moins 256 bits).
+const MIN_JWT_SECRET_LEN: usize = 32;
+
+#[derive(Clone)]
 pub struct Config {
     pub database_url: String,
     pub host: String,
     pub port: u16,
     pub db_max_connections: u32,
+    pub jwt_secret: String,
+    pub jwt_ttl_minutes: i64,
+    /// Création du premier Admin au démarrage (ignorée si un Admin existe déjà).
+    pub bootstrap_admin: Option<BootstrapAdmin>,
+}
+
+#[derive(Clone)]
+pub struct BootstrapAdmin {
+    pub username: String,
+    pub password: String,
+}
+
+// Debug manuel : ne jamais afficher secrets / mots de passe dans les logs.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("db_max_connections", &self.db_max_connections)
+            .field("jwt_ttl_minutes", &self.jwt_ttl_minutes)
+            .field("bootstrap_admin", &self.bootstrap_admin.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Config {
@@ -23,11 +49,41 @@ impl Config {
         let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
         let port = parse_or("PORT", 8081)?;
         let db_max_connections = parse_or("DB_MAX_CONNECTIONS", 10)?;
+
+        let jwt_secret = env::var("JWT_SECRET").map_err(|_| ConfigError::Missing("JWT_SECRET"))?;
+        if jwt_secret.len() < MIN_JWT_SECRET_LEN {
+            return Err(ConfigError::Invalid("JWT_SECRET (32 caractères minimum)"));
+        }
+        let jwt_ttl_minutes = parse_or("JWT_TTL_MINUTES", 480)?;
+        if jwt_ttl_minutes <= 0 {
+            return Err(ConfigError::Invalid("JWT_TTL_MINUTES"));
+        }
+
+        let bootstrap_admin = match (
+            env::var("BOOTSTRAP_ADMIN_USERNAME")
+                .ok()
+                .filter(|s| !s.trim().is_empty()),
+            env::var("BOOTSTRAP_ADMIN_PASSWORD")
+                .ok()
+                .filter(|s| !s.is_empty()),
+        ) {
+            (Some(username), Some(password)) => Some(BootstrapAdmin { username, password }),
+            (None, None) => None,
+            _ => {
+                return Err(ConfigError::Invalid(
+                    "BOOTSTRAP_ADMIN_USERNAME/PASSWORD (les deux requis)",
+                ));
+            }
+        };
+
         Ok(Self {
             database_url,
             host,
             port,
             db_max_connections,
+            jwt_secret,
+            jwt_ttl_minutes,
+            bootstrap_admin,
         })
     }
 }

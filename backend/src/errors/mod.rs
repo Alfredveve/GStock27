@@ -13,6 +13,8 @@ pub enum AppError {
     BadRequest(String),
     #[error("authentification requise")]
     Unauthorized,
+    #[error("identifiants invalides")]
+    InvalidCredentials,
     #[error("accès refusé")]
     Forbidden,
     #[error("{0}")]
@@ -32,6 +34,7 @@ impl AppError {
         match self {
             Self::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
+            Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN"),
             Self::NotFound(_) | Self::Database(sqlx::Error::RowNotFound) => {
                 (StatusCode::NOT_FOUND, "NOT_FOUND")

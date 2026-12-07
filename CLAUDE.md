@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Base dev :** PostgreSQL 18 installé localement (pas de Docker). Copier `backend/.env.example` en `backend/.env` et ajuster `DATABASE_URL`.
 - **Backend (`cd backend`) :** `cargo run` (port par défaut 8081 ; 8080 est occupé sur ce poste) (applique les migrations `migrations/` au démarrage via `sqlx::migrate!`) · `cargo test` · test unique : `cargo test <nom_du_test>` · `cargo clippy --all-targets -- -D warnings` · `cargo fmt`. Les tests d'intégration (`tests/`) passent le routeur via `tower::ServiceExt::oneshot` avec `routes::router(AppState)`.
 - **Migrations :** `backend/migrations/NNNN_description.sql`, embarquées à la compilation (`build.rs` force la recompilation). Ne jamais modifier une migration appliquée (checksum sqlx) → nouvelle migration. Fins de ligne LF imposées par `.gitattributes` (sinon checksum différent sous Windows).
+- **Auth (backend) :** handlers protégés = extracteur `AuthUser` (`middleware/auth.rs`) puis `auth.require_role(&[..])` / `auth.ensure_depot_access(&state, depot_id)`. Le JWT ne porte que `sub` : rôle/statut relus en base à chaque requête. Corps JSON entrants via `extract::AppJson` (pas `axum::Json`) pour l'erreur uniforme. Écritures sensibles : `audit_repo::insert` dans la même transaction. sqlx 0.9 : SQL en littéraux `&'static str` uniquement (pas de `format!`).
 - **Frontend (`cd frontend`, non encore créé) :** `npm run dev` · `npm run build` · `npm run lint` · test unique : `npx vitest run <fichier>`.
 
 ## 1. Contexte & Architecture
