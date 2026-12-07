@@ -1,0 +1,46 @@
+import { lazy, Suspense } from 'react'
+import { Navigate, createBrowserRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { Layout } from './components/Layout'
+import { RequireAuth } from './components/RequireAuth'
+import { Spinner } from './components/ui'
+import { LoginPage } from './pages/LoginPage'
+import { PosPage } from './pages/PosPage'
+import { isManager, useAuth } from './stores/auth'
+
+// Recharts n'est chargé que pour le tableau de bord (caisse mobile plus légère).
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+)
+
+function Home() {
+  const user = useAuth((s) => s.user)
+  return isManager(user) ? (
+    <Suspense fallback={<Spinner />}>
+      <DashboardPage />
+    </Suspense>
+  ) : (
+    <Navigate to="/pos" replace />
+  )
+}
+
+const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  {
+    element: <RequireAuth />,
+    children: [
+      {
+        element: <Layout />,
+        children: [
+          { index: true, element: <Home /> },
+          { path: 'pos', element: <PosPage /> },
+          { path: '*', element: <Navigate to="/" replace /> },
+        ],
+      },
+    ],
+  },
+])
+
+export default function App() {
+  return <RouterProvider router={router} />
+}

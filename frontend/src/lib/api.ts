@@ -1,0 +1,89 @@
+import { useAuth } from '../stores/auth'
+
+const BASE = '/api/v1'
+
+/** Erreur uniforme de l'API : `{ "error": { "code", "message" } }`. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+type Query = Record<string, string | number | boolean | null | undefined>
+
+function url(path: string, query?: Query): string {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(query ?? {})) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  const qs = params.toString()
+  return `${BASE}${path}${qs ? `?${qs}` : ''}`
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  // Proxy de dev / passerelle : API arrêtée ou injoignable.
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    return new ApiError(res.status, 'SERVER_UNAVAILABLE', 'Serveur injoignable, réessayez dans un instant.')
+  }
+  try {
+    const body = (await res.json()) as { error?: { code?: string; message?: string } }
+    return new ApiError(
+      res.status,
+      body.error?.code ?? 'HTTP_ERROR',
+      body.error?.message ?? res.statusText,
+    )
+  } catch {
+    return new ApiError(res.status, 'HTTP_ERROR', res.statusText || 'Erreur réseau')
+  }
+}
+
+async function send(method: string, path: string, opts: { query?: Query; body?: unknown } = {}) {
+  const token = useAuth.getState().token
+  const headers: Record<string, string> = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(url(path, opts.query), {
+    method,
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  })
+  if (res.status === 401 && token) useAuth.getState().logout()
+  if (!res.ok) throw await toError(res)
+  return res
+}
+
+export const api = {
+  async get<T>(path: string, query?: Query): Promise<T> {
+    return (await send('GET', path, { query })).json() as Promise<T>
+  },
+  async post<T>(path: string, body?: unknown): Promise<T> {
+    return (await send('POST', path, { body })).json() as Promise<T>
+  },
+  async patch<T>(path: string, body?: unknown): Promise<T> {
+    return (await send('PATCH', path, { body })).json() as Promise<T>
+  },
+  /** Téléchargement d'un export (PDF/Excel) avec le jeton, nom issu de Content-Disposition. */
+  async download(path: string, query?: Query): Promise<void> {
+    const res = await send('GET', path, { query })
+    const disp = res.headers.get('Content-Disposition') ?? ''
+    const name = /filename="([^"]+)"/.exec(disp)?.[1] ?? 'export'
+    const href = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = href
+    a.download = name
+    a.click()
+    URL.revokeObjectURL(href)
+  },
+}
+
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return e.message
+  if (e instanceof Error) return e.message
+  return 'Erreur inattendue'
+}
