@@ -1,0 +1,294 @@
+use rust_decimal::Decimal;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+use crate::models::stock::{BalanceRow, Movement, StockItemRow};
+
+/// Crée la ligne `stock_items` si besoin puis la verrouille (`FOR UPDATE`) :
+/// toutes les opérations sur (dépôt, produit) sont sérialisées par ce verrou.
+/// Renvoie (quantity_base, stock_value).
+pub async fn lock_item(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> Result<(i64, Decimal), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO stock_items (depot_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query_as(
+        "SELECT quantity_base, stock_value FROM stock_items \
+         WHERE depot_id = $1 AND product_id = $2 FOR UPDATE",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .fetch_one(conn)
+    .await
+}
+
+/// Soldes de tous les conditionnements actifs du produit (0 si jamais mouvementés).
+pub async fn balances_tx(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> Result<Vec<BalanceRow>, sqlx::Error> {
+    sqlx::query_as::<_, BalanceRow>(
+        "SELECT pk.product_id, pk.id AS packaging_id, pk.name, pk.units_per_package, pk.is_base, \
+                COALESCE(sb.quantity, 0) AS quantity \
+         FROM product_packagings pk \
+         LEFT JOIN stock_balances sb ON sb.packaging_id = pk.id AND sb.depot_id = $1 \
+         WHERE pk.product_id = $2 AND (pk.is_active OR COALESCE(sb.quantity, 0) > 0) \
+         ORDER BY pk.units_per_package, pk.name",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// Soldes non nuls de plusieurs produits (vue liste).
+pub async fn balances_for(
+    db: &PgPool,
+    depot_id: Uuid,
+    product_ids: &[Uuid],
+) -> Result<Vec<BalanceRow>, sqlx::Error> {
+    sqlx::query_as::<_, BalanceRow>(
+        "SELECT sb.product_id, pk.id AS packaging_id, pk.name, pk.units_per_package, pk.is_base, \
+                sb.quantity \
+         FROM stock_balances sb JOIN product_packagings pk ON pk.id = sb.packaging_id \
+         WHERE sb.depot_id = $1 AND sb.product_id = ANY($2) AND sb.quantity > 0 \
+         ORDER BY sb.product_id, pk.units_per_package DESC, pk.name",
+    )
+    .bind(depot_id)
+    .bind(product_ids)
+    .fetch_all(db)
+    .await
+}
+
+/// Applique une variation signée au solde d'un conditionnement.
+/// Entrée : upsert. Sortie : UPDATE simple — un `INSERT … ON CONFLICT` évaluerait le
+/// `CHECK (quantity >= 0)` sur la ligne proposée (négative) avant de détecter le conflit.
+/// Solde inexistant ou insuffisant en sortie → `RowNotFound` / violation CHECK.
+pub async fn add_balance(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+    packaging_id: Uuid,
+    delta: i64,
+) -> Result<(), sqlx::Error> {
+    if delta >= 0 {
+        sqlx::query(
+            "INSERT INTO stock_balances (depot_id, product_id, packaging_id, quantity) \
+             VALUES ($1, $2, $3, $4) \
+             ON CONFLICT (depot_id, packaging_id) \
+             DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity",
+        )
+        .bind(depot_id)
+        .bind(product_id)
+        .bind(packaging_id)
+        .bind(delta)
+        .execute(conn)
+        .await
+        .map(|_| ())
+    } else {
+        let n = sqlx::query(
+            "UPDATE stock_balances SET quantity = quantity + $3 \
+             WHERE depot_id = $1 AND packaging_id = $2",
+        )
+        .bind(depot_id)
+        .bind(packaging_id)
+        .bind(delta)
+        .execute(conn)
+        .await?
+        .rows_affected();
+        if n == 1 {
+            Ok(())
+        } else {
+            Err(sqlx::Error::RowNotFound)
+        }
+    }
+}
+
+pub async fn set_item_totals(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+    quantity_base: i64,
+    stock_value: Decimal,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE stock_items SET quantity_base = $3, stock_value = $4 \
+         WHERE depot_id = $1 AND product_id = $2",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .bind(quantity_base)
+    .bind(stock_value)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub async fn set_threshold(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+    min_quantity_base: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE stock_items SET min_quantity_base = $3 WHERE depot_id = $1 AND product_id = $2",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .bind(min_quantity_base)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub struct NewMovement<'a> {
+    pub operation_id: Uuid,
+    pub depot_id: Uuid,
+    pub product_id: Uuid,
+    pub packaging_id: Uuid,
+    pub movement_type: &'a str,
+    pub quantity: i64,
+    pub quantity_base: i64,
+    pub value_delta: Decimal,
+    pub reference_type: Option<&'a str>,
+    pub reference_id: Option<&'a str>,
+    pub user_id: Option<Uuid>,
+    pub reason: Option<&'a str>,
+}
+
+pub async fn insert_movement(
+    conn: &mut PgConnection,
+    m: NewMovement<'_>,
+) -> Result<Movement, sqlx::Error> {
+    sqlx::query_as::<_, Movement>(
+        "INSERT INTO stock_movements (operation_id, depot_id, product_id, packaging_id, movement_type, \
+                quantity, quantity_base, value_delta, reference_type, reference_id, user_id, reason) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+         RETURNING id, operation_id, depot_id, product_id, packaging_id, movement_type, quantity, \
+                   quantity_base, value_delta, reference_type, reference_id, user_id, reason, created_at",
+    )
+    .bind(m.operation_id)
+    .bind(m.depot_id)
+    .bind(m.product_id)
+    .bind(m.packaging_id)
+    .bind(m.movement_type)
+    .bind(m.quantity)
+    .bind(m.quantity_base)
+    .bind(m.value_delta)
+    .bind(m.reference_type)
+    .bind(m.reference_id)
+    .bind(m.user_id)
+    .bind(m.reason)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn list_items(
+    db: &PgPool,
+    depot_id: Uuid,
+    product_id: Option<Uuid>,
+    low_only: bool,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<StockItemRow>, sqlx::Error> {
+    sqlx::query_as::<_, StockItemRow>(
+        "SELECT si.depot_id, si.product_id, p.sku, p.name, si.quantity_base, si.stock_value, \
+                si.min_quantity_base, si.updated_at \
+         FROM stock_items si JOIN products p ON p.id = si.product_id \
+         WHERE si.depot_id = $1 \
+           AND ($2::uuid IS NULL OR si.product_id = $2) \
+           AND (NOT $3 OR (si.min_quantity_base IS NOT NULL AND si.quantity_base <= si.min_quantity_base)) \
+         ORDER BY p.name, p.id LIMIT $4 OFFSET $5",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .bind(low_only)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(db)
+    .await
+}
+
+/// Ligne de stock (dans la transaction courante, après écriture).
+pub async fn item_tx(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> Result<StockItemRow, sqlx::Error> {
+    sqlx::query_as::<_, StockItemRow>(
+        "SELECT si.depot_id, si.product_id, p.sku, p.name, si.quantity_base, si.stock_value, \
+                si.min_quantity_base, si.updated_at \
+         FROM stock_items si JOIN products p ON p.id = si.product_id \
+         WHERE si.depot_id = $1 AND si.product_id = $2",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn list_movements(
+    db: &PgPool,
+    depot_id: Uuid,
+    product_id: Option<Uuid>,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<Movement>, sqlx::Error> {
+    sqlx::query_as::<_, Movement>(
+        "SELECT id, operation_id, depot_id, product_id, packaging_id, movement_type, quantity, \
+                quantity_base, value_delta, reference_type, reference_id, user_id, reason, created_at \
+         FROM stock_movements \
+         WHERE depot_id = $1 AND ($2::uuid IS NULL OR product_id = $2) \
+         ORDER BY id DESC LIMIT $3 OFFSET $4",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(db)
+    .await
+}
+
+/// Conditionnement + infos produit nécessaires aux contrôles d'une ligne de mouvement.
+#[derive(Debug, sqlx::FromRow)]
+pub struct PackagingInfo {
+    pub packaging_id: Uuid,
+    pub product_id: Uuid,
+    pub units_per_package: i32,
+    pub packaging_active: bool,
+    pub track_stock: bool,
+    pub product_active: bool,
+}
+
+pub async fn packaging_infos(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<PackagingInfo>, sqlx::Error> {
+    sqlx::query_as::<_, PackagingInfo>(
+        "SELECT pk.id AS packaging_id, pk.product_id, pk.units_per_package, \
+                pk.is_active AS packaging_active, p.track_stock, p.is_active AS product_active \
+         FROM product_packagings pk JOIN products p ON p.id = pk.product_id \
+         WHERE pk.id = ANY($1)",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn depot_is_active(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+) -> Result<Option<bool>, sqlx::Error> {
+    sqlx::query_scalar("SELECT is_active FROM depots WHERE id = $1")
+        .bind(depot_id)
+        .fetch_optional(conn)
+        .await
+}

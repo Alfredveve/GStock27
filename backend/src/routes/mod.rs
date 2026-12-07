@@ -52,6 +52,19 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/products/{id}/packagings/{packaging_id}",
             patch(handlers::catalog::update_packaging),
+        )
+        .route("/depots/{id}/stock", get(handlers::stock::list))
+        .route(
+            "/depots/{id}/stock/movements",
+            get(handlers::stock::movements),
+        )
+        .route(
+            "/depots/{id}/stock/adjustments",
+            post(handlers::stock::adjust),
+        )
+        .route(
+            "/depots/{id}/stock/{product_id}/threshold",
+            put(handlers::stock::set_threshold),
         );
 
     Router::new()

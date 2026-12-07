@@ -1,0 +1,89 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{dto::common::money, models::stock::BalanceRow};
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StockListParams {
+    pub product_id: Option<Uuid>,
+    /// Uniquement les produits sous (ou au) seuil d'alerte.
+    #[serde(default)]
+    pub low_only: bool,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovementListParams {
+    pub product_id: Option<Uuid>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+/// Ajustement de stock (casse, perte, stock initial, correction). Idempotent par `idempotency_key`.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdjustmentRequest {
+    pub idempotency_key: String,
+    pub reason: String,
+    pub lines: Vec<AdjustmentLine>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdjustmentLine {
+    pub packaging_id: Uuid,
+    /// En conditionnements, signé : > 0 entrée, < 0 sortie (déconditionnement automatique).
+    pub quantity: i64,
+    /// Coût d'achat d'UN conditionnement (entrées uniquement) : alimente la valeur / le CUMP.
+    #[serde(default, deserialize_with = "money::opt")]
+    pub unit_cost: Option<Decimal>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThresholdRequest {
+    /// Seuil d'alerte en unité de base ; `null` = aucun seuil.
+    pub min_quantity_base: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BalanceView {
+    pub packaging_id: Uuid,
+    pub name: String,
+    pub units_per_package: i32,
+    pub quantity: i64,
+}
+
+impl From<BalanceRow> for BalanceView {
+    fn from(b: BalanceRow) -> Self {
+        Self {
+            packaging_id: b.packaging_id,
+            name: b.name,
+            units_per_package: b.units_per_package,
+            quantity: b.quantity,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct StockView {
+    pub depot_id: Uuid,
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    /// Total consolidé en unité de base.
+    pub quantity_base: i64,
+    /// Stock physique par conditionnement (non nuls, du plus grand au plus petit).
+    pub balances: Vec<BalanceView>,
+    pub stock_value: Decimal,
+    /// CUMP par unité de base = stock_value / quantity_base (None si stock nul).
+    pub avg_cost: Option<Decimal>,
+    pub min_quantity_base: Option<i64>,
+    pub is_low: bool,
+    pub updated_at: DateTime<Utc>,
+}

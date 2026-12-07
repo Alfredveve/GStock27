@@ -2,4 +2,5 @@ pub mod auth;
 pub mod catalog;
 pub mod common;
 pub mod depot;
+pub mod stock;
 pub mod user;
