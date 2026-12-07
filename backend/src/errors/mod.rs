@@ -29,8 +29,28 @@ pub enum AppError {
     Internal(String),
 }
 
+/// Violations de contraintes PostgreSQL traduites en erreurs client (message générique).
+fn pg_constraint(e: &sqlx::Error) -> Option<(StatusCode, &'static str, &'static str)> {
+    let code = e.as_database_error()?.code()?;
+    match code.as_ref() {
+        "23505" => Some((StatusCode::CONFLICT, "CONFLICT", "valeur déjà utilisée")),
+        "23503" => Some((
+            StatusCode::BAD_REQUEST,
+            "BAD_REQUEST",
+            "référence invalide ou encore utilisée",
+        )),
+        "23514" | "23502" => Some((StatusCode::BAD_REQUEST, "BAD_REQUEST", "donnée invalide")),
+        _ => None,
+    }
+}
+
 impl AppError {
     fn status_and_code(&self) -> (StatusCode, &'static str) {
+        if let Self::Database(e) = self
+            && let Some((status, code, _)) = pg_constraint(e)
+        {
+            return (status, code);
+        }
         match self {
             Self::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
@@ -54,6 +74,9 @@ impl IntoResponse for AppError {
         // Ne jamais exposer le détail des erreurs internes/SQL au client.
         let message = match &self {
             Self::Database(sqlx::Error::RowNotFound) => "ressource introuvable".to_string(),
+            Self::Database(e) if pg_constraint(e).is_some() => pg_constraint(e)
+                .map(|(_, _, m)| m.to_string())
+                .unwrap_or_default(),
             Self::Database(e) => {
                 tracing::error!(error = %e, "erreur base de données");
                 "erreur interne".to_string()
