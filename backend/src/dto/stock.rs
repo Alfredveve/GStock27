@@ -9,6 +9,8 @@ use crate::{dto::common::money, models::stock::BalanceRow};
 #[serde(deny_unknown_fields)]
 pub struct StockListParams {
     pub product_id: Option<Uuid>,
+    /// Nom ou SKU (contient, casse ignorée).
+    pub search: Option<String>,
     /// Uniquement les produits sous (ou au) seuil d'alerte.
     #[serde(default)]
     pub low_only: bool,

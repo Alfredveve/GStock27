@@ -71,4 +71,7 @@ pub struct Movement {
     pub user_id: Option<Uuid>,
     pub reason: Option<String>,
     pub created_at: DateTime<Utc>,
+    pub product_name: String,
+    pub packaging_name: String,
+    pub user_name: Option<String>,
 }

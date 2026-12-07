@@ -113,10 +113,58 @@ export interface Product {
   packagings: Packaging[]
 }
 
+export interface StockBalance {
+  packaging_id: string
+  name: string
+  units_per_package: number
+  quantity: number
+}
+
 export interface StockView {
+  depot_id: string
   product_id: string
+  sku: string
+  name: string
+  /** Total consolidé en unité de base. */
   quantity_base: number
-  balances: { packaging_id: string; name: string; units_per_package: number; quantity: number }[]
+  /** Stock physique par conditionnement (non nuls, du plus grand au plus petit). */
+  balances: StockBalance[]
+  stock_value: string
+  /** CUMP par unité de base (null si stock nul). */
+  avg_cost: string | null
+  /** Seuil d'alerte en unité de base. */
+  min_quantity_base: number | null
+  is_low: boolean
+  updated_at: string
+}
+
+export type StockMovementType =
+  | 'adjustment'
+  | 'unpack'
+  | 'receipt'
+  | 'sale'
+  | 'sale_cancel'
+  | 'transfer_out'
+  | 'transfer_in'
+  | 'inventory'
+
+export interface StockMovement {
+  id: number
+  operation_id: string
+  product_id: string
+  packaging_id: string
+  movement_type: StockMovementType
+  /** En conditionnements, signé. */
+  quantity: number
+  quantity_base: number
+  value_delta: string
+  reference_type: string | null
+  reference_id: string | null
+  reason: string | null
+  created_at: string
+  product_name: string
+  packaging_name: string
+  user_name: string | null
 }
 
 export interface Customer {

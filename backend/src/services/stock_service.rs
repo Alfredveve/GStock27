@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     dto::{
-        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
+        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
             AdjustmentRequest, MovementListParams, StockListParams, StockView, ThresholdRequest,
         },
@@ -347,8 +347,22 @@ pub async fn list(
     auth.ensure_depot_access(state, depot_id).await?;
     let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0).max(0);
-    let items =
-        repo::list_items(&state.db, depot_id, p.product_id, p.low_only, limit, offset).await?;
+    let like = p
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| like_pattern(&s.chars().take(100).collect::<String>()));
+    let items = repo::list_items(
+        &state.db,
+        depot_id,
+        p.product_id,
+        like.as_deref(),
+        p.low_only,
+        limit,
+        offset,
+    )
+    .await?;
     let ids: Vec<Uuid> = items.iter().map(|i| i.product_id).collect();
     let mut by_product: HashMap<Uuid, Vec<BalanceRow>> = HashMap::new();
     for b in repo::balances_for(&state.db, depot_id, &ids).await? {

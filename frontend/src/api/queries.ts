@@ -31,6 +31,7 @@ import type {
   SaleStatus,
   SaleSummary,
   SalesReport,
+  StockMovement,
   StockView,
   UserSummary,
 } from './types'
@@ -583,5 +584,94 @@ export function useCustomerPayment(id: string) {
         qc.invalidateQueries({ queryKey: k })
       }
     },
+  })
+}
+
+// ------------------------------------ Stock ------------------------------------
+
+export const stockKeys = {
+  list: (depotId: string, search: string, lowOnly: boolean) =>
+    ['stock', depotId, 'list', search, lowOnly] as const,
+  movements: (depotId: string, productId?: string) =>
+    ['stock-movements', depotId, productId ?? 'all'] as const,
+}
+
+const STOCK_PAGE = 50
+
+export function useStockList(depotId: string | null, search: string, lowOnly: boolean) {
+  return useInfiniteQuery({
+    queryKey: stockKeys.list(depotId ?? '', search, lowOnly),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<StockView>>(`/depots/${depotId}/stock`, {
+        search: search || undefined,
+        low_only: lowOnly || undefined,
+        limit: STOCK_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    placeholderData: keepPreviousData,
+    enabled: !!depotId,
+  })
+}
+
+/** Ligne de stock d'un produit (null si jamais stocké dans ce dépôt). */
+export function useStockItem(depotId: string | null, productId: string | undefined) {
+  return useQuery({
+    queryKey: ['stock', depotId ?? '', 'item', productId ?? ''],
+    queryFn: () =>
+      api.get<Page<StockView>>(`/depots/${depotId}/stock`, { product_id: productId, limit: 1 }),
+    select: (p) => p.items[0] ?? null,
+    enabled: !!depotId && !!productId,
+  })
+}
+
+export function useStockMovements(depotId: string | null, productId?: string) {
+  return useInfiniteQuery({
+    queryKey: stockKeys.movements(depotId ?? '', productId),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<StockMovement>>(`/depots/${depotId}/stock/movements`, {
+        product_id: productId,
+        limit: STOCK_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    enabled: !!depotId,
+  })
+}
+
+function invalidateStock(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of [['stock'], ['stock-movements'], ['dashboard'], ['reports']]) {
+    qc.invalidateQueries({ queryKey: k })
+  }
+}
+
+export interface AdjustmentInput {
+  idempotency_key: string
+  reason: string
+  lines: { packaging_id: string; quantity: number; unit_cost?: string }[]
+}
+
+/** Ajustement (Admin/Superuser) : entrées/sorties signées, déconditionnement automatique. */
+export function useStockAdjust(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: AdjustmentInput) =>
+      api.post<{ stock: StockView[] }>(`/depots/${depotId}/stock/adjustments`, body),
+    onSuccess: () => invalidateStock(qc),
+  })
+}
+
+export function useSetThreshold(depotId: string | null, productId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (min: number | null) =>
+      api.put<StockView>(`/depots/${depotId}/stock/${productId}/threshold`, {
+        min_quantity_base: min,
+      }),
+    onSuccess: () => invalidateStock(qc),
   })
 }

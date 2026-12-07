@@ -169,11 +169,16 @@ pub async fn insert_movement(
     m: NewMovement<'_>,
 ) -> Result<Movement, sqlx::Error> {
     sqlx::query_as::<_, Movement>(
-        "INSERT INTO stock_movements (operation_id, depot_id, product_id, packaging_id, movement_type, \
-                quantity, quantity_base, value_delta, reference_type, reference_id, user_id, reason) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
-         RETURNING id, operation_id, depot_id, product_id, packaging_id, movement_type, quantity, \
-                   quantity_base, value_delta, reference_type, reference_id, user_id, reason, created_at",
+        "WITH m AS ( \
+           INSERT INTO stock_movements (operation_id, depot_id, product_id, packaging_id, movement_type, \
+                  quantity, quantity_base, value_delta, reference_type, reference_id, user_id, reason) \
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+           RETURNING id, operation_id, depot_id, product_id, packaging_id, movement_type, quantity, \
+                     quantity_base, value_delta, reference_type, reference_id, user_id, reason, created_at) \
+         SELECT m.*, p.name AS product_name, k.name AS packaging_name, u.full_name AS user_name \
+         FROM m JOIN products p ON p.id = m.product_id \
+         JOIN product_packagings k ON k.id = m.packaging_id \
+         LEFT JOIN users u ON u.id = m.user_id",
     )
     .bind(m.operation_id)
     .bind(m.depot_id)
@@ -195,6 +200,7 @@ pub async fn list_items(
     db: &PgPool,
     depot_id: Uuid,
     product_id: Option<Uuid>,
+    like: Option<&str>,
     low_only: bool,
     limit: i64,
     offset: i64,
@@ -206,6 +212,7 @@ pub async fn list_items(
          WHERE si.depot_id = $1 \
            AND ($2::uuid IS NULL OR si.product_id = $2) \
            AND (NOT $3 OR (si.min_quantity_base IS NOT NULL AND si.quantity_base <= si.min_quantity_base)) \
+           AND ($6::text IS NULL OR p.name ILIKE $6 ESCAPE '\\' OR p.sku ILIKE $6 ESCAPE '\\') \
          ORDER BY p.name, p.id LIMIT $4 OFFSET $5",
     )
     .bind(depot_id)
@@ -213,6 +220,7 @@ pub async fn list_items(
     .bind(low_only)
     .bind(limit)
     .bind(offset)
+    .bind(like)
     .fetch_all(db)
     .await
 }
@@ -243,11 +251,16 @@ pub async fn list_movements(
     offset: i64,
 ) -> Result<Vec<Movement>, sqlx::Error> {
     sqlx::query_as::<_, Movement>(
-        "SELECT id, operation_id, depot_id, product_id, packaging_id, movement_type, quantity, \
-                quantity_base, value_delta, reference_type, reference_id, user_id, reason, created_at \
-         FROM stock_movements \
-         WHERE depot_id = $1 AND ($2::uuid IS NULL OR product_id = $2) \
-         ORDER BY id DESC LIMIT $3 OFFSET $4",
+        "SELECT m.id, m.operation_id, m.depot_id, m.product_id, m.packaging_id, m.movement_type, \
+                m.quantity, m.quantity_base, m.value_delta, m.reference_type, m.reference_id, \
+                m.user_id, m.reason, m.created_at, p.name AS product_name, \
+                k.name AS packaging_name, u.full_name AS user_name \
+         FROM stock_movements m \
+         JOIN products p ON p.id = m.product_id \
+         JOIN product_packagings k ON k.id = m.packaging_id \
+         LEFT JOIN users u ON u.id = m.user_id \
+         WHERE m.depot_id = $1 AND ($2::uuid IS NULL OR m.product_id = $2) \
+         ORDER BY m.id DESC LIMIT $3 OFFSET $4",
     )
     .bind(depot_id)
     .bind(product_id)

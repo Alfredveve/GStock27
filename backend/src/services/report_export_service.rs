@@ -168,8 +168,16 @@ pub async fn stock(
     auth.ensure_depot_access(state, depot_id).await?;
     let format = format_of(p.format);
     let (code, depot) = depot_label(state, depot_id).await?;
-    let items =
-        stock_repo::list_items(&state.db, depot_id, None, p.low_only, MAX_STOCK_ROWS, 0).await?;
+    let items = stock_repo::list_items(
+        &state.db,
+        depot_id,
+        None,
+        None,
+        p.low_only,
+        MAX_STOCK_ROWS,
+        0,
+    )
+    .await?;
 
     let mut value = Decimal::ZERO;
     let mut rows = Vec::with_capacity(items.len());

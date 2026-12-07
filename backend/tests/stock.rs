@@ -427,7 +427,7 @@ async fn thresholds_permissions_and_validation(db: PgPool) -> R {
         Some(json!({"depot_ids": [d]})),
     )
     .await?;
-    let (s, _) = c
+    let (s, mv) = c
         .call(
             Method::GET,
             &format!("/depots/{d}/stock/movements"),
@@ -436,6 +436,37 @@ async fn thresholds_permissions_and_validation(db: PgPool) -> R {
         )
         .await?;
     assert_eq!(s, StatusCode::OK);
+    // Noms joints pour l'affichage.
+    let first = &mv["items"][0];
+    assert!(first["product_name"].is_string() && first["packaging_name"].is_string());
+    assert_eq!(first["user_name"], "admin");
+    // Recherche nom/SKU (contient, casse ignorée ; jokers échappés).
+    let count = |v: &Value| v["items"].as_array().map(Vec::len);
+    let (_, found) = c
+        .call(
+            Method::GET,
+            &format!(
+                "/depots/{d}/stock?search={}",
+                first["product_name"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_lowercase()
+                    .replace(' ', "%20")
+            ),
+            &staff,
+            None,
+        )
+        .await?;
+    assert_eq!(count(&found), Some(1));
+    let (_, none) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{d}/stock?search=%25%25"),
+            &staff,
+            None,
+        )
+        .await?;
+    assert_eq!(count(&none), Some(0));
     let (s, _) = c
         .call(
             Method::POST,
