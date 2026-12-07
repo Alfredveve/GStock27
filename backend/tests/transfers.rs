@@ -265,8 +265,11 @@ async fn transfer_rights_and_visibility(db: PgPool) -> R {
         (StatusCode::CREATED, Decimal::from(4800))
     );
     let get = format!("/transfers/{}", id_of(&t)?);
-    let (st, _) = c.call(Method::GET, &get, &staff, None).await?;
+    let (st, detail) = c.call(Method::GET, &get, &staff, None).await?;
     assert_eq!(st, StatusCode::OK, "visible depuis la destination");
+    assert!(detail["user_name"].is_string());
+    assert!(detail["lines"][0]["product_name"].is_string());
+    assert!(detail["lines"][0]["packaging_name"].is_string());
     let (st, _) = c.call(Method::GET, &get, &sup, None).await?;
     assert_eq!(st, StatusCode::OK, "visible depuis la source");
     let (_, other) = c.user("autre", Role::Staff).await?;

@@ -1,7 +1,7 @@
 import clsx from 'clsx'
-import { AlertTriangle, ChevronRight, Search, SlidersHorizontal } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, ChevronRight, ClipboardList, Search, SlidersHorizontal } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { useStockList } from '../api/queries'
 import type { StockView } from '../api/types'
 import { Sheet } from '../components/Sheet'
@@ -77,6 +77,9 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   )
 }
 
+const secondaryLink =
+  'inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium hover:bg-slate-50'
+
 const TABS = [
   { id: 'levels', label: 'Niveaux' },
   { id: 'movements', label: 'Mouvements' },
@@ -96,6 +99,16 @@ export function StockPage() {
           <Button onClick={() => setAdjusting(true)}>
             <SlidersHorizontal className="size-4" aria-hidden /> Ajustement
           </Button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link to="/inventories" className={secondaryLink}>
+          <ClipboardList className="size-4" aria-hidden /> Inventaires
+        </Link>
+        {manager && (
+          <Link to="/transfers" className={secondaryLink}>
+            <ArrowLeftRight className="size-4" aria-hidden /> Transferts
+          </Link>
         )}
       </div>
       <div role="tablist" aria-label="Vue" className="grid grid-cols-2 rounded-lg bg-slate-100 p-1">

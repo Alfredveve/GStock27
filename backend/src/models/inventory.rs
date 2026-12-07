@@ -20,6 +20,8 @@ pub struct Inventory {
     pub value_delta: Option<Decimal>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub opened_by_name: String,
+    pub closed_by_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -35,6 +37,10 @@ pub struct InventoryLine {
     pub value_delta: Option<Decimal>,
     pub counted_by: Uuid,
     pub updated_at: DateTime<Utc>,
+    pub product_name: String,
+    pub packaging_name: String,
+    pub units_per_package: i32,
+    pub counted_by_name: String,
 }
 
 impl InventoryLine {

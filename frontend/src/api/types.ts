@@ -393,3 +393,71 @@ export interface PurchaseDetail extends PurchaseSummary {
   ledger: SupplierLedgerEntry[]
   containers: { id: number; container_id: string; movement_type: string; empty_delta: number; party_delta: number }[]
 }
+
+// ------------------------------------ Transferts / inventaires ------------------------------------
+
+export interface Transfer {
+  id: string
+  number: string
+  source_depot_id: string
+  dest_depot_id: string
+  /** Valeur exacte transférée (au CUMP du dépôt source). */
+  total_value: string
+  notes: string | null
+  user_name: string
+  created_at: string
+}
+
+export interface TransferLine {
+  id: string
+  line_no: number
+  product_id: string
+  packaging_id: string
+  quantity: number
+  quantity_base: number
+  value: string
+  product_name: string
+  packaging_name: string
+}
+
+export interface TransferDetail extends Transfer {
+  lines: TransferLine[]
+}
+
+export type InventoryStatus = 'open' | 'validated' | 'cancelled'
+
+export interface Inventory {
+  id: string
+  depot_id: string
+  number: string
+  status: InventoryStatus
+  notes: string | null
+  opened_by_name: string
+  opened_at: string
+  closed_by_name: string | null
+  closed_at: string | null
+  close_reason: string | null
+  /** Écart de valeur total, fixé à la validation. */
+  value_delta: string | null
+}
+
+export interface InventoryLine {
+  id: string
+  product_id: string
+  packaging_id: string
+  /** Stock du conditionnement figé à la saisie. */
+  expected_quantity: number
+  counted_quantity: number
+  unit_cost: string | null
+  value_delta: string | null
+  difference: number
+  product_name: string
+  packaging_name: string
+  units_per_package: number
+  counted_by_name: string
+  updated_at: string
+}
+
+export interface InventoryDetail extends Inventory {
+  lines: InventoryLine[]
+}

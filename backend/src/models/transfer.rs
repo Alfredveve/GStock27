@@ -17,6 +17,7 @@ pub struct Transfer {
     pub notes: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub user_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -29,4 +30,6 @@ pub struct TransferLine {
     pub quantity: i64,
     pub quantity_base: i64,
     pub value: Decimal,
+    pub product_name: String,
+    pub packaging_name: String,
 }

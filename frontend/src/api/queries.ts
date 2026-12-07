@@ -32,6 +32,10 @@ import type {
   SaleSummary,
   SalesReport,
   StockMovement,
+  Inventory,
+  InventoryDetail,
+  Transfer,
+  TransferDetail,
   PurchaseDetail,
   PurchaseSummary,
   Supplier,
@@ -828,4 +832,108 @@ export function useCreatePurchase(depotId: string | null) {
       }
     },
   })
+}
+
+// ------------------------------------ Transferts ------------------------------------
+
+export type TransferDirection = 'outgoing' | 'incoming'
+
+export function useTransfers(depotId: string | null, direction?: TransferDirection) {
+  return useInfiniteQuery({
+    queryKey: ['transfers', 'list', depotId ?? '', direction ?? 'all'],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<Transfer>>(`/depots/${depotId}/transfers`, { direction, limit: 30, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    placeholderData: keepPreviousData,
+    enabled: !!depotId,
+  })
+}
+
+export function useTransfer(id: string | undefined) {
+  return useQuery({
+    queryKey: ['transfers', 'detail', id ?? ''],
+    queryFn: () => api.get<TransferDetail>(`/transfers/${id}`),
+    enabled: !!id,
+  })
+}
+
+export interface CreateTransferInput {
+  idempotency_key: string
+  dest_depot_id: string
+  lines: { packaging_id: string; quantity: number }[]
+  notes?: string
+}
+
+/** Transfert immédiat (Admin/Superuser, accès aux deux dépôts) : valeur conservée au CUMP source. */
+export function useCreateTransfer(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreateTransferInput) => api.post<TransferDetail>(`/depots/${depotId}/transfers`, body),
+    onSuccess: (t) => {
+      qc.setQueryData(['transfers', 'detail', t.id], t)
+      for (const k of [['transfers'], ['stock'], ['stock-movements'], ['dashboard'], ['reports']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
+  })
+}
+
+// ------------------------------------ Inventaires ------------------------------------
+
+export function useInventories(depotId: string | null) {
+  return useInfiniteQuery({
+    queryKey: ['inventories', 'list', depotId ?? ''],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<Inventory>>(`/depots/${depotId}/inventories`, { limit: 30, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    enabled: !!depotId,
+  })
+}
+
+export function useInventory(id: string | undefined) {
+  return useQuery({
+    queryKey: ['inventories', 'detail', id ?? ''],
+    queryFn: () => api.get<InventoryDetail>(`/inventories/${id}`),
+    enabled: !!id,
+  })
+}
+
+function useInventoryWrite<B>(fn: (body: B) => Promise<InventoryDetail>, stockChanged = false) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (inv) => {
+      qc.setQueryData(['inventories', 'detail', inv.id], inv)
+      qc.invalidateQueries({ queryKey: ['inventories', 'list'] })
+      if (stockChanged) {
+        for (const k of [['stock'], ['stock-movements'], ['dashboard'], ['reports']]) {
+          qc.invalidateQueries({ queryKey: k })
+        }
+      }
+    },
+  })
+}
+
+export function useOpenInventory(depotId: string | null) {
+  return useInventoryWrite((body: { notes?: string }) =>
+    api.post<InventoryDetail>(`/depots/${depotId}/inventories`, body),
+  )
+}
+
+export function useCountInventory(id: string) {
+  return useInventoryWrite((body: { lines: { packaging_id: string; counted_quantity: number }[] }) =>
+    api.put<InventoryDetail>(`/inventories/${id}/counts`, body),
+  )
+}
+
+export function useValidateInventory(id: string) {
+  return useInventoryWrite(() => api.post<InventoryDetail>(`/inventories/${id}/validate`), true)
+}
+
+export function useCancelInventory(id: string) {
+  return useInventoryWrite((body: { reason: string }) =>
+    api.post<InventoryDetail>(`/inventories/${id}/cancel`, body),
+  )
 }

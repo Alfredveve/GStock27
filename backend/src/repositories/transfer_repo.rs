@@ -75,7 +75,8 @@ pub async fn insert_line(conn: &mut PgConnection, l: NewLine) -> Result<(), sqlx
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Transfer>, sqlx::Error> {
     sqlx::query_as::<_, Transfer>(
         "SELECT id, number, source_depot_id, dest_depot_id, status, total_value, user_id, \
-                stock_operation_id, notes, created_at, updated_at \
+                stock_operation_id, notes, created_at, updated_at, \
+                (SELECT full_name FROM users u WHERE u.id = user_id) AS user_name \
          FROM stock_transfers WHERE id = $1",
     )
     .bind(id)
@@ -88,8 +89,11 @@ pub async fn lines(
     transfer_id: Uuid,
 ) -> Result<Vec<TransferLine>, sqlx::Error> {
     sqlx::query_as::<_, TransferLine>(
-        "SELECT id, transfer_id, line_no, product_id, packaging_id, quantity, quantity_base, value \
-         FROM stock_transfer_lines WHERE transfer_id = $1 ORDER BY line_no",
+        "SELECT l.id, l.transfer_id, l.line_no, l.product_id, l.packaging_id, l.quantity, \
+                l.quantity_base, l.value, p.name AS product_name, k.name AS packaging_name \
+         FROM stock_transfer_lines l JOIN products p ON p.id = l.product_id \
+         JOIN product_packagings k ON k.id = l.packaging_id \
+         WHERE l.transfer_id = $1 ORDER BY l.line_no",
     )
     .bind(transfer_id)
     .fetch_all(conn)
@@ -109,7 +113,8 @@ pub struct TransferFilter {
 pub async fn list(db: &PgPool, f: TransferFilter) -> Result<Vec<Transfer>, sqlx::Error> {
     sqlx::query_as::<_, Transfer>(
         "SELECT id, number, source_depot_id, dest_depot_id, status, total_value, user_id, \
-                stock_operation_id, notes, created_at, updated_at \
+                stock_operation_id, notes, created_at, updated_at, \
+                (SELECT full_name FROM users u WHERE u.id = user_id) AS user_name \
          FROM stock_transfers \
          WHERE (($2 AND source_depot_id = $1) OR ($3 AND dest_depot_id = $1)) \
            AND ($4::timestamptz IS NULL OR created_at >= $4) \

@@ -13,7 +13,12 @@ import { CustomersPage } from './pages/CustomersPage'
 import { NewPurchasePage } from './pages/NewPurchasePage'
 import { PurchaseDetailPage } from './pages/PurchaseDetailPage'
 import { PurchasesPage } from './pages/PurchasesPage'
+import { InventoriesPage } from './pages/InventoriesPage'
+import { InventoryPage } from './pages/InventoryPage'
+import { NewTransferPage } from './pages/NewTransferPage'
 import { StockPage } from './pages/StockPage'
+import { TransferDetailPage } from './pages/TransferDetailPage'
+import { TransfersPage } from './pages/TransfersPage'
 import { SupplierPage } from './pages/SupplierPage'
 import { SuppliersPage } from './pages/SuppliersPage'
 import { ProductPage } from './pages/ProductPage'
@@ -60,6 +65,11 @@ const router = createBrowserRouter([
           { path: 'sales/:id', element: <SaleDetailPage /> },
           { path: 'customers', element: <CustomersPage /> },
           { path: 'stock', element: <StockPage /> },
+          { path: 'inventories', element: <InventoriesPage /> },
+          { path: 'inventories/:id', element: <InventoryPage /> },
+          { path: 'transfers', element: <ManagerOnly><TransfersPage /></ManagerOnly> },
+          { path: 'transfers/new', element: <ManagerOnly><NewTransferPage /></ManagerOnly> },
+          { path: 'transfers/:id', element: <ManagerOnly><TransferDetailPage /></ManagerOnly> },
           { path: 'customers/:id', element: <CustomerPage /> },
           { path: 'purchases', element: <ManagerOnly><PurchasesPage /></ManagerOnly> },
           { path: 'purchases/new', element: <ManagerOnly><NewPurchasePage /></ManagerOnly> },

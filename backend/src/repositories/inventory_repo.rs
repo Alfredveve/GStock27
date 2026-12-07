@@ -26,7 +26,9 @@ pub async fn insert(
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Inventory>, sqlx::Error> {
     sqlx::query_as::<_, Inventory>(
         "SELECT id, depot_id, number, status, notes, opened_by, opened_at, closed_by, closed_at, \
-                close_reason, stock_operation_id, value_delta, created_at, updated_at \
+                close_reason, stock_operation_id, value_delta, created_at, updated_at, \
+                (SELECT full_name FROM users u WHERE u.id = opened_by) AS opened_by_name, \
+                (SELECT full_name FROM users u WHERE u.id = closed_by) AS closed_by_name \
          FROM inventories WHERE id = $1",
     )
     .bind(id)
@@ -38,7 +40,9 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Inventory>
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Inventory>, sqlx::Error> {
     sqlx::query_as::<_, Inventory>(
         "SELECT id, depot_id, number, status, notes, opened_by, opened_at, closed_by, closed_at, \
-                close_reason, stock_operation_id, value_delta, created_at, updated_at \
+                close_reason, stock_operation_id, value_delta, created_at, updated_at, \
+                (SELECT full_name FROM users u WHERE u.id = opened_by) AS opened_by_name, \
+                (SELECT full_name FROM users u WHERE u.id = closed_by) AS closed_by_name \
          FROM inventories WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
@@ -55,7 +59,9 @@ pub async fn list(
 ) -> Result<Vec<Inventory>, sqlx::Error> {
     sqlx::query_as::<_, Inventory>(
         "SELECT id, depot_id, number, status, notes, opened_by, opened_at, closed_by, closed_at, \
-                close_reason, stock_operation_id, value_delta, created_at, updated_at \
+                close_reason, stock_operation_id, value_delta, created_at, updated_at, \
+                (SELECT full_name FROM users u WHERE u.id = opened_by) AS opened_by_name, \
+                (SELECT full_name FROM users u WHERE u.id = closed_by) AS closed_by_name \
          FROM inventories \
          WHERE depot_id = $1 AND ($2::text IS NULL OR status = $2) \
          ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4",
@@ -123,9 +129,13 @@ pub async fn lines(
     inventory_id: Uuid,
 ) -> Result<Vec<InventoryLine>, sqlx::Error> {
     sqlx::query_as::<_, InventoryLine>(
-        "SELECT id, inventory_id, product_id, packaging_id, expected_quantity, counted_quantity, \
-                unit_cost, value_delta, counted_by, updated_at \
-         FROM inventory_lines WHERE inventory_id = $1 ORDER BY product_id, packaging_id",
+        "SELECT l.id, l.inventory_id, l.product_id, l.packaging_id, l.expected_quantity, \
+                l.counted_quantity, l.unit_cost, l.value_delta, l.counted_by, l.updated_at, \
+                p.name AS product_name, k.name AS packaging_name, k.units_per_package, \
+                u.full_name AS counted_by_name \
+         FROM inventory_lines l JOIN products p ON p.id = l.product_id \
+         JOIN product_packagings k ON k.id = l.packaging_id JOIN users u ON u.id = l.counted_by \
+         WHERE l.inventory_id = $1 ORDER BY l.product_id, l.packaging_id",
     )
     .bind(inventory_id)
     .fetch_all(conn)

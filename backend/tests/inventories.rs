@@ -156,6 +156,10 @@ async fn inventory_lifecycle(db: PgPool) -> R {
     let (st, v) = c.call(Method::POST, &validate, &admin, None).await?;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["status"].as_str(), Some("validated"));
+    assert!(v["opened_by_name"].is_string() && v["closed_by_name"].is_string());
+    let l0 = &v["lines"][0];
+    assert!(l0["product_name"].is_string() && l0["packaging_name"].is_string());
+    assert!(l0["counted_by_name"].is_string() && l0["units_per_package"].is_number());
     // +20 bouteilles (4000) puis −1 casier (4800) au CUMP 200.
     assert_eq!(dec(&v["value_delta"]), Decimal::from(-800));
     assert_eq!(dec(&line(&v, &bottle)["value_delta"]), Decimal::from(4000));
