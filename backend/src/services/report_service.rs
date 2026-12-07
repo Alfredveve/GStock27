@@ -13,7 +13,7 @@ use crate::{
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
-        report::{CountAmount, MethodTotal, SalesTotals},
+        report::{CountAmount, MethodTotal, ReturnTotals, SalesTotals},
         sale::PaymentMethod,
         user::Role,
     },
@@ -61,19 +61,31 @@ pub fn check_period(from: DateTime<Utc>, to: DateTime<Utc>) -> AppResult<()> {
     Ok(())
 }
 
-/// Résumé des ventes ; espèces nettes de la monnaie rendue.
-pub fn sales_summary(t: SalesTotals, methods: Vec<MethodTotal>) -> AppResult<SalesSummary> {
+/// Résumé des ventes ; espèces nettes de la monnaie rendue ; CA, coût et marge nets des retours
+/// de la période (coût net des seuls articles remis en stock).
+pub fn sales_summary(
+    t: SalesTotals,
+    methods: Vec<MethodTotal>,
+    r: ReturnTotals,
+    refunds: Vec<MethodTotal>,
+) -> AppResult<SalesSummary> {
     let mut payments: BTreeMap<String, Decimal> =
         methods.into_iter().map(|m| (m.method, m.amount)).collect();
     if let Some(cash) = payments.get_mut(PaymentMethod::Cash.as_str()) {
         *cash = cash.checked_sub(t.change_total).ok_or_else(overflow)?;
     }
+    let revenue = t.revenue.checked_sub(r.refund_total).ok_or_else(overflow)?;
+    let cost = t.cost.checked_sub(r.restocked_cost).ok_or_else(overflow)?;
     Ok(SalesSummary {
         sales_count: t.sales_count,
         cancelled_count: t.cancelled_count,
-        margin: t.revenue.checked_sub(t.cost).ok_or_else(overflow)?,
-        revenue: t.revenue,
-        cost: t.cost,
+        gross_revenue: t.revenue,
+        margin: revenue.checked_sub(cost).ok_or_else(overflow)?,
+        revenue,
+        cost,
+        returns_count: r.returns_count,
+        returns_total: r.refund_total,
+        refunds: refunds.into_iter().map(|m| (m.method, m.amount)).collect(),
         discount_total: t.discount_total,
         deposit_total: t.deposit_total,
         payments,
@@ -99,9 +111,11 @@ pub async fn dashboard(
     let db = &state.db;
     let totals = repo::sales_totals(db, depot_id, from, to).await?;
     let methods = repo::payments_by_method(db, depot_id, from, to).await?;
+    let returns = repo::returns_totals(db, depot_id, from, to).await?;
+    let refunds = repo::refunds_by_method(db, depot_id, from, to).await?;
     let stock = repo::stock_totals(db, depot_id).await?;
     Ok(Dashboard {
-        sales: sales_summary(totals, methods)?,
+        sales: sales_summary(totals, methods, returns, refunds)?,
         purchases: count_value(repo::purchases_totals(db, depot_id, from, to).await?),
         stock: StockSummary {
             stock_value: stock.stock_value,
@@ -139,11 +153,12 @@ pub async fn sales_report(
         SalesGroupBy::Product => repo::sales_by_product(db, depot_id, from, to).await?,
         SalesGroupBy::Seller => repo::sales_by_seller(db, depot_id, from, to).await?,
     };
-    let (mut revenue, mut cost) = (Decimal::ZERO, Decimal::ZERO);
+    let (mut revenue, mut cost, mut returns) = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
     let mut rows = Vec::with_capacity(raw.len());
     for r in raw {
         revenue = revenue.checked_add(r.revenue).ok_or_else(overflow)?;
         cost = cost.checked_add(r.cost).ok_or_else(overflow)?;
+        returns = returns.checked_add(r.returns).ok_or_else(overflow)?;
         rows.push(SalesReportRow {
             margin: r.revenue.checked_sub(r.cost).ok_or_else(overflow)?,
             key: r.key,
@@ -152,6 +167,7 @@ pub async fn sales_report(
             quantity_base: r.quantity_base,
             revenue: r.revenue,
             cost: r.cost,
+            returns: r.returns,
         });
     }
     Ok(SalesReport {
@@ -161,6 +177,7 @@ pub async fn sales_report(
             margin: revenue.checked_sub(cost).ok_or_else(overflow)?,
             revenue,
             cost,
+            returns,
         },
     })
 }
@@ -183,6 +200,11 @@ mod tests {
 
     #[test]
     fn cash_is_net_of_change_and_margin_exact() -> AppResult<()> {
+        let none = ReturnTotals {
+            returns_count: 0,
+            refund_total: Decimal::ZERO,
+            restocked_cost: Decimal::ZERO,
+        };
         let s = sales_summary(
             totals(50),
             vec![
@@ -195,10 +217,35 @@ mod tests {
                     amount: Decimal::from(250),
                 },
             ],
+            none,
+            vec![],
         )?;
         assert_eq!(s.payments.get("cash"), Some(&Decimal::from(750)));
         assert_eq!(s.payments.get("card"), Some(&Decimal::from(250)));
         assert_eq!(s.margin, Decimal::from(400));
+        Ok(())
+    }
+
+    #[test]
+    fn returns_reduce_revenue_and_only_restocked_cost() -> AppResult<()> {
+        // Ventes 1000 / coût 600 ; retours remboursés 300, dont 150 de coût remis en stock
+        // (un article défectueux non remis reste une perte).
+        let r = ReturnTotals {
+            returns_count: 2,
+            refund_total: Decimal::from(300),
+            restocked_cost: Decimal::from(150),
+        };
+        let refunds = vec![MethodTotal {
+            method: "cash".into(),
+            amount: Decimal::from(300),
+        }];
+        let s = sales_summary(totals(0), vec![], r, refunds)?;
+        assert_eq!(
+            (s.gross_revenue, s.revenue),
+            (Decimal::from(1000), Decimal::from(700))
+        );
+        assert_eq!((s.cost, s.margin), (Decimal::from(450), Decimal::from(250)));
+        assert_eq!(s.refunds.get("cash"), Some(&Decimal::from(300)));
         Ok(())
     }
 

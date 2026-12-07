@@ -38,9 +38,22 @@ pub struct TopProduct {
     pub product_id: Uuid,
     pub sku: String,
     pub name: String,
+    /// Net des unités retournées.
     pub quantity_base: i64,
+    /// CA net des remboursements.
     pub revenue: Decimal,
+    /// Coût net des articles remis en stock.
     pub cost: Decimal,
+    /// Remboursements de la période sur ce produit.
+    pub returns: Decimal,
+}
+
+/// Retours de la période : nombre, remboursé, coût des articles remis en stock.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ReturnTotals {
+    pub returns_count: i64,
+    pub refund_total: Decimal,
+    pub restocked_cost: Decimal,
 }
 
 /// Ligne de rapport brute (clé de regroupement + agrégats).
@@ -52,4 +65,6 @@ pub struct ReportRow {
     pub quantity_base: Option<i64>,
     pub revenue: Decimal,
     pub cost: Decimal,
+    /// Remboursements (retours de la période) inclus en négatif dans `revenue`.
+    pub returns: Decimal,
 }

@@ -43,10 +43,18 @@ pub struct Period {
 pub struct SalesSummary {
     pub sales_count: i64,
     pub cancelled_count: i64,
-    /// CA net de remises (hors consigne).
+    /// CA des ventes validées de la période, net de remises (hors consigne), avant retours.
+    pub gross_revenue: Decimal,
+    /// CA net : ventes − remboursements des retours de la période (à leur date).
     pub revenue: Decimal,
+    /// Coût des ventes − coût des articles retournés remis en stock.
     pub cost: Decimal,
     pub margin: Decimal,
+    pub returns_count: i64,
+    /// Remboursements des retours de la période.
+    pub returns_total: Decimal,
+    /// Remboursements par mode (`cash`, `credit`, `other`).
+    pub refunds: BTreeMap<String, Decimal>,
     pub discount_total: Decimal,
     pub deposit_total: Decimal,
     /// Encaissements par mode ; `cash` net de la monnaie rendue.
@@ -97,9 +105,11 @@ pub struct SalesReportRow {
     pub sales_count: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quantity_base: Option<i64>,
+    /// Net des remboursements (`returns`).
     pub revenue: Decimal,
     pub cost: Decimal,
     pub margin: Decimal,
+    pub returns: Decimal,
 }
 
 #[derive(Debug, Serialize)]
@@ -114,6 +124,7 @@ pub struct SalesReportTotals {
     pub revenue: Decimal,
     pub cost: Decimal,
     pub margin: Decimal,
+    pub returns: Decimal,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]

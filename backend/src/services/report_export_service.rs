@@ -99,7 +99,12 @@ pub async fn sales(
     if with_qty {
         columns.push(col("Quantité (u.)", 30.0));
     }
-    columns.extend([col("CA", 40.0), col("Coût", 40.0), col("Marge", 40.0)]);
+    columns.extend([
+        col("Retours", 35.0),
+        col("CA net", 40.0),
+        col("Coût", 40.0),
+        col("Marge", 40.0),
+    ]);
 
     let mut count: i64 = 0;
     let mut rows = Vec::with_capacity(report.rows.len());
@@ -112,6 +117,7 @@ pub async fn sales(
             cells.push(r.quantity_base.map_or(Cell::Empty, Cell::Int));
         }
         cells.extend([
+            Cell::Money(r.returns),
             Cell::Money(r.revenue),
             Cell::Money(r.cost),
             Cell::Money(r.margin),
@@ -132,6 +138,7 @@ pub async fn sales(
         totals.push(Cell::Empty);
     }
     totals.extend([
+        Cell::Money(report.totals.returns),
         Cell::Money(report.totals.revenue),
         Cell::Money(report.totals.cost),
         Cell::Money(report.totals.margin),
@@ -148,7 +155,7 @@ pub async fn sales(
                 period.to.format("%Y-%m-%d %H:%M"),
                 period.tz
             ),
-            "Ventes validées uniquement ; CA net de remises, hors consigne.".into(),
+            "Ventes validées ; CA net de remises et des retours de la période (à leur date), hors consigne ; coût net des articles remis en stock.".into(),
         ],
         columns,
         rows,

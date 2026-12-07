@@ -249,6 +249,104 @@ async fn dashboard_and_sales_report(db: PgPool) -> R {
         )
         .await?;
     assert_eq!(st, StatusCode::BAD_REQUEST, "période vide");
+    // Retours sur la vente à crédit : 1 remis en stock (espèces), 1 défectueux (hors caisse).
+    let line = v["lines"][0]["id"].as_str().unwrap_or_default().to_string();
+    let returns = format!("/sales/{}/returns", id_of(&v)?);
+    for (key, restock, method) in [
+        ("retour-0001", true, "cash"),
+        ("retour-0002", false, "other"),
+    ] {
+        let (st, b) = c
+            .call(
+                Method::POST,
+                &returns,
+                &admin,
+                Some(json!({
+                    "idempotency_key": key, "reason": "retour", "refund_method": method,
+                    "lines": [{"sale_line_id": line, "quantity": 1, "restock": restock}]
+                })),
+            )
+            .await?;
+        assert_eq!(st, StatusCode::CREATED, "{b}");
+    }
+    let (_, b) = c
+        .call(Method::GET, &format!("{dash}?{q}"), &admin, None)
+        .await?;
+    let s = &b["sales"];
+    assert_eq!(
+        (dec(&s["gross_revenue"]), dec(&s["revenue"])),
+        (Decimal::from(5850), Decimal::from(4550)),
+        "CA net des remboursements"
+    );
+    assert_eq!(
+        (dec(&s["cost"]), dec(&s["margin"])),
+        (Decimal::from(3200), Decimal::from(1350)),
+        "coût net du seul article remis en stock"
+    );
+    assert_eq!(
+        (s["returns_count"].as_i64(), dec(&s["returns_total"])),
+        (Some(2), Decimal::from(1300))
+    );
+    assert_eq!(
+        (dec(&s["refunds"]["cash"]), dec(&s["refunds"]["other"])),
+        (Decimal::from(650), Decimal::from(650))
+    );
+    assert_eq!(
+        dec(&s["payments"]["credit"]),
+        Decimal::from(2600),
+        "encaissements inchangés"
+    );
+    assert_eq!(b["top_products"][0]["quantity_base"].as_i64(), Some(7));
+    assert_eq!(dec(&b["top_products"][0]["returns"]), Decimal::from(1300));
+    let (_, r) = c
+        .call(
+            Method::GET,
+            &format!("{rep}?group_by=seller&{q}"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(
+        (dec(&r["rows"][0]["revenue"]), dec(&r["rows"][0]["returns"])),
+        (Decimal::from(2600), Decimal::from(1300)),
+        "retours imputés au vendeur d'origine"
+    );
+    assert_eq!(
+        (dec(&r["totals"]["margin"]), dec(&r["totals"]["returns"])),
+        (Decimal::from(1350), Decimal::from(1300))
+    );
+    let (_, r) = c
+        .call(
+            Method::GET,
+            &format!("{rep}?group_by=day&{q}"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(
+        (
+            r["rows"][0]["sales_count"].as_i64(),
+            dec(&r["rows"][0]["revenue"])
+        ),
+        (Some(3), Decimal::from(4550))
+    );
+    let (_, r) = c
+        .call(
+            Method::GET,
+            &format!("{rep}?group_by=product&{q}"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(
+        (
+            r["rows"][0]["sales_count"].as_i64(),
+            r["rows"][0]["quantity_base"].as_i64()
+        ),
+        (Some(3), Some(7))
+    );
+    assert_eq!(dec(&r["totals"]["cost"]), Decimal::from(3200));
+
     let (st, e) = c.call(Method::GET, &rep, &admin, None).await?;
     assert_eq!(
         (st, e["error"]["code"].as_str()),

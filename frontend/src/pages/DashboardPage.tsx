@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { useDashboard, useSalesReport } from '../api/queries'
 import type { Dashboard } from '../api/types'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { isZero } from '../features/pos/totals'
 import { api, errorMessage } from '../lib/api'
 import { chartNumber, formatInt, formatMoney, subtractDecimal } from '../lib/money'
 import { useAuth } from '../stores/auth'
@@ -58,9 +59,12 @@ function Kpis({ d }: { d: Dashboard }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Kpi
-        label="Chiffre d'affaires"
+        label="Chiffre d'affaires net"
         value={formatMoney(s.revenue)}
-        hint={`${formatInt(s.sales_count)} vente(s) · ${formatInt(s.cancelled_count)} annulée(s)`}
+        hint={
+          `${formatInt(s.sales_count)} vente(s) · ${formatInt(s.cancelled_count)} annulée(s)` +
+          (s.returns_count > 0 ? ` · ${formatInt(s.returns_count)} retour(s) −${formatMoney(s.returns_total)}` : '')
+        }
       />
       <Kpi
         label="Marge"
@@ -110,6 +114,7 @@ function SalesChart({ depotId }: { depotId: string }) {
         day: r.label.slice(5).split('-').reverse().join('/'),
         revenue: chartNumber(r.revenue),
         label: formatMoney(r.revenue),
+        returns: isZero(r.returns) ? null : formatMoney(r.returns),
         count: r.sales_count,
       })),
     [q.data],
@@ -125,7 +130,7 @@ function SalesChart({ depotId }: { depotId: string }) {
 
   return (
     <Card
-      title="Chiffre d'affaires par jour (30 jours)"
+      title="Chiffre d'affaires net par jour (30 jours)"
       action={
         <div className="flex gap-1">
           <Button variant="ghost" onClick={() => download('xlsx')} aria-label="Exporter en Excel">
@@ -170,6 +175,7 @@ function SalesChart({ depotId }: { depotId: string }) {
                     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow">
                       <p className="font-medium">{p.day}</p>
                       <p className="tabular-nums">{p.label}</p>
+                      {p.returns && <p className="text-xs text-slate-500 tabular-nums">dont retours −{p.returns}</p>}
                       <p className="text-xs text-slate-500">{p.count} vente(s)</p>
                     </div>
                   )
@@ -184,6 +190,8 @@ function SalesChart({ depotId }: { depotId: string }) {
   )
 }
 
+const REFUNDED: Record<string, string> = { cash: 'en espèces', credit: 'au compte client', other: 'hors caisse' }
+
 function Payments({ d }: { d: Dashboard }) {
   const entries = Object.entries(d.sales.payments)
   return (
@@ -196,6 +204,12 @@ function Payments({ d }: { d: Dashboard }) {
             <div key={method} className="flex justify-between gap-2">
               <dt className="text-slate-600">{METHOD_LABEL[method] ?? method}</dt>
               <dd className="font-medium tabular-nums">{formatMoney(amount)}</dd>
+            </div>
+          ))}
+          {Object.entries(d.sales.refunds).map(([method, amount]) => (
+            <div key={`r-${method}`} className="flex justify-between gap-2 text-slate-600">
+              <dt>Retours remboursés {REFUNDED[method] ?? method}</dt>
+              <dd className="tabular-nums">−{formatMoney(amount)}</dd>
             </div>
           ))}
           {d.sales.deposit_total !== '0' && (
@@ -236,7 +250,7 @@ function TopProducts({ d, depotId }: { d: Dashboard; depotId: string }) {
               <tr>
                 <th className="py-2 font-medium">Produit</th>
                 <th className="py-2 text-right font-medium">Quantité (u.)</th>
-                <th className="py-2 text-right font-medium">CA</th>
+                <th className="py-2 text-right font-medium">CA net</th>
                 <th className="py-2 text-right font-medium">Marge</th>
               </tr>
             </thead>

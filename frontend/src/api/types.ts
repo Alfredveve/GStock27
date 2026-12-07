@@ -40,9 +40,17 @@ export interface Dashboard {
   sales: {
     sales_count: number
     cancelled_count: number
+    /** CA des ventes de la période, avant retours. */
+    gross_revenue: string
+    /** CA net des remboursements de la période. */
     revenue: string
+    /** Coût net des articles retournés remis en stock. */
     cost: string
     margin: string
+    returns_count: number
+    returns_total: string
+    /** Remboursements par mode (`cash`, `credit`, `other`). */
+    refunds: Record<string, string>
     discount_total: string
     deposit_total: string
     payments: Record<string, string>
@@ -60,6 +68,7 @@ export interface Dashboard {
     quantity_base: number
     revenue: string
     cost: string
+    returns: string
   }[]
 }
 
@@ -70,11 +79,13 @@ export interface SalesReport {
     label: string
     sales_count: number
     quantity_base?: number
+    /** Net des remboursements (`returns`). */
     revenue: string
     cost: string
     margin: string
+    returns: string
   }[]
-  totals: { revenue: string; cost: string; margin: string }
+  totals: { revenue: string; cost: string; margin: string; returns: string }
 }
 
 export type PaymentMethod = 'cash' | 'mobile_money' | 'card' | 'bank_transfer' | 'credit'

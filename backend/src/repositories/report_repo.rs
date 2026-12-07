@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::report::{
-    CountAmount, MethodTotal, ReportRow, SalesTotals, StockTotals, TopProduct,
+    CountAmount, MethodTotal, ReportRow, ReturnTotals, SalesTotals, StockTotals, TopProduct,
 };
 
 pub async fn timezone_exists(db: &PgPool, tz: &str) -> Result<bool, sqlx::Error> {
@@ -42,6 +42,44 @@ pub async fn sales_totals(
     .bind(from)
     .bind(to)
     .fetch_one(db)
+    .await
+}
+
+/// Retours de la période (à leur date) : nombre, remboursé, coût remis en stock.
+pub async fn returns_totals(
+    db: &PgPool,
+    depot_id: Uuid,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<ReturnTotals, sqlx::Error> {
+    sqlx::query_as::<_, ReturnTotals>(
+        "SELECT count(*) AS returns_count, COALESCE(sum(r.refund_total), 0) AS refund_total, \
+                COALESCE(sum((SELECT COALESCE(sum(rl.cost_amount), 0) FROM sale_return_lines rl WHERE rl.return_id = r.id AND rl.restocked)), 0) AS restocked_cost \
+         FROM sale_returns r WHERE r.depot_id = $1 AND r.created_at >= $2 AND r.created_at < $3",
+    )
+    .bind(depot_id)
+    .bind(from)
+    .bind(to)
+    .fetch_one(db)
+    .await
+}
+
+/// Remboursements de la période par mode (`cash`, `credit`, `other`).
+pub async fn refunds_by_method(
+    db: &PgPool,
+    depot_id: Uuid,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<MethodTotal>, sqlx::Error> {
+    sqlx::query_as::<_, MethodTotal>(
+        "SELECT refund_method AS method, sum(refund_total) AS amount FROM sale_returns \
+         WHERE depot_id = $1 AND created_at >= $2 AND created_at < $3 AND refund_total > 0 \
+         GROUP BY refund_method ORDER BY refund_method",
+    )
+    .bind(depot_id)
+    .bind(from)
+    .bind(to)
+    .fetch_all(db)
     .await
 }
 
@@ -160,14 +198,20 @@ pub async fn top_products(
     limit: i64,
 ) -> Result<Vec<TopProduct>, sqlx::Error> {
     sqlx::query_as::<_, TopProduct>(
-        "SELECT l.product_id, p.sku, p.name, sum(l.quantity_base)::bigint AS quantity_base, \
-                sum(l.line_total) AS revenue, sum(l.cost_amount) AS cost \
-         FROM sale_lines l \
-         JOIN sales s ON s.id = l.sale_id \
-         JOIN products p ON p.id = l.product_id \
-         WHERE s.depot_id = $1 AND s.status = 'completed' \
-           AND s.created_at >= $2 AND s.created_at < $3 \
-         GROUP BY l.product_id, p.sku, p.name \
+        "SELECT x.product_id, p.sku, p.name, sum(x.qty)::bigint AS quantity_base, \
+                sum(x.revenue) AS revenue, sum(x.cost) AS cost, sum(x.returns) AS returns \
+         FROM ( \
+           SELECT l.product_id, l.quantity_base AS qty, l.line_total AS revenue, l.cost_amount AS cost, \
+                  0::numeric AS returns \
+           FROM sale_lines l JOIN sales s ON s.id = l.sale_id \
+           WHERE s.depot_id = $1 AND s.status = 'completed' AND s.created_at >= $2 AND s.created_at < $3 \
+           UNION ALL \
+           SELECT rl.product_id, -rl.quantity_base, -rl.refund_amount, \
+                  CASE WHEN rl.restocked THEN -rl.cost_amount ELSE 0 END, rl.refund_amount \
+           FROM sale_return_lines rl JOIN sale_returns r ON r.id = rl.return_id \
+           WHERE r.depot_id = $1 AND r.created_at >= $2 AND r.created_at < $3 \
+         ) x JOIN products p ON p.id = x.product_id \
+         GROUP BY x.product_id, p.sku, p.name \
          ORDER BY revenue DESC, p.sku LIMIT $4",
     )
     .bind(depot_id)
@@ -179,6 +223,8 @@ pub async fn top_products(
 }
 
 // ------------------------------- Rapport des ventes -------------------------------
+// Ventes validées de la période moins les retours de la période (à leur date) : CA net des
+// remboursements, coût net des seuls articles remis en stock (le reste est une perte).
 
 pub async fn sales_by_day(
     db: &PgPool,
@@ -188,13 +234,18 @@ pub async fn sales_by_day(
     tz: &str,
 ) -> Result<Vec<ReportRow>, sqlx::Error> {
     sqlx::query_as::<_, ReportRow>(
-        "SELECT to_char((created_at AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS key, \
-                to_char((created_at AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS label, \
-                count(*) AS sales_count, NULL::bigint AS quantity_base, \
-                sum(total) AS revenue, sum(cost_total) AS cost \
-         FROM sales \
-         WHERE depot_id = $1 AND status = 'completed' AND created_at >= $2 AND created_at < $3 \
-         GROUP BY 1, 2 ORDER BY 1",
+        "SELECT key, key AS label, sum(n)::bigint AS sales_count, NULL::bigint AS quantity_base, \
+                sum(revenue) AS revenue, sum(cost) AS cost, sum(returns) AS returns \
+         FROM ( \
+           SELECT to_char((created_at AT TIME ZONE $4)::date, 'YYYY-MM-DD') AS key, 1 AS n, \
+                  total AS revenue, cost_total AS cost, 0::numeric AS returns \
+           FROM sales \
+           WHERE depot_id = $1 AND status = 'completed' AND created_at >= $2 AND created_at < $3 \
+           UNION ALL \
+           SELECT to_char((r.created_at AT TIME ZONE $4)::date, 'YYYY-MM-DD'), 0, -r.refund_total, \
+                  -(SELECT COALESCE(sum(rl.cost_amount), 0) FROM sale_return_lines rl WHERE rl.return_id = r.id AND rl.restocked), r.refund_total \
+           FROM sale_returns r WHERE r.depot_id = $1 AND r.created_at >= $2 AND r.created_at < $3 \
+         ) x GROUP BY key ORDER BY key",
     )
     .bind(depot_id)
     .bind(from)
@@ -211,15 +262,22 @@ pub async fn sales_by_product(
     to: DateTime<Utc>,
 ) -> Result<Vec<ReportRow>, sqlx::Error> {
     sqlx::query_as::<_, ReportRow>(
-        "SELECT l.product_id::text AS key, p.sku || ' - ' || p.name AS label, \
-                count(DISTINCT s.id) AS sales_count, sum(l.quantity_base)::bigint AS quantity_base, \
-                sum(l.line_total) AS revenue, sum(l.cost_amount) AS cost \
-         FROM sale_lines l \
-         JOIN sales s ON s.id = l.sale_id \
-         JOIN products p ON p.id = l.product_id \
-         WHERE s.depot_id = $1 AND s.status = 'completed' \
-           AND s.created_at >= $2 AND s.created_at < $3 \
-         GROUP BY l.product_id, p.sku, p.name ORDER BY revenue DESC, p.sku",
+        "SELECT x.product_id::text AS key, p.sku || ' - ' || p.name AS label, \
+                count(DISTINCT x.sale_id) FILTER (WHERE x.is_sale) AS sales_count, \
+                sum(x.qty)::bigint AS quantity_base, sum(x.revenue) AS revenue, sum(x.cost) AS cost, \
+                sum(x.returns) AS returns \
+         FROM ( \
+           SELECT l.product_id, l.sale_id, true AS is_sale, l.quantity_base AS qty, \
+                  l.line_total AS revenue, l.cost_amount AS cost, 0::numeric AS returns \
+           FROM sale_lines l JOIN sales s ON s.id = l.sale_id \
+           WHERE s.depot_id = $1 AND s.status = 'completed' AND s.created_at >= $2 AND s.created_at < $3 \
+           UNION ALL \
+           SELECT rl.product_id, r.sale_id, false, -rl.quantity_base, -rl.refund_amount, \
+                  CASE WHEN rl.restocked THEN -rl.cost_amount ELSE 0 END, rl.refund_amount \
+           FROM sale_return_lines rl JOIN sale_returns r ON r.id = rl.return_id \
+           WHERE r.depot_id = $1 AND r.created_at >= $2 AND r.created_at < $3 \
+         ) x JOIN products p ON p.id = x.product_id \
+         GROUP BY x.product_id, p.sku, p.name ORDER BY revenue DESC, p.sku",
     )
     .bind(depot_id)
     .bind(from)
@@ -228,6 +286,7 @@ pub async fn sales_by_product(
     .await
 }
 
+/// Retours imputés au vendeur de la vente d'origine.
 pub async fn sales_by_seller(
     db: &PgPool,
     depot_id: Uuid,
@@ -235,13 +294,19 @@ pub async fn sales_by_seller(
     to: DateTime<Utc>,
 ) -> Result<Vec<ReportRow>, sqlx::Error> {
     sqlx::query_as::<_, ReportRow>(
-        "SELECT s.seller_id::text AS key, u.full_name AS label, \
-                count(*) AS sales_count, NULL::bigint AS quantity_base, \
-                sum(s.total) AS revenue, sum(s.cost_total) AS cost \
-         FROM sales s JOIN users u ON u.id = s.seller_id \
-         WHERE s.depot_id = $1 AND s.status = 'completed' \
-           AND s.created_at >= $2 AND s.created_at < $3 \
-         GROUP BY s.seller_id, u.full_name ORDER BY revenue DESC, u.full_name",
+        "SELECT x.seller_id::text AS key, u.full_name AS label, sum(x.n)::bigint AS sales_count, \
+                NULL::bigint AS quantity_base, sum(x.revenue) AS revenue, sum(x.cost) AS cost, \
+                sum(x.returns) AS returns \
+         FROM ( \
+           SELECT s.seller_id, 1 AS n, s.total AS revenue, s.cost_total AS cost, 0::numeric AS returns \
+           FROM sales s \
+           WHERE s.depot_id = $1 AND s.status = 'completed' AND s.created_at >= $2 AND s.created_at < $3 \
+           UNION ALL \
+           SELECT s.seller_id, 0, -r.refund_total, -(SELECT COALESCE(sum(rl.cost_amount), 0) FROM sale_return_lines rl WHERE rl.return_id = r.id AND rl.restocked), r.refund_total \
+           FROM sale_returns r JOIN sales s ON s.id = r.sale_id \
+           WHERE r.depot_id = $1 AND r.created_at >= $2 AND r.created_at < $3 \
+         ) x JOIN users u ON u.id = x.seller_id \
+         GROUP BY x.seller_id, u.full_name ORDER BY revenue DESC, u.full_name",
     )
     .bind(depot_id)
     .bind(from)
