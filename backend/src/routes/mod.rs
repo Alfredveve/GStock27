@@ -74,6 +74,10 @@ pub fn router(state: AppState) -> Router {
         .route("/sales/{id}", get(handlers::sales::get))
         .route("/sales/{id}/cancel", post(handlers::sales::cancel))
         .route(
+            "/sales/{id}/returns",
+            get(handlers::sale_returns::list).post(handlers::sale_returns::create),
+        )
+        .route(
             "/depots/{id}/cash-sessions",
             get(handlers::cash::list).post(handlers::cash::open),
         )

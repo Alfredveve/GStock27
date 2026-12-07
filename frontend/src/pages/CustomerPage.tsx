@@ -17,6 +17,7 @@ const ENTRY_LABEL: Record<LedgerEntry['entry_type'], string> = {
   sale_credit: 'Vente à crédit',
   payment: 'Règlement',
   sale_cancel: 'Annulation de vente',
+  sale_return: 'Retour de vente',
 }
 
 function Ledger({ customerId }: { customerId: string }) {

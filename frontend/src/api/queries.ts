@@ -9,6 +9,7 @@ import {
 import { ApiError, api } from '../lib/api'
 import { useCart } from '../features/pos/cart'
 import { useAuth } from '../stores/auth'
+import type { RefundMethod, SaleReturn } from '../features/sales/returns'
 import type {
   CashSession,
   CashSessionRow,
@@ -353,6 +354,35 @@ export function useCancelSale(id: string) {
     onSuccess: (sale) => {
       qc.setQueryData(salesKeys.detail(id), sale)
       for (const k of [['sales'], ['stock'], ['customers'], ['dashboard'], ['reports'], ['cash-session'], ['cash-sessions']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
+  })
+}
+
+/** Retours d'une vente (plus anciens d'abord). */
+export function useSaleReturns(saleId: string | undefined) {
+  return useQuery({
+    queryKey: ['sale-returns', saleId ?? ''],
+    queryFn: () => api.get<SaleReturn[]>(`/sales/${saleId}/returns`),
+    enabled: !!saleId,
+  })
+}
+
+export interface CreateSaleReturnInput {
+  idempotency_key: string
+  reason: string
+  refund_method: RefundMethod
+  lines: { sale_line_id: string; quantity: number; restock: boolean }[]
+}
+
+/** Retour partiel (Admin/Superuser) : stock, caisse ou compte client mis à jour. */
+export function useCreateSaleReturn(saleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreateSaleReturnInput) => api.post<SaleReturn>(`/sales/${saleId}/returns`, body),
+    onSuccess: () => {
+      for (const k of [['sale-returns', saleId], salesKeys.detail(saleId), ['sales'], ['stock'], ['stock-movements'], ['customers'], ['dashboard'], ['reports'], ['cash-session'], ['cash-sessions']]) {
         qc.invalidateQueries({ queryKey: k })
       }
     },

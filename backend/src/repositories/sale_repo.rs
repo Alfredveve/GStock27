@@ -263,7 +263,7 @@ pub async fn lines(conn: &mut PgConnection, sale_id: Uuid) -> Result<Vec<SaleLin
     sqlx::query_as::<_, SaleLine>(
         "SELECT l.id, l.sale_id, l.line_no, l.product_id, l.packaging_id, l.quantity, \
                 l.quantity_base, l.unit_price, l.discount, l.line_total, l.cost_amount, \
-                p.name AS product_name, k.name AS packaging_name \
+                l.returned_quantity, p.name AS product_name, k.name AS packaging_name \
          FROM sale_lines l \
          JOIN products p ON p.id = l.product_id \
          JOIN product_packagings k ON k.id = l.packaging_id \

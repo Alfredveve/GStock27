@@ -94,6 +94,8 @@ pub struct SaleLine {
     pub discount: Decimal,
     pub line_total: Decimal,
     pub cost_amount: Decimal,
+    /// Quantité déjà retournée (retours partiels).
+    pub returned_quantity: i64,
     pub product_name: String,
     pub packaging_name: String,
 }

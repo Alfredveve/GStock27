@@ -10,6 +10,7 @@ pub mod inventory;
 pub mod purchase;
 pub mod report;
 pub mod sale;
+pub mod sale_return;
 pub mod stock;
 pub mod transfer;
 pub mod user;

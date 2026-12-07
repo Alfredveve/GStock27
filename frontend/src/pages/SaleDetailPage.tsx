@@ -1,12 +1,14 @@
-import { ArrowLeft, Ban, Printer } from 'lucide-react'
+import { ArrowLeft, Ban, Printer, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { useContainers, useSale } from '../api/queries'
+import { useContainers, useSale, useSaleReturns } from '../api/queries'
 import type { SaleResponse } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { isZero } from '../features/pos/totals'
 import { CancelForm } from '../features/sales/CancelForm'
+import { ReturnForm } from '../features/sales/ReturnForm'
+import { REFUND_LABEL, refundedByLine, type SaleReturn } from '../features/sales/returns'
 import { StatusBadge } from '../features/sales/StatusBadge'
 import { errorMessage } from '../lib/api'
 import { dateTime, PAYMENT_LABEL } from '../lib/format'
@@ -22,12 +24,46 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   )
 }
 
+function Returns({ returns, manager }: { returns: SaleReturn[]; manager: boolean }) {
+  return (
+    <Card title={`Retours (${returns.length})`}>
+      <ul className="divide-y divide-slate-100 text-sm">
+        {returns.map((r) => (
+          <li key={r.id} className="py-2">
+            <div className="flex justify-between gap-3">
+              <p className="font-medium">{r.number}</p>
+              <p className="font-semibold tabular-nums">−{formatMoney(r.refund_total)}</p>
+            </div>
+            <p className="text-xs text-slate-500">
+              {dateTime(r.created_at)} · {r.user_name} · {REFUND_LABEL[r.refund_method]}
+            </p>
+            <ul className="mt-1 text-xs text-slate-600">
+              {r.lines.map((l) => (
+                <li key={l.id}>
+                  {formatInt(l.quantity)} {l.packaging_name} {l.product_name}
+                  {l.restocked ? ' · remis en stock' : ' · non remis en stock'}
+                  {manager && ` · ${formatMoney(l.refund_amount)}`}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-slate-600 italic">Motif : {r.reason}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function SaleView({ sale }: { sale: SaleResponse }) {
   const manager = isManager(useAuth((s) => s.user))
   const containers = useContainers()
   const names = new Map((containers.data ?? []).map((c) => [c.id, c.name]))
   const [cancelling, setCancelling] = useState(false)
+  const [returning, setReturning] = useState(false)
   const cancelled = sale.status === 'cancelled'
+  const returns = useSaleReturns(sale.id)
+  const hasReturns = sale.lines.some((l) => l.returned_quantity > 0)
+  const returnable = !cancelled && sale.lines.some((l) => l.quantity > l.returned_quantity)
 
   return (
     <>
@@ -45,7 +81,12 @@ function SaleView({ sale }: { sale: SaleResponse }) {
           <Button variant="secondary" onClick={() => window.print()}>
             <Printer className="size-4" aria-hidden /> Imprimer
           </Button>
-          {manager && !cancelled && (
+          {manager && returnable && (
+            <Button variant="secondary" onClick={() => setReturning(true)}>
+              <Undo2 className="size-4" aria-hidden /> Retour
+            </Button>
+          )}
+          {manager && !cancelled && !hasReturns && (
             <Button variant="secondary" className="text-red-700!" onClick={() => setCancelling(true)}>
               <Ban className="size-4" aria-hidden /> Annuler
             </Button>
@@ -73,6 +114,9 @@ function SaleView({ sale }: { sale: SaleResponse }) {
                   {formatInt(l.quantity)} {l.packaging_name} × {formatMoney(l.unit_price)}
                   {!isZero(l.discount) && ` · remise ${formatMoney(l.discount)}`}
                 </p>
+                {l.returned_quantity > 0 && (
+                  <p className="text-xs text-amber-700">{formatInt(l.returned_quantity)} retourné(s)</p>
+                )}
               </div>
               <p className="font-semibold tabular-nums">{formatMoney(l.line_total)}</p>
             </li>
@@ -128,6 +172,14 @@ function SaleView({ sale }: { sale: SaleResponse }) {
           </table>
         </Card>
       )}
+
+      {returns.data && returns.data.length > 0 && <Returns returns={returns.data} manager={manager} />}
+
+      <Sheet open={returning} onOpenChange={setReturning} title={`Retour sur ${sale.number}`}>
+        {returning && returns.data && (
+          <ReturnForm sale={sale} refunded={refundedByLine(returns.data)} onDone={() => setReturning(false)} />
+        )}
+      </Sheet>
 
       <Sheet open={cancelling} onOpenChange={setCancelling} title={`Annuler ${sale.number}`}>
         <CancelForm sale={sale} onDone={() => setCancelling(false)} />

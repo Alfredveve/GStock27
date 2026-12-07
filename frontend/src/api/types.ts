@@ -291,6 +291,8 @@ export interface SaleResponse {
     unit_price: string
     discount: string
     line_total: string
+    /** Déjà retournée (retours partiels). */
+    returned_quantity: number
   }[]
   payments: { method: PaymentMethod; amount: string; reference: string | null }[]
   containers: {
@@ -310,7 +312,7 @@ export interface CreateSale {
   containers_returned: { container_id: string; quantity: number }[]
 }
 
-export type LedgerEntryType = 'sale_credit' | 'payment' | 'sale_cancel'
+export type LedgerEntryType = 'sale_credit' | 'payment' | 'sale_cancel' | 'sale_return'
 
 /** Grand livre client : + dette, − règlement ou annulation. */
 export interface LedgerEntry {

@@ -107,6 +107,33 @@ pub async fn reverse_sale(
     amount: Decimal,
     reason: &str,
 ) -> AppResult<()> {
+    let at = (depot_id, sale_id, user_id);
+    credit_back(conn, customer_id, at, "sale_cancel", amount, reason).await
+}
+
+/// Retour de vente remboursé au compte : réduit la dette ou crée un avoir (lié à la vente).
+pub async fn credit_sale_return(
+    conn: &mut PgConnection,
+    customer_id: Uuid,
+    depot_id: Uuid,
+    sale_id: Uuid,
+    user_id: Uuid,
+    amount: Decimal,
+    reason: &str,
+) -> AppResult<()> {
+    let at = (depot_id, sale_id, user_id);
+    credit_back(conn, customer_id, at, "sale_return", amount, reason).await
+}
+
+/// Écriture négative liée à une vente, sous verrou client. `at` = (dépôt, vente, utilisateur).
+async fn credit_back(
+    conn: &mut PgConnection,
+    customer_id: Uuid,
+    (depot_id, sale_id, user_id): (Uuid, Uuid, Uuid),
+    entry_type: &'static str,
+    amount: Decimal,
+    reason: &str,
+) -> AppResult<()> {
     repo::lock(conn, customer_id).await?.ok_or_else(not_found)?;
     let reference = sale_id.to_string();
     repo::post_entry(
@@ -114,7 +141,7 @@ pub async fn reverse_sale(
         NewEntry {
             customer_id,
             depot_id,
-            entry_type: "sale_cancel",
+            entry_type,
             amount: -amount,
             payment_method: None,
             reference_type: Some("sale"),

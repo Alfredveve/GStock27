@@ -80,6 +80,19 @@ export function mulDecimalInt(a: string, n: number): string {
   return render(x.int * BigInt(n), x.scale)
 }
 
+/** a × n / d arrondi à 4 décimales (demi loin de zéro), comme le serveur. */
+export function prorata4(a: string, n: number, d: number): string {
+  const x = parseDecimal(a)
+  if (!x || !Number.isSafeInteger(n) || !Number.isSafeInteger(d) || d <= 0) throw new Error(`prorata invalide : ${a}`)
+  // Mise à l'échelle 4 décimales (x.scale ≤ 4 ou au-delà : on garde 4 + scale pour l'exactitude).
+  const num = x.int * BigInt(n) * 10n ** 4n
+  const den = BigInt(d) * 10n ** BigInt(x.scale)
+  const neg = num < 0n
+  const abs = neg ? -num : num
+  const q = (abs * 2n + den) / (2n * den)
+  return render(neg ? -q : q, 4)
+}
+
 /** Comparaison exacte : −1, 0 ou 1. */
 export function compareDecimal(a: string, b: string): number {
   const x = parseDecimal(a)

@@ -496,6 +496,12 @@ pub async fn cancel(
     if status == "cancelled" {
         return Err(AppError::Conflict("vente déjà annulée".into()));
     }
+    // Une vente avec retours ne s'annule plus (sinon double remise en stock / remboursement).
+    if crate::repositories::sale_return_repo::has_returns(&mut tx, id).await? {
+        return Err(AppError::Conflict(
+            "vente avec retours : annulation impossible, retournez les lignes restantes".into(),
+        ));
+    }
 
     let before = load(&mut tx, id).await?;
     let sale_ref = id.to_string();
