@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod common;
 pub mod customer;
 pub mod depot;
+pub mod inventory;
 pub mod purchase;
 pub mod sale;
 pub mod stock;

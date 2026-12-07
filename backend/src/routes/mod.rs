@@ -112,7 +112,24 @@ pub fn router(state: AppState) -> Router {
             "/depots/{id}/transfers",
             get(handlers::transfers::list).post(handlers::transfers::create),
         )
-        .route("/transfers/{id}", get(handlers::transfers::get));
+        .route("/transfers/{id}", get(handlers::transfers::get))
+        .route(
+            "/depots/{id}/inventories",
+            get(handlers::inventories::list).post(handlers::inventories::open),
+        )
+        .route("/inventories/{id}", get(handlers::inventories::get))
+        .route(
+            "/inventories/{id}/counts",
+            put(handlers::inventories::count),
+        )
+        .route(
+            "/inventories/{id}/validate",
+            post(handlers::inventories::validate),
+        )
+        .route(
+            "/inventories/{id}/cancel",
+            post(handlers::inventories::cancel),
+        );
 
     Router::new()
         .nest("/api/v1", v1)
