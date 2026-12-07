@@ -24,7 +24,10 @@ use crate::{
         sale_repo::{self as repo, NewLine, NewSale, SaleFilter, SellablePackaging},
         stock_repo::PackagingInfo,
     },
-    services::stock_service::{self, MoveCtx, Valuation},
+    services::{
+        cash_service,
+        stock_service::{self, MoveCtx, Valuation},
+    },
     state::AppState,
 };
 
@@ -79,6 +82,16 @@ pub fn settle(
         ));
     }
     Ok((paid, change))
+}
+
+/// Espèces réellement conservées : Σ paiements espèces − monnaie rendue.
+pub fn net_cash(payments: &[(PaymentMethod, Decimal)], change_due: Decimal) -> Decimal {
+    payments
+        .iter()
+        .filter(|(m, _)| *m == PaymentMethod::Cash)
+        .map(|(_, a)| *a)
+        .sum::<Decimal>()
+        - change_due
 }
 
 fn validate_payments(payments: &[CreatePayment]) -> AppResult<Vec<(PaymentMethod, Decimal)>> {
@@ -201,6 +214,7 @@ pub async fn create(
     }
     let total = subtotal - discount_total;
     let (paid_total, change_due) = settle(total, &payments)?;
+    let net_cash = net_cash(&payments, change_due);
 
     let period = Utc::now().year();
     let seq = repo::next_number(&mut tx, depot_id, "sale", period).await?;
@@ -276,6 +290,12 @@ pub async fn create(
         .await?;
     }
     repo::set_cost_total(&mut tx, sale_id, cost_total).await?;
+    // Espèces nettes (payé en espèces − monnaie rendue) : session de caisse du vendeur obligatoire.
+    if net_cash > Decimal::ZERO {
+        let session =
+            cash_service::record_sale(&mut tx, auth.id(), depot_id, sale_id, net_cash).await?;
+        repo::set_cash_session(&mut tx, sale_id, session).await?;
+    }
     for (p, (method, amount)) in req.payments.iter().zip(&payments) {
         let reference = p
             .reference
@@ -362,6 +382,19 @@ pub async fn cancel(
             Valuation::Total(l.cost_amount),
         )
         .await?;
+    }
+
+    // Remboursement des espèces nettes depuis la session ouverte de la personne qui annule.
+    // Les paiements non-espèces (mobile money, carte, virement) se remboursent hors caisse.
+    let cash_paid: Vec<(PaymentMethod, Decimal)> = before
+        .payments
+        .iter()
+        .filter(|p| p.method == PaymentMethod::Cash.as_str())
+        .map(|p| (PaymentMethod::Cash, p.amount))
+        .collect();
+    let refund = net_cash(&cash_paid, before.sale.change_due);
+    if refund > Decimal::ZERO {
+        cash_service::record_refund(&mut tx, auth.id(), depot_id, id, refund, &reason).await?;
     }
 
     repo::mark_cancelled(&mut tx, id, auth.id(), &reason).await?;

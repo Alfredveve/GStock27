@@ -71,7 +71,18 @@ pub fn router(state: AppState) -> Router {
             get(handlers::sales::list).post(handlers::sales::create),
         )
         .route("/sales/{id}", get(handlers::sales::get))
-        .route("/sales/{id}/cancel", post(handlers::sales::cancel));
+        .route("/sales/{id}/cancel", post(handlers::sales::cancel))
+        .route(
+            "/depots/{id}/cash-sessions",
+            get(handlers::cash::list).post(handlers::cash::open),
+        )
+        .route("/cash-sessions/current", get(handlers::cash::current))
+        .route("/cash-sessions/{id}", get(handlers::cash::get))
+        .route(
+            "/cash-sessions/{id}/movements",
+            post(handlers::cash::add_movement),
+        )
+        .route("/cash-sessions/{id}/close", post(handlers::cash::close));
 
     Router::new()
         .nest("/api/v1", v1)

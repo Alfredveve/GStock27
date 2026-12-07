@@ -1,0 +1,332 @@
+//! Caisse : sessions par caissier/dépôt et mouvements d'espèces.
+//! `record_sale` / `record_refund` sont appelés par les ventes dans leur transaction.
+use rust_decimal::Decimal;
+use serde_json::json;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::{
+    dto::{
+        cash::{
+            CloseSession, ManualKind, ManualMovement, OpenSession, SessionListParams,
+            SessionResponse,
+        },
+        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
+    },
+    errors::{AppError, AppResult},
+    middleware::auth::AuthUser,
+    models::{
+        cash::{CashMovementType, CashSession},
+        user::Role,
+    },
+    repositories::{
+        audit_repo::{self, AuditEntry},
+        cash_repo::{self as repo, NewCashMovement},
+    },
+    services::stock_service,
+    state::AppState,
+};
+
+const SUPERVISORS: &[Role] = &[Role::Admin, Role::Superuser];
+
+fn audit<'a>(
+    auth: &AuthUser,
+    s: &CashSession,
+    action: &'a str,
+    new: serde_json::Value,
+    reason: Option<&'a str>,
+) -> AuditEntry<'a> {
+    AuditEntry {
+        user_id: Some(auth.id()),
+        depot_id: Some(s.depot_id),
+        action,
+        entity_type: "cash_session",
+        entity_id: Some(s.id.to_string()),
+        old_values: None,
+        new_values: Some(new),
+        reason,
+        ip_address: None,
+    }
+}
+
+/// Titulaire de la session, ou Admin/Superuser ayant accès au dépôt.
+async fn ensure_can_operate(state: &AppState, auth: &AuthUser, s: &CashSession) -> AppResult<()> {
+    if s.user_id == auth.id() {
+        return Ok(());
+    }
+    auth.require_role(SUPERVISORS)?;
+    auth.ensure_depot_access(state, s.depot_id).await
+}
+
+async fn respond(conn: &mut PgConnection, id: Uuid) -> AppResult<SessionResponse> {
+    let session = repo::find(conn, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("session de caisse introuvable".into()))?;
+    Ok(SessionResponse {
+        current_cash: repo::balance(conn, id).await?.normalize(),
+        movements: repo::movements(conn, id).await?,
+        session,
+    })
+}
+
+// ------------------------- Primitives utilisées par les ventes -------------------------
+
+/// Encaisse `amount` (> 0) dans la session ouverte du vendeur. Erreur si aucune session.
+pub async fn record_sale(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    depot_id: Uuid,
+    sale_id: Uuid,
+    amount: Decimal,
+) -> AppResult<Uuid> {
+    let s = repo::lock_open_for(conn, user_id, depot_id)
+        .await?
+        .ok_or(AppError::CashSessionRequired)?;
+    let reference = sale_id.to_string();
+    repo::insert_movement(
+        conn,
+        NewCashMovement {
+            session_id: s.id,
+            depot_id,
+            movement_type: CashMovementType::Sale.as_str(),
+            amount,
+            reference_type: Some("sale"),
+            reference_id: Some(&reference),
+            user_id,
+            reason: None,
+        },
+    )
+    .await?;
+    Ok(s.id)
+}
+
+/// Rembourse `amount` (> 0) depuis la session ouverte de `user_id`, sans dépasser les espèces présentes.
+pub async fn record_refund(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    depot_id: Uuid,
+    sale_id: Uuid,
+    amount: Decimal,
+    reason: &str,
+) -> AppResult<Uuid> {
+    let s = repo::lock_open_for(conn, user_id, depot_id)
+        .await?
+        .ok_or(AppError::CashSessionRequired)?;
+    if repo::balance(conn, s.id).await? < amount {
+        return Err(AppError::BadRequest(
+            "espèces insuffisantes en caisse pour rembourser".into(),
+        ));
+    }
+    let reference = sale_id.to_string();
+    repo::insert_movement(
+        conn,
+        NewCashMovement {
+            session_id: s.id,
+            depot_id,
+            movement_type: CashMovementType::Refund.as_str(),
+            amount: -amount,
+            reference_type: Some("sale"),
+            reference_id: Some(&reference),
+            user_id,
+            reason: Some(reason),
+        },
+    )
+    .await?;
+    Ok(s.id)
+}
+
+// ------------------------------------ Cas d'usage HTTP ------------------------------------
+
+pub async fn open(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+    req: OpenSession,
+) -> AppResult<SessionResponse> {
+    auth.ensure_depot_access(state, depot_id).await?;
+    let float = money::validate("opening_float", req.opening_float)?;
+
+    let mut tx = state.db.begin().await?;
+    stock_service::ensure_active_depot(&mut tx, depot_id).await?;
+    // Index unique partiel : une seule session ouverte par utilisateur → 409 sinon.
+    let id = repo::insert_session(&mut tx, depot_id, auth.id(), float)
+        .await
+        .map_err(|e| match AppError::from(e) {
+            AppError::Database(e)
+                if e.as_database_error().and_then(|d| d.code()).as_deref() == Some("23505") =>
+            {
+                AppError::Conflict(
+                    "une session de caisse est déjà ouverte pour cet utilisateur".into(),
+                )
+            }
+            other => other,
+        })?;
+    if !float.is_zero() {
+        repo::insert_movement(
+            &mut tx,
+            NewCashMovement {
+                session_id: id,
+                depot_id,
+                movement_type: CashMovementType::OpeningFloat.as_str(),
+                amount: float,
+                reference_type: None,
+                reference_id: None,
+                user_id: auth.id(),
+                reason: None,
+            },
+        )
+        .await?;
+    }
+    let resp = respond(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(resp)
+}
+
+pub async fn current(state: &AppState, auth: &AuthUser) -> AppResult<SessionResponse> {
+    let s = repo::open_for_user(&state.db, auth.id())
+        .await?
+        .ok_or_else(|| AppError::NotFound("aucune session de caisse ouverte".into()))?;
+    let mut conn = state.db.acquire().await?;
+    respond(&mut conn, s.id).await
+}
+
+pub async fn get(state: &AppState, auth: &AuthUser, id: Uuid) -> AppResult<SessionResponse> {
+    let mut conn = state.db.acquire().await?;
+    let resp = respond(&mut conn, id).await?;
+    drop(conn);
+    ensure_can_operate(state, auth, &resp.session)
+        .await
+        .map_err(|_| AppError::NotFound("session de caisse introuvable".into()))?;
+    Ok(resp)
+}
+
+pub async fn list(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+    p: SessionListParams,
+) -> AppResult<Page<CashSession>> {
+    auth.ensure_depot_access(state, depot_id).await?;
+    // Staff : uniquement ses propres sessions.
+    let user_filter = if SUPERVISORS.contains(&auth.role) {
+        p.user_id
+    } else {
+        Some(auth.id())
+    };
+    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0).max(0);
+    let items = repo::list(
+        &state.db,
+        depot_id,
+        user_filter,
+        p.status.as_deref(),
+        limit,
+        offset,
+    )
+    .await?;
+    Ok(Page {
+        items,
+        limit,
+        offset,
+    })
+}
+
+pub async fn add_movement(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    req: ManualMovement,
+) -> AppResult<SessionResponse> {
+    let amount = money::validate("amount", req.amount)?;
+    if amount.is_zero() {
+        return Err(AppError::BadRequest("amount doit être > 0".into()));
+    }
+    let reason = required_text("reason", &req.reason, 255)?;
+
+    let mut tx = state.db.begin().await?;
+    let s = repo::lock(&mut tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("session de caisse introuvable".into()))?;
+    ensure_can_operate(state, auth, &s)
+        .await
+        .map_err(|_| AppError::NotFound("session de caisse introuvable".into()))?;
+    if s.status != "open" {
+        return Err(AppError::Conflict("session de caisse clôturée".into()));
+    }
+    let (kind, signed, action) = match req.kind {
+        ManualKind::CashIn => (CashMovementType::CashIn, amount, "cash.in"),
+        ManualKind::CashOut => {
+            if repo::balance(&mut tx, id).await? < amount {
+                return Err(AppError::BadRequest(
+                    "retrait supérieur aux espèces en caisse".into(),
+                ));
+            }
+            (CashMovementType::CashOut, -amount, "cash.out")
+        }
+    };
+    repo::insert_movement(
+        &mut tx,
+        NewCashMovement {
+            session_id: id,
+            depot_id: s.depot_id,
+            movement_type: kind.as_str(),
+            amount: signed,
+            reference_type: None,
+            reference_id: None,
+            user_id: auth.id(),
+            reason: Some(&reason),
+        },
+    )
+    .await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(auth, &s, action, json!({ "amount": signed }), Some(&reason)),
+    )
+    .await?;
+    let resp = respond(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(resp)
+}
+
+pub async fn close(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    req: CloseSession,
+) -> AppResult<SessionResponse> {
+    let counted = money::validate("counted_cash", req.counted_cash)?;
+    let note = req
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| n.chars().take(500).collect::<String>());
+
+    let mut tx = state.db.begin().await?;
+    let s = repo::lock(&mut tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("session de caisse introuvable".into()))?;
+    ensure_can_operate(state, auth, &s)
+        .await
+        .map_err(|_| AppError::NotFound("session de caisse introuvable".into()))?;
+    if s.status != "open" {
+        return Err(AppError::Conflict("session de caisse déjà clôturée".into()));
+    }
+    let expected = repo::balance(&mut tx, id).await?;
+    repo::close(&mut tx, id, auth.id(), expected, counted, note.as_deref()).await?;
+    let difference = counted - expected;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            &s,
+            "cash.close",
+            json!({ "expected_cash": expected, "counted_cash": counted, "difference": difference }),
+            note.as_deref(),
+        ),
+    )
+    .await?;
+    let resp = respond(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(resp)
+}

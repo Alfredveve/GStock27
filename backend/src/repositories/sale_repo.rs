@@ -111,6 +111,19 @@ pub async fn set_cost_total(
         .map(|_| ())
 }
 
+pub async fn set_cash_session(
+    conn: &mut PgConnection,
+    id: Uuid,
+    session_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sales SET cash_session_id = $2 WHERE id = $1")
+        .bind(id)
+        .bind(session_id)
+        .execute(conn)
+        .await
+        .map(|_| ())
+}
+
 pub struct NewLine {
     pub sale_id: Uuid,
     pub line_no: i32,
@@ -168,7 +181,7 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sale>, sql
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id \
          FROM sales WHERE id = $1",
     )
     .bind(id)
@@ -243,7 +256,7 @@ pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<Sale>, sqlx::Error> 
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id \
          FROM sales \
          WHERE depot_id = $1 \
            AND ($2::timestamptz IS NULL OR created_at >= $2) \

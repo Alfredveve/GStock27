@@ -60,6 +60,7 @@ pub struct Sale {
     pub cancelled_at: Option<DateTime<Utc>>,
     pub cancelled_by: Option<Uuid>,
     pub cancel_reason: Option<String>,
+    pub cash_session_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]

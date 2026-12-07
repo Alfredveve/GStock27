@@ -70,7 +70,22 @@ async fn shop(c: &Ctx, admin: &str) -> R<Shop> {
         )
         .await?;
     assert_eq!(st, StatusCode::OK, "{r}");
+    open_cash(c, admin, depot, "0").await?;
     Ok(shop)
+}
+
+/// Ouvre la session de caisse de l'utilisateur (requise pour encaisser des espèces).
+async fn open_cash(c: &Ctx, token: &str, depot: Uuid, float: &str) -> R<Value> {
+    let (st, s) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/cash-sessions"),
+            token,
+            Some(json!({"opening_float": float})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{s}");
+    Ok(s)
 }
 
 fn sale(key: &str, lines: Value, payments: Value) -> Value {
@@ -90,6 +105,7 @@ async fn retail_sale_with_unpack_and_change(db: PgPool) -> R {
         Some(json!({"depot_ids": [s.depot]})),
     )
     .await?;
+    open_cash(&c, &seller, s.depot, "5000").await?;
 
     // 3 bouteilles (déconditionne 1 casier) + 1 livraison (service, sans stock).
     // Total 3×650 + 1000 = 2950 ; payé 2000 mobile money + 1000 espèces → monnaie 50.
