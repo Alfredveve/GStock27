@@ -32,6 +32,8 @@ import type {
   SaleSummary,
   SalesReport,
   StockMovement,
+  AdminUser,
+  DepotDetail,
   ContainerMovementType,
   ContainerMovementView,
   Inventory,
@@ -1008,5 +1010,58 @@ export function useContainerOperation(depotId: string | null) {
         qc.invalidateQueries({ queryKey: k })
       }
     },
+  })
+}
+
+// ------------------------------------ Administration (Admin) ------------------------------------
+
+export function useUsers() {
+  return useQuery({
+    queryKey: ['users', 'list'],
+    queryFn: () => api.get<Page<AdminUser>>('/users', { limit: 200 }),
+    select: (p) => p.items,
+  })
+}
+
+export function useSaveUser(id?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id ? api.patch<AdminUser>(`/users/${id}`, body) : api.post<AdminUser>('/users', body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: keys.me })
+    },
+  })
+}
+
+export function useResetPassword(id: string) {
+  return useMutation({
+    mutationFn: (new_password: string) => api.put<unknown>(`/users/${id}/password`, { new_password }),
+  })
+}
+
+/** Changement de son propre mot de passe (tout utilisateur). */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: { current_password: string; new_password: string }) => api.post<unknown>('/auth/password', body),
+  })
+}
+
+/** Tous les dépôts, inactifs compris (gestion) ; `useDepots` = actifs autorisés. */
+export function useAllDepots() {
+  return useQuery({
+    queryKey: [...keys.depots, 'all'],
+    queryFn: () => api.get<Page<DepotDetail>>('/depots', { limit: 200 }),
+    select: (p) => p.items,
+  })
+}
+
+export function useSaveDepot(id?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id ? api.patch<DepotDetail>(`/depots/${id}`, body) : api.post<DepotDetail>('/depots', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.depots }),
   })
 }

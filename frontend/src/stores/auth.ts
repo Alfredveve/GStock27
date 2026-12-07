@@ -52,3 +52,7 @@ export function isAuthenticated(s: Pick<AuthState, 'token' | 'expiresAt'>): bool
 export function isManager(user: Me | null): boolean {
   return user?.role === 'admin' || user?.role === 'superuser'
 }
+
+export function isAdmin(user: Me | null): boolean {
+  return user?.role === 'admin'
+}

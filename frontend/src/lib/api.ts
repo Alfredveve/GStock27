@@ -58,18 +58,23 @@ async function send(method: string, path: string, opts: { query?: Query; body?: 
   return res
 }
 
+/** Corps JSON, ou `undefined` pour une réponse sans contenu (204). */
+async function json<T>(res: Response): Promise<T> {
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
 export const api = {
   async get<T>(path: string, query?: Query): Promise<T> {
-    return (await send('GET', path, { query })).json() as Promise<T>
+    return json<T>(await send('GET', path, { query }))
   },
   async post<T>(path: string, body?: unknown): Promise<T> {
-    return (await send('POST', path, { body })).json() as Promise<T>
+    return json<T>(await send('POST', path, { body }))
   },
   async patch<T>(path: string, body?: unknown): Promise<T> {
-    return (await send('PATCH', path, { body })).json() as Promise<T>
+    return json<T>(await send('PATCH', path, { body }))
   },
   async put<T>(path: string, body?: unknown): Promise<T> {
-    return (await send('PUT', path, { body })).json() as Promise<T>
+    return json<T>(await send('PUT', path, { body }))
   },
   /** Téléchargement d'un export (PDF/Excel) avec le jeton, nom issu de Content-Disposition. */
   async download(path: string, query?: Query): Promise<void> {

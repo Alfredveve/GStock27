@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, Ellipsis, LayoutDashboard, LogOut, Package, ReceiptText, Boxes, Truck, Factory, ShoppingCart, Store, User, Users, Wallet } from 'lucide-react'
+import { ChevronDown, Ellipsis, KeyRound, LayoutDashboard, LogOut, Package, ReceiptText, Boxes, Truck, Factory, Settings, ShoppingCart, Store, User, Users, Wallet } from 'lucide-react'
 import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useDepots, useMe } from '../api/queries'
 import { useCart } from '../features/pos/cart'
-import { isManager, useAuth } from '../stores/auth'
+import { isAdmin, isManager, useAuth } from '../stores/auth'
 
 const ROLE_LABEL = { admin: 'Admin', superuser: 'Superuser', staff: 'Vendeur' } as const
 
@@ -28,6 +28,7 @@ function useNav() {
           { to: '/catalog', label: 'Catalogue', icon: Package, end: false },
         ]
       : []),
+    ...(isAdmin(user) ? [{ to: '/admin', label: 'Administration', icon: Settings, end: false }] : []),
   ] as { to: string; label: string; short?: string; icon: typeof Wallet; end: boolean }[]
 }
 
@@ -148,6 +149,7 @@ function UserMenu() {
   const user = useAuth((s) => s.user)
   const logout = useAuth((s) => s.logout)
   const qc = useQueryClient()
+  const navigate = useNavigate()
   if (!user) return null
   return (
     <DropdownMenu.Root>
@@ -166,6 +168,13 @@ function UserMenu() {
             {user.username} · {ROLE_LABEL[user.role]}
           </div>
           <DropdownMenu.Separator className="my-1 h-px bg-slate-200" />
+          <DropdownMenu.Item
+            onSelect={() => navigate('/account')}
+            className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none data-highlighted:bg-slate-100"
+          >
+            <KeyRound className="size-4" aria-hidden />
+            Mon compte
+          </DropdownMenu.Item>
           <DropdownMenu.Item
             onSelect={() => {
               logout()

@@ -26,17 +26,20 @@ export function Check({
   checked,
   onChange,
   hint,
+  disabled,
 }: {
   label: string
   checked: boolean
   onChange: (v: boolean) => void
   hint?: ReactNode
+  disabled?: boolean
 }) {
   return (
     <label className="flex min-h-10 items-start gap-2 text-sm">
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
         className="mt-0.5 size-5 shrink-0 accent-brand-600"
       />

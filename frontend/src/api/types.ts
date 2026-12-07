@@ -494,3 +494,25 @@ export interface ContainerMovementView {
   user_name: string
   document_number: string | null
 }
+
+// ------------------------------------ Administration ------------------------------------
+
+export interface AdminUser {
+  id: string
+  username: string
+  full_name: string
+  role: Role
+  is_active: boolean
+  /** Vide pour un Admin (tous les dépôts). */
+  depot_ids: string[]
+  last_login_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface DepotDetail extends Depot {
+  address: string | null
+  phone: string | null
+  created_at: string
+  updated_at: string
+}

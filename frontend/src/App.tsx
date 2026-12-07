@@ -5,6 +5,8 @@ import { Layout } from './components/Layout'
 import { RequireAuth } from './components/RequireAuth'
 import { Spinner } from './components/ui'
 import { LoginPage } from './pages/LoginPage'
+import { AccountPage } from './pages/AccountPage'
+import { AdminPage } from './pages/AdminPage'
 import { CashPage } from './pages/CashPage'
 import { CashSessionPage } from './pages/CashSessionPage'
 import { CatalogPage } from './pages/CatalogPage'
@@ -26,7 +28,7 @@ import { ProductPage } from './pages/ProductPage'
 import { PosPage } from './pages/PosPage'
 import { SaleDetailPage } from './pages/SaleDetailPage'
 import { SalesPage } from './pages/SalesPage'
-import { isManager, useAuth } from './stores/auth'
+import { isAdmin, isManager, useAuth } from './stores/auth'
 
 // Recharts n'est chargé que pour le tableau de bord (caisse mobile plus légère).
 const DashboardPage = lazy(() =>
@@ -48,6 +50,12 @@ function Home() {
 function ManagerOnly({ children }: { children: ReactNode }) {
   const user = useAuth((s) => s.user)
   return isManager(user) ? children : <Navigate to="/pos" replace />
+}
+
+/** Administration (utilisateurs, dépôts) : Admin uniquement. */
+function AdminOnly({ children }: { children: ReactNode }) {
+  const user = useAuth((s) => s.user)
+  return isAdmin(user) ? children : <Navigate to="/" replace />
 }
 
 const router = createBrowserRouter([
@@ -80,6 +88,8 @@ const router = createBrowserRouter([
           { path: 'suppliers/:id', element: <ManagerOnly><SupplierPage /></ManagerOnly> },
           { path: 'catalog', element: <ManagerOnly><CatalogPage /></ManagerOnly> },
           { path: 'catalog/:id', element: <ManagerOnly><ProductPage /></ManagerOnly> },
+          { path: 'account', element: <AccountPage /> },
+          { path: 'admin', element: <AdminOnly><AdminPage /></AdminOnly> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },
