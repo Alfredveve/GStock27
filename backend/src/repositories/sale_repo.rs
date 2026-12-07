@@ -167,12 +167,43 @@ pub async fn insert_payment(
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sale>, sqlx::Error> {
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
-                paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at \
+                paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
+                cancelled_at, cancelled_by, cancel_reason \
          FROM sales WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(conn)
     .await
+}
+
+/// Verrouille la vente (`FOR UPDATE`) : sérialise les annulations concurrentes.
+/// Renvoie (depot_id, status).
+pub async fn lock(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<Option<(Uuid, String)>, sqlx::Error> {
+    sqlx::query_as("SELECT depot_id, status FROM sales WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
+pub async fn mark_cancelled(
+    conn: &mut PgConnection,
+    id: Uuid,
+    by: Uuid,
+    reason: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE sales SET status = 'cancelled', cancelled_at = now(), cancelled_by = $2, \
+                cancel_reason = $3 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(by)
+    .bind(reason)
+    .execute(conn)
+    .await
+    .map(|_| ())
 }
 
 pub async fn lines(conn: &mut PgConnection, sale_id: Uuid) -> Result<Vec<SaleLine>, sqlx::Error> {
@@ -211,7 +242,8 @@ pub struct SaleFilter {
 pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<Sale>, sqlx::Error> {
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
-                paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at \
+                paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
+                cancelled_at, cancelled_by, cancel_reason \
          FROM sales \
          WHERE depot_id = $1 \
            AND ($2::timestamptz IS NULL OR created_at >= $2) \

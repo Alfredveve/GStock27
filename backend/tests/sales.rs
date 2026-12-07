@@ -384,3 +384,185 @@ async fn idempotent_sale_and_access(db: PgPool) -> R {
     assert_eq!(st, StatusCode::NOT_FOUND);
     Ok(())
 }
+
+/// Résumé du stock du 1er produit : (soldes par conditionnement, total, valeur).
+async fn stock_of(c: &Ctx, admin: &str, depot: Uuid) -> R<(Vec<(String, i64)>, i64, String)> {
+    let (_, l) = c
+        .call(Method::GET, &format!("/depots/{depot}/stock"), admin, None)
+        .await?;
+    let it = &l["items"][0];
+    let balances = it["balances"]
+        .as_array()
+        .ok_or("balances")?
+        .iter()
+        .map(|b| {
+            (
+                b["name"].as_str().unwrap_or_default().to_string(),
+                b["quantity"].as_i64().unwrap_or(-1),
+            )
+        })
+        .collect();
+    Ok((
+        balances,
+        it["quantity_base"].as_i64().unwrap_or(-1),
+        it["stock_value"].as_str().unwrap_or_default().to_string(),
+    ))
+}
+
+#[sqlx::test]
+async fn cancel_returns_stock_at_original_cost(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+
+    // Vente : 3 bouteilles (ouvre 1 casier, coût 3 × 500) + livraison (service).
+    let (_, v) = c
+        .call(Method::POST, &format!("/depots/{}/sales", s.depot), &admin, Some(sale(
+            "vente-annul-01",
+            json!([{"packaging_id": s.bouteille, "quantity": 3}, {"packaging_id": s.livraison, "quantity": 1}]),
+            json!([{"method": "cash", "amount": "2950"}]),
+        )))
+        .await?;
+    let sale_id = v["id"].as_str().ok_or("id")?.to_string();
+    assert_eq!(
+        stock_of(&c, &admin, s.depot).await?,
+        (
+            vec![("casier".into(), 1), ("bouteille".into(), 21)],
+            45,
+            "22500".into()
+        )
+    );
+
+    // Entrée à un autre coût entre-temps : le CUMP change (24 × 600).
+    c.call(
+        Method::POST,
+        &format!("/depots/{}/stock/adjustments", s.depot),
+        &admin,
+        Some(json!({
+            "idempotency_key": "entree-x-0001", "reason": "achat",
+            "lines": [{"packaging_id": s.bouteille, "quantity": 24, "unit_cost": "600"}]
+        })),
+    )
+    .await?;
+    assert_eq!(stock_of(&c, &admin, s.depot).await?.2, "36900");
+
+    // Droits et validation.
+    let (staff_id, staff) = c.user("vendeur", Role::Staff).await?;
+    c.call(
+        Method::PATCH,
+        &format!("/users/{staff_id}"),
+        &admin,
+        Some(json!({"depot_ids": [s.depot]})),
+    )
+    .await?;
+    let url = format!("/sales/{sale_id}/cancel");
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &staff,
+            Some(json!({"reason": "erreur"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = c
+        .call(Method::POST, &url, &admin, Some(json!({"reason": "  "})))
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Annulation : retour des 3 bouteilles au coût d'origine exact (1500), pas au CUMP courant.
+    let (st, a) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({"reason": "erreur de saisie"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{a}");
+    assert_eq!(
+        (a["status"].as_str(), a["cancel_reason"].as_str()),
+        (Some("cancelled"), Some("erreur de saisie"))
+    );
+    assert!(a["cancelled_at"].is_string());
+    // Les bouteilles reviennent en vrac (le casier ouvert n'est pas reconstitué).
+    assert_eq!(
+        stock_of(&c, &admin, s.depot).await?,
+        (
+            vec![("casier".into(), 1), ("bouteille".into(), 48)],
+            72,
+            "38400".into()
+        )
+    );
+
+    // Double annulation refusée ; une seule ligne de mouvement (le service n'en génère pas).
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({"reason": "encore"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let moves: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM stock_movements WHERE movement_type = 'sale_cancel'",
+    )
+    .fetch_one(&c.db)
+    .await?;
+    assert_eq!(moves, 1);
+    let audits: Vec<String> =
+        sqlx::query_scalar("SELECT action FROM audit_logs WHERE action LIKE 'sale.%'")
+            .fetch_all(&c.db)
+            .await?;
+    assert_eq!(audits, ["sale.cancel"]);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn cancel_wholesale_keeps_packaging_and_scope(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let (_, v) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/sales", s.depot),
+            &admin,
+            Some(json!({
+                "idempotency_key": "vente-gros-02", "price_type": "wholesale",
+                "lines": [{"packaging_id": s.casier, "quantity": 2}],
+                "payments": [{"method": "bank_transfer", "amount": "28800"}]
+            })),
+        )
+        .await?;
+    assert_eq!(stock_of(&c, &admin, s.depot).await?.1, 0);
+    let sale_id = v["id"].as_str().ok_or("id")?.to_string();
+
+    // Superuser sans accès au dépôt : 404 (existence non révélée).
+    let (_, sup) = c.user("chef", Role::Superuser).await?;
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{sale_id}/cancel"),
+            &sup,
+            Some(json!({"reason": "x"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{sale_id}/cancel"),
+            &admin,
+            Some(json!({"reason": "client parti"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        stock_of(&c, &admin, s.depot).await?,
+        (vec![("casier".into(), 2)], 48, "24000".into())
+    );
+    Ok(())
+}

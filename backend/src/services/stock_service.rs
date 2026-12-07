@@ -103,27 +103,41 @@ fn factor(p: &PackagingInfo) -> i64 {
     i64::from(p.units_per_package)
 }
 
-/// Entrée de `qty` conditionnements. `cost_per_package` : coût d'achat d'un conditionnement
-/// (valeur ajoutée exacte = coût × qty) ; à défaut, valorisée au CUMP courant.
+/// Valorisation d'une entrée de stock.
+#[derive(Debug, Clone, Copy)]
+pub enum Valuation {
+    /// Coût d'achat d'un conditionnement : valeur ajoutée exacte = coût × qty.
+    PerPackage(Decimal),
+    /// Valeur totale exacte (ex. retour au coût d'origine d'une vente annulée).
+    Total(Decimal),
+    /// Au CUMP courant (0 si stock vide).
+    CurrentAverage,
+}
+
+/// Entrée de `qty` conditionnements, valorisée selon `valuation`.
 pub async fn add_stock(
     conn: &mut PgConnection,
     ctx: &MoveCtx<'_>,
     pk: &PackagingInfo,
     qty: i64,
-    cost_per_package: Option<Decimal>,
+    valuation: Valuation,
 ) -> AppResult<Vec<Movement>> {
     if qty <= 0 {
         return Err(AppError::BadRequest("quantité d'entrée invalide".into()));
     }
     let (q, v) = repo::lock_item(conn, ctx.depot_id, pk.product_id).await?;
     let qb = qty.checked_mul(factor(pk)).ok_or_else(overflow)?;
-    let value_delta = match cost_per_package {
-        Some(c) => c.checked_mul(Decimal::from(qty)).ok_or_else(overflow)?,
-        None if q > 0 => v
+    let value_delta = match valuation {
+        Valuation::PerPackage(c) => c.checked_mul(Decimal::from(qty)).ok_or_else(overflow)?,
+        Valuation::Total(t) if t.is_sign_negative() && !t.is_zero() => {
+            return Err(AppError::Internal("valorisation négative".into()));
+        }
+        Valuation::Total(t) => t,
+        Valuation::CurrentAverage if q > 0 => v
             .checked_mul(Decimal::from(qb))
             .and_then(|x| x.checked_div(Decimal::from(q)))
             .ok_or_else(overflow)?,
-        None => Decimal::ZERO,
+        Valuation::CurrentAverage => Decimal::ZERO,
     };
     let m = ctx
         .record(
@@ -441,7 +455,8 @@ pub async fn adjust(
             .ok_or_else(|| AppError::Internal("conditionnement perdu".into()))?;
         let cost = money::validate_opt("unit_cost", l.unit_cost)?;
         let ms = if l.quantity > 0 {
-            add_stock(&mut tx, &ctx, pk, l.quantity, cost).await?
+            let valuation = cost.map_or(Valuation::CurrentAverage, Valuation::PerPackage);
+            add_stock(&mut tx, &ctx, pk, l.quantity, valuation).await?
         } else {
             remove_stock(&mut tx, &ctx, pk, -l.quantity).await?
         };

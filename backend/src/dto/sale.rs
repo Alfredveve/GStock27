@@ -60,3 +60,9 @@ pub struct SaleResponse {
     pub lines: Vec<SaleLine>,
     pub payments: Vec<SalePayment>,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CancelSale {
+    pub reason: String,
+}

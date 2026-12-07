@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::{
     dto::{
-        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money},
-        sale::{CreatePayment, CreateSale, SaleListParams, SaleResponse},
+        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
+        sale::{CancelSale, CreatePayment, CreateSale, SaleListParams, SaleResponse},
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
@@ -19,11 +19,12 @@ use crate::{
         user::Role,
     },
     repositories::{
+        audit_repo::{self, AuditEntry},
         idempotency_repo::{self, Claim},
         sale_repo::{self as repo, NewLine, NewSale, SaleFilter, SellablePackaging},
         stock_repo::PackagingInfo,
     },
-    services::stock_service::{self, MoveCtx},
+    services::stock_service::{self, MoveCtx, Valuation},
     state::AppState,
 };
 
@@ -31,6 +32,7 @@ const MAX_LINES: usize = 200;
 const MAX_LINE_QTY: i64 = 100_000;
 const MAX_PAYMENTS: usize = 10;
 const DISCOUNTERS: &[Role] = &[Role::Admin, Role::Superuser];
+const CANCELLERS: &[Role] = &[Role::Admin, Role::Superuser];
 
 fn overflow() -> AppError {
     AppError::BadRequest("quantité ou montant hors limites".into())
@@ -288,6 +290,105 @@ pub async fn create(
     idempotency_repo::store_response(&mut tx, auth.id(), key, &response).await?;
     tx.commit().await?;
     Ok((true, response))
+}
+
+/// Annulation : remet en stock chaque ligne stockée dans son conditionnement d'origine,
+/// valorisée à son coût d'origine exact (`cost_amount`), et journalise l'action.
+/// Le remboursement des paiements relève de la caisse (module à venir).
+pub async fn cancel(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    req: CancelSale,
+) -> AppResult<SaleResponse> {
+    auth.require_role(CANCELLERS)?;
+    let reason = required_text("reason", &req.reason, 500)?;
+
+    let mut tx = state.db.begin().await?;
+    let not_found = || AppError::NotFound("vente introuvable".into());
+    let (depot_id, status) = repo::lock(&mut tx, id).await?.ok_or_else(not_found)?;
+    auth.ensure_depot_access(state, depot_id)
+        .await
+        .map_err(|_| not_found())?;
+    if status == "cancelled" {
+        return Err(AppError::Conflict("vente déjà annulée".into()));
+    }
+
+    let before = load(&mut tx, id).await?;
+    let sale_ref = id.to_string();
+    let ctx = MoveCtx {
+        operation_id: Uuid::new_v4(),
+        depot_id,
+        user_id: Some(auth.id()),
+        movement_type: MovementType::SaleCancel,
+        reference_type: Some("sale"),
+        reference_id: Some(&sale_ref),
+        reason: Some(&reason),
+    };
+    // Lignes de services : pas de mouvement (aucune sortie à l'origine).
+    let stocked: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT product_id FROM stock_movements \
+         WHERE reference_type = 'sale' AND reference_id = $1 AND movement_type = 'sale'",
+    )
+    .bind(&sale_ref)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut lines: Vec<_> = before
+        .lines
+        .iter()
+        .filter(|l| stocked.contains(&l.product_id))
+        .collect();
+    lines.sort_by_key(|l| (l.product_id, l.line_no));
+    for l in lines {
+        let units = l
+            .quantity_base
+            .checked_div(l.quantity)
+            .and_then(|u| i32::try_from(u).ok())
+            .ok_or_else(|| AppError::Internal("facteur de ligne invalide".into()))?;
+        // Pas de contrôle « actif » : un conditionnement désactivé depuis doit pouvoir revenir.
+        let pk = PackagingInfo {
+            packaging_id: l.packaging_id,
+            product_id: l.product_id,
+            units_per_package: units,
+            packaging_active: true,
+            track_stock: true,
+            product_active: true,
+        };
+        stock_service::add_stock(
+            &mut tx,
+            &ctx,
+            &pk,
+            l.quantity,
+            Valuation::Total(l.cost_amount),
+        )
+        .await?;
+    }
+
+    repo::mark_cancelled(&mut tx, id, auth.id(), &reason).await?;
+    audit_repo::insert(
+        &mut tx,
+        AuditEntry {
+            user_id: Some(auth.id()),
+            depot_id: Some(depot_id),
+            action: "sale.cancel",
+            entity_type: "sale",
+            entity_id: Some(sale_ref.clone()),
+            old_values: Some(json!({
+                "status": before.sale.status, "number": before.sale.number,
+                "total": before.sale.total, "cost_total": before.sale.cost_total,
+                "payments": before.payments,
+            })),
+            new_values: Some(
+                json!({ "status": "cancelled", "stock_operation_id": ctx.operation_id }),
+            ),
+            reason: Some(&reason),
+            ip_address: None,
+        },
+    )
+    .await?;
+    let after = load(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(after)
 }
 
 async fn load(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<SaleResponse> {

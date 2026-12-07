@@ -10,6 +10,7 @@ pub enum MovementType {
     Unpack,
     Receipt,
     Sale,
+    SaleCancel,
 }
 
 impl MovementType {
@@ -19,6 +20,7 @@ impl MovementType {
             Self::Unpack => "unpack",
             Self::Receipt => "receipt",
             Self::Sale => "sale",
+            Self::SaleCancel => "sale_cancel",
         }
     }
 }

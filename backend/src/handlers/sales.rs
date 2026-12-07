@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::{
     dto::{
         common::Page,
-        sale::{CreateSale, SaleListParams, SaleResponse},
+        sale::{CancelSale, CreateSale, SaleListParams, SaleResponse},
     },
     errors::AppResult,
     extract::AppJson,
@@ -43,6 +43,16 @@ pub async fn list(
     Query(p): Query<SaleListParams>,
 ) -> AppResult<Json<Page<Sale>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
+}
+
+/// POST /api/v1/sales/{id}/cancel — Admin/Superuser, motif obligatoire, audité.
+pub async fn cancel(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    AppJson(req): AppJson<CancelSale>,
+) -> AppResult<Json<SaleResponse>> {
+    svc::cancel(&state, &auth, id, req).await.map(Json)
 }
 
 /// GET /api/v1/sales/{id}
