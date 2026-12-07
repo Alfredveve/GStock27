@@ -22,7 +22,7 @@ use crate::{
     middleware::auth::AuthUser,
     models::{
         container::ContainerMovementType,
-        purchase::{Purchase, Supplier, SupplierLedgerEntry},
+        purchase::{PurchaseSummary, Supplier, SupplierLedgerEntry},
         sale::PaymentMethod,
         stock::MovementType,
         user::Role,
@@ -559,7 +559,7 @@ pub async fn get(state: &AppState, auth: &AuthUser, id: Uuid) -> AppResult<Purch
     let resp = load(&mut conn, id).await?;
     drop(conn);
     // 404 plutôt que 403 : ne pas révéler l'existence d'un achat d'un autre dépôt.
-    auth.ensure_depot_access(state, resp.purchase.depot_id)
+    auth.ensure_depot_access(state, resp.purchase.purchase.depot_id)
         .await
         .map_err(|_| purchase_not_found())?;
     Ok(resp)
@@ -570,7 +570,7 @@ pub async fn list(
     auth: &AuthUser,
     depot_id: Uuid,
     p: PurchaseListParams,
-) -> AppResult<Page<Purchase>> {
+) -> AppResult<Page<PurchaseSummary>> {
     auth.ensure_depot_access(state, depot_id).await?;
     let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0).max(0);
@@ -581,6 +581,12 @@ pub async fn list(
             from: p.from,
             to: p.to,
             supplier_id: p.supplier_id,
+            like: p
+                .q
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| like_pattern(&s.chars().take(100).collect::<String>())),
             limit,
             offset,
         },

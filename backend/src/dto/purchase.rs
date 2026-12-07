@@ -7,7 +7,7 @@ use crate::{
     dto::{common::money, container::ContainerOpLine},
     models::{
         container::ContainerMovement,
-        purchase::{Purchase, PurchaseLine, SupplierLedgerEntry},
+        purchase::{PurchaseLine, PurchaseSummary, SupplierLedgerEntry},
         sale::PaymentMethod,
     },
 };
@@ -97,6 +97,8 @@ pub struct PurchaseListParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub supplier_id: Option<Uuid>,
+    /// Numéro d'achat ou référence fournisseur (contient).
+    pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -104,7 +106,7 @@ pub struct PurchaseListParams {
 #[derive(Debug, Serialize)]
 pub struct PurchaseResponse {
     #[serde(flatten)]
-    pub purchase: Purchase,
+    pub purchase: PurchaseSummary,
     pub lines: Vec<PurchaseLine>,
     /// Écritures fournisseur liées (achat + paiements).
     pub ledger: Vec<SupplierLedgerEntry>,

@@ -10,7 +10,12 @@ import { CashSessionPage } from './pages/CashSessionPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { CustomerPage } from './pages/CustomerPage'
 import { CustomersPage } from './pages/CustomersPage'
+import { NewPurchasePage } from './pages/NewPurchasePage'
+import { PurchaseDetailPage } from './pages/PurchaseDetailPage'
+import { PurchasesPage } from './pages/PurchasesPage'
 import { StockPage } from './pages/StockPage'
+import { SupplierPage } from './pages/SupplierPage'
+import { SuppliersPage } from './pages/SuppliersPage'
 import { ProductPage } from './pages/ProductPage'
 import { PosPage } from './pages/PosPage'
 import { SaleDetailPage } from './pages/SaleDetailPage'
@@ -56,6 +61,11 @@ const router = createBrowserRouter([
           { path: 'customers', element: <CustomersPage /> },
           { path: 'stock', element: <StockPage /> },
           { path: 'customers/:id', element: <CustomerPage /> },
+          { path: 'purchases', element: <ManagerOnly><PurchasesPage /></ManagerOnly> },
+          { path: 'purchases/new', element: <ManagerOnly><NewPurchasePage /></ManagerOnly> },
+          { path: 'purchases/:id', element: <ManagerOnly><PurchaseDetailPage /></ManagerOnly> },
+          { path: 'suppliers', element: <ManagerOnly><SuppliersPage /></ManagerOnly> },
+          { path: 'suppliers/:id', element: <ManagerOnly><SupplierPage /></ManagerOnly> },
           { path: 'catalog', element: <ManagerOnly><CatalogPage /></ManagerOnly> },
           { path: 'catalog/:id', element: <ManagerOnly><ProductPage /></ManagerOnly> },
           { path: '*', element: <Navigate to="/" replace /> },

@@ -30,6 +30,9 @@ pub struct SupplierLedgerEntry {
     pub user_id: Uuid,
     pub note: Option<String>,
     pub created_at: DateTime<Utc>,
+    pub user_name: String,
+    /// Numéro de l'achat lié (écritures `purchase`).
+    pub purchase_number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -60,4 +63,16 @@ pub struct PurchaseLine {
     pub quantity_base: i64,
     pub unit_cost: Decimal,
     pub line_total: Decimal,
+    pub product_name: String,
+    pub packaging_name: String,
+}
+
+/// Achat + noms joints (fournisseur, opérateur) pour l'affichage.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct PurchaseSummary {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub purchase: Purchase,
+    pub supplier_name: String,
+    pub user_name: String,
 }

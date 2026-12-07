@@ -330,3 +330,66 @@ export interface ContainerBalances {
   items: { container_id: string; code: string; name: string; quantity: number; deposit_price: string; deposit_value: string }[]
   total_deposit_value: string
 }
+
+// ------------------------------------ Fournisseurs / achats ------------------------------------
+
+export interface Supplier {
+  id: string
+  code: string
+  name: string
+  phone: string | null
+  address: string | null
+  /** Montant dû au fournisseur ; négatif = avance. */
+  balance: string
+  is_active: boolean
+}
+
+export type SupplierEntryType = 'purchase' | 'payment'
+
+export interface SupplierLedgerEntry {
+  id: number
+  depot_id: string
+  entry_type: SupplierEntryType
+  amount: string
+  payment_method: PaymentMethod | null
+  reference_type: string | null
+  reference_id: string | null
+  /** Référence d'un paiement saisi à l'achat. */
+  note: string | null
+  user_name: string
+  purchase_number: string | null
+  created_at: string
+}
+
+export interface PurchaseSummary {
+  id: string
+  depot_id: string
+  number: string
+  supplier_id: string
+  supplier_reference: string | null
+  total: string
+  paid_total: string
+  notes: string | null
+  created_at: string
+  supplier_name: string
+  user_name: string
+}
+
+export interface PurchaseLine {
+  id: string
+  line_no: number
+  product_id: string
+  packaging_id: string
+  quantity: number
+  quantity_base: number
+  unit_cost: string
+  line_total: string
+  product_name: string
+  packaging_name: string
+}
+
+export interface PurchaseDetail extends PurchaseSummary {
+  lines: PurchaseLine[]
+  ledger: SupplierLedgerEntry[]
+  containers: { id: number; container_id: string; movement_type: string; empty_delta: number; party_delta: number }[]
+}

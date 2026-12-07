@@ -18,7 +18,7 @@ use crate::{
     errors::AppResult,
     extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    models::purchase::{Purchase, Supplier, SupplierLedgerEntry},
+    models::purchase::{PurchaseSummary, Supplier, SupplierLedgerEntry},
     services::purchase_service as svc,
     state::AppState,
 };
@@ -97,7 +97,7 @@ pub async fn list(
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
     AppQuery(p): AppQuery<PurchaseListParams>,
-) -> AppResult<Json<Page<Purchase>>> {
+) -> AppResult<Json<Page<PurchaseSummary>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 

@@ -314,11 +314,39 @@ async fn purchase_receipt_debt_and_payments(db: PgPool) -> R {
         .map(|a| a.iter().filter_map(|e| e["amount"].as_str()).collect())
         .unwrap_or_default();
     assert_eq!(amounts, ["-5000", "-3000", "-5000", "23000"]);
+    // Noms joints : opérateur partout, numéro d'achat sur l'écriture d'achat seulement.
+    let items = l["items"].as_array().cloned().unwrap_or_default();
+    assert!(items.iter().all(|e| e["user_name"].is_string()));
+    assert!(
+        items[3]["purchase_number"]
+            .as_str()
+            .is_some_and(|n| n.contains("-A"))
+    );
+    assert!(items[0]["purchase_number"].is_null());
 
     // Lecture : liste du dépôt, détail ; fournisseur inactif refusé.
     let (_, list) = c.call(Method::GET, &url, &admin, None).await?;
-    assert_eq!(list["items"].as_array().map(Vec::len), Some(1));
-    let (st, _) = c
+    assert_eq!(list["items"].as_array().map(Vec::len), Some(1), "{list}");
+    assert!(list["items"][0]["supplier_name"].is_string());
+    assert!(list["items"][0]["user_name"].is_string());
+    let number = list["items"][0]["number"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let (_, found) = c
+        .call(
+            Method::GET,
+            &format!("{url}?q={}", &number[number.len() - 4..]),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(found["items"].as_array().map(Vec::len), Some(1));
+    let (_, none) = c
+        .call(Method::GET, &format!("{url}?q=zzz"), &admin, None)
+        .await?;
+    assert_eq!(none["items"].as_array().map(Vec::len), Some(0));
+    let (st, detail) = c
         .call(
             Method::GET,
             &format!("/purchases/{}", id_of(&p)?),
@@ -327,6 +355,12 @@ async fn purchase_receipt_debt_and_payments(db: PgPool) -> R {
         )
         .await?;
     assert_eq!(st, StatusCode::OK);
+    assert!(detail["supplier_name"].is_string());
+    assert!(
+        detail["lines"][0]["product_name"].is_string()
+            && detail["lines"][0]["packaging_name"].is_string()
+    );
+    assert!(detail["ledger"][0]["purchase_number"].is_string());
     c.call(
         Method::PATCH,
         &format!("/suppliers/{supplier}"),

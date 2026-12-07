@@ -3,7 +3,7 @@ use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::purchase::{Purchase, PurchaseLine, Supplier, SupplierLedgerEntry};
+use crate::models::purchase::{PurchaseLine, PurchaseSummary, Supplier, SupplierLedgerEntry};
 
 // --------------------------------- Fournisseurs ---------------------------------
 
@@ -148,9 +148,13 @@ pub async fn ledger(
     offset: i64,
 ) -> Result<Vec<SupplierLedgerEntry>, sqlx::Error> {
     sqlx::query_as::<_, SupplierLedgerEntry>(
-        "SELECT id, supplier_id, depot_id, entry_type, amount, payment_method, reference_type, \
-                reference_id, user_id, note, created_at \
-         FROM supplier_ledger WHERE supplier_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
+        "SELECT l.id, l.supplier_id, l.depot_id, l.entry_type, l.amount, l.payment_method, \
+                l.reference_type, l.reference_id, l.user_id, l.note, l.created_at, \
+                u.full_name AS user_name, p.number AS purchase_number \
+         FROM supplier_ledger l \
+         JOIN users u ON u.id = l.user_id \
+         LEFT JOIN purchases p ON l.reference_type = 'purchase' AND p.id::text = l.reference_id \
+         WHERE l.supplier_id = $1 ORDER BY l.id DESC LIMIT $2 OFFSET $3",
     )
     .bind(supplier_id)
     .bind(limit)
@@ -164,9 +168,13 @@ pub async fn ledger_for_purchase(
     purchase_id: Uuid,
 ) -> Result<Vec<SupplierLedgerEntry>, sqlx::Error> {
     sqlx::query_as::<_, SupplierLedgerEntry>(
-        "SELECT id, supplier_id, depot_id, entry_type, amount, payment_method, reference_type, \
-                reference_id, user_id, note, created_at \
-         FROM supplier_ledger WHERE reference_type = 'purchase' AND reference_id = $1 ORDER BY id",
+        "SELECT l.id, l.supplier_id, l.depot_id, l.entry_type, l.amount, l.payment_method, \
+                l.reference_type, l.reference_id, l.user_id, l.note, l.created_at, \
+                u.full_name AS user_name, p.number AS purchase_number \
+         FROM supplier_ledger l \
+         JOIN users u ON u.id = l.user_id \
+         LEFT JOIN purchases p ON l.reference_type = 'purchase' AND p.id::text = l.reference_id \
+         WHERE l.reference_type = 'purchase' AND l.reference_id = $1 ORDER BY l.id",
     )
     .bind(purchase_id.to_string())
     .fetch_all(conn)
@@ -242,11 +250,13 @@ pub async fn insert_line(conn: &mut PgConnection, l: NewLine) -> Result<(), sqlx
 pub async fn find_purchase(
     conn: &mut PgConnection,
     id: Uuid,
-) -> Result<Option<Purchase>, sqlx::Error> {
-    sqlx::query_as::<_, Purchase>(
-        "SELECT id, depot_id, number, supplier_id, supplier_reference, status, total, paid_total, \
-                user_id, stock_operation_id, notes, created_at, updated_at \
-         FROM purchases WHERE id = $1",
+) -> Result<Option<PurchaseSummary>, sqlx::Error> {
+    sqlx::query_as::<_, PurchaseSummary>(
+        "SELECT p.id, p.depot_id, p.number, p.supplier_id, p.supplier_reference, p.status, p.total, \
+                p.paid_total, p.user_id, p.stock_operation_id, p.notes, p.created_at, p.updated_at, \
+                s.name AS supplier_name, u.full_name AS user_name \
+         FROM purchases p JOIN suppliers s ON s.id = p.supplier_id JOIN users u ON u.id = p.user_id \
+         WHERE p.id = $1",
     )
     .bind(id)
     .fetch_optional(conn)
@@ -258,9 +268,12 @@ pub async fn lines(
     purchase_id: Uuid,
 ) -> Result<Vec<PurchaseLine>, sqlx::Error> {
     sqlx::query_as::<_, PurchaseLine>(
-        "SELECT id, purchase_id, line_no, product_id, packaging_id, quantity, quantity_base, \
-                unit_cost, line_total \
-         FROM purchase_lines WHERE purchase_id = $1 ORDER BY line_no",
+        "SELECT l.id, l.purchase_id, l.line_no, l.product_id, l.packaging_id, l.quantity, \
+                l.quantity_base, l.unit_cost, l.line_total, p.name AS product_name, \
+                k.name AS packaging_name \
+         FROM purchase_lines l JOIN products p ON p.id = l.product_id \
+         JOIN product_packagings k ON k.id = l.packaging_id \
+         WHERE l.purchase_id = $1 ORDER BY l.line_no",
     )
     .bind(purchase_id)
     .fetch_all(conn)
@@ -272,20 +285,27 @@ pub struct PurchaseFilter {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub supplier_id: Option<Uuid>,
+    pub like: Option<String>,
     pub limit: i64,
     pub offset: i64,
 }
 
-pub async fn list_purchases(db: &PgPool, f: PurchaseFilter) -> Result<Vec<Purchase>, sqlx::Error> {
-    sqlx::query_as::<_, Purchase>(
-        "SELECT id, depot_id, number, supplier_id, supplier_reference, status, total, paid_total, \
-                user_id, stock_operation_id, notes, created_at, updated_at \
-         FROM purchases \
-         WHERE depot_id = $1 \
-           AND ($2::timestamptz IS NULL OR created_at >= $2) \
-           AND ($3::timestamptz IS NULL OR created_at < $3) \
-           AND ($4::uuid IS NULL OR supplier_id = $4) \
-         ORDER BY created_at DESC, id DESC LIMIT $5 OFFSET $6",
+pub async fn list_purchases(
+    db: &PgPool,
+    f: PurchaseFilter,
+) -> Result<Vec<PurchaseSummary>, sqlx::Error> {
+    sqlx::query_as::<_, PurchaseSummary>(
+        "SELECT p.id, p.depot_id, p.number, p.supplier_id, p.supplier_reference, p.status, p.total, \
+                p.paid_total, p.user_id, p.stock_operation_id, p.notes, p.created_at, p.updated_at, \
+                s.name AS supplier_name, u.full_name AS user_name \
+         FROM purchases p JOIN suppliers s ON s.id = p.supplier_id JOIN users u ON u.id = p.user_id \
+         WHERE p.depot_id = $1 \
+           AND ($2::timestamptz IS NULL OR p.created_at >= $2) \
+           AND ($3::timestamptz IS NULL OR p.created_at < $3) \
+           AND ($4::uuid IS NULL OR p.supplier_id = $4) \
+           AND ($7::text IS NULL OR p.number ILIKE $7 ESCAPE '\\' \
+                OR p.supplier_reference ILIKE $7 ESCAPE '\\') \
+         ORDER BY p.created_at DESC, p.id DESC LIMIT $5 OFFSET $6",
     )
     .bind(f.depot_id)
     .bind(f.from)
@@ -293,6 +313,7 @@ pub async fn list_purchases(db: &PgPool, f: PurchaseFilter) -> Result<Vec<Purcha
     .bind(f.supplier_id)
     .bind(f.limit)
     .bind(f.offset)
+    .bind(f.like)
     .fetch_all(db)
     .await
 }

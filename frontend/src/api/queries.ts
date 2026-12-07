@@ -32,6 +32,10 @@ import type {
   SaleSummary,
   SalesReport,
   StockMovement,
+  PurchaseDetail,
+  PurchaseSummary,
+  Supplier,
+  SupplierLedgerEntry,
   StockView,
   UserSummary,
 } from './types'
@@ -673,5 +677,155 @@ export function useSetThreshold(depotId: string | null, productId: string) {
         min_quantity_base: min,
       }),
     onSuccess: () => invalidateStock(qc),
+  })
+}
+
+// ------------------------------------ Fournisseurs / achats ------------------------------------
+
+export const supplierKeys = {
+  list: (search: string, withBalance: boolean) => ['suppliers', 'list', search, withBalance] as const,
+  detail: (id: string) => ['suppliers', 'detail', id] as const,
+  ledger: (id: string) => ['suppliers', 'ledger', id] as const,
+  containers: (id: string) => ['suppliers', 'containers', id] as const,
+}
+
+const nextOffset = (last: Page<unknown>) =>
+  last.items.length < last.limit ? undefined : last.offset + last.items.length
+
+export function useSupplierList(search: string, withBalance: boolean) {
+  return useInfiniteQuery({
+    queryKey: supplierKeys.list(search, withBalance),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<Supplier>>('/suppliers', {
+        search: search || undefined,
+        with_balance: withBalance || undefined,
+        limit: 50,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useSupplier(id: string | undefined) {
+  return useQuery({
+    queryKey: supplierKeys.detail(id ?? ''),
+    queryFn: () => api.get<Supplier>(`/suppliers/${id}`),
+    enabled: !!id,
+  })
+}
+
+export function useSupplierLedger(id: string) {
+  return useInfiniteQuery({
+    queryKey: supplierKeys.ledger(id),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<SupplierLedgerEntry>>(`/suppliers/${id}/ledger`, { limit: 30, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+  })
+}
+
+export function useSupplierContainers(id: string) {
+  return useQuery({
+    queryKey: supplierKeys.containers(id),
+    queryFn: () => api.get<ContainerBalances>(`/suppliers/${id}/containers`),
+  })
+}
+
+export interface SupplierInput {
+  code?: string
+  name?: string
+  phone?: string
+  address?: string
+  is_active?: boolean
+}
+
+export function useSaveSupplier(id?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: SupplierInput) =>
+      id ? api.patch<Supplier>(`/suppliers/${id}`, body) : api.post<Supplier>('/suppliers', body),
+    onSuccess: (s) => {
+      qc.setQueryData(supplierKeys.detail(s.id), s)
+      qc.invalidateQueries({ queryKey: ['suppliers', 'list'] })
+    },
+  })
+}
+
+export type NonCreditMethod = Exclude<PaymentMethod, 'credit'>
+
+/** Règlement fournisseur (≤ solde dû) ; espèces → sortie de la caisse du payeur. */
+export function useSupplierPayment(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      idempotency_key: string
+      depot_id: string
+      method: NonCreditMethod
+      amount: string
+      reference?: string
+    }) => api.post<Supplier>(`/suppliers/${id}/payments`, body),
+    onSuccess: () => {
+      for (const k of [['suppliers'], ['cash-session'], ['cash-sessions'], ['dashboard']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
+  })
+}
+
+export const purchaseKeys = {
+  list: (depotId: string, q: string, supplierId?: string) =>
+    ['purchases', 'list', depotId, q, supplierId ?? 'all'] as const,
+  detail: (id: string) => ['purchases', 'detail', id] as const,
+}
+
+export function usePurchases(depotId: string | null, q: string, supplierId?: string) {
+  return useInfiniteQuery({
+    queryKey: purchaseKeys.list(depotId ?? '', q, supplierId),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<PurchaseSummary>>(`/depots/${depotId}/purchases`, {
+        q: q || undefined,
+        supplier_id: supplierId,
+        limit: 30,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    placeholderData: keepPreviousData,
+    enabled: !!depotId,
+  })
+}
+
+export function usePurchase(id: string | undefined) {
+  return useQuery({
+    queryKey: purchaseKeys.detail(id ?? ''),
+    queryFn: () => api.get<PurchaseDetail>(`/purchases/${id}`),
+    enabled: !!id,
+  })
+}
+
+export interface CreatePurchaseInput {
+  idempotency_key: string
+  supplier_id: string
+  supplier_reference?: string
+  lines: { packaging_id: string; quantity: number; unit_cost: string }[]
+  payments: { method: NonCreditMethod; amount: string; reference?: string }[]
+  notes?: string
+  containers_returned: { container_id: string; quantity: number }[]
+}
+
+/** Réception : stock au coût saisi, dette fournisseur, espèces, emballages. */
+export function useCreatePurchase(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreatePurchaseInput) =>
+      api.post<PurchaseDetail>(`/depots/${depotId}/purchases`, body),
+    onSuccess: (p) => {
+      qc.setQueryData(purchaseKeys.detail(p.id), p)
+      for (const k of [['purchases'], ['suppliers'], ['stock'], ['stock-movements'], ['cash-session'], ['cash-sessions'], ['dashboard'], ['reports']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
   })
 }
