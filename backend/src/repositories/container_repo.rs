@@ -2,7 +2,9 @@ use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::container::{CompositionItem, Container, ContainerBalance, ContainerMovement};
+use crate::models::container::{
+    CompositionItem, Container, ContainerBalance, ContainerMovement, ContainerMovementView,
+};
 
 // ------------------------------------ Catalogue ------------------------------------
 
@@ -345,13 +347,22 @@ pub async fn list_movements(
     container_id: Option<Uuid>,
     limit: i64,
     offset: i64,
-) -> Result<Vec<ContainerMovement>, sqlx::Error> {
-    sqlx::query_as::<_, ContainerMovement>(
-        "SELECT id, operation_id, depot_id, container_id, movement_type, empty_delta, party_delta, \
-                customer_id, supplier_id, reference_type, reference_id, user_id, reason, created_at \
-         FROM container_movements \
-         WHERE depot_id = $1 AND ($2::uuid IS NULL OR container_id = $2) \
-         ORDER BY id DESC LIMIT $3 OFFSET $4",
+) -> Result<Vec<ContainerMovementView>, sqlx::Error> {
+    sqlx::query_as::<_, ContainerMovementView>(
+        "SELECT m.id, m.operation_id, m.depot_id, m.container_id, m.movement_type, m.empty_delta, \
+                m.party_delta, m.customer_id, m.supplier_id, m.reference_type, m.reference_id, \
+                m.user_id, m.reason, m.created_at, c.name AS container_name, \
+                cu.name AS customer_name, su.name AS supplier_name, u.full_name AS user_name, \
+                COALESCE(sa.number, pu.number) AS document_number \
+         FROM container_movements m \
+         JOIN containers c ON c.id = m.container_id \
+         JOIN users u ON u.id = m.user_id \
+         LEFT JOIN customers cu ON cu.id = m.customer_id \
+         LEFT JOIN suppliers su ON su.id = m.supplier_id \
+         LEFT JOIN sales sa ON m.reference_type = 'sale' AND sa.id::text = m.reference_id \
+         LEFT JOIN purchases pu ON m.reference_type = 'purchase' AND pu.id::text = m.reference_id \
+         WHERE m.depot_id = $1 AND ($2::uuid IS NULL OR m.container_id = $2) \
+         ORDER BY m.id DESC LIMIT $3 OFFSET $4",
     )
     .bind(depot_id)
     .bind(container_id)

@@ -22,6 +22,7 @@ use crate::{
     models::{
         container::{
             CompositionItem, Container, ContainerBalance, ContainerMovement, ContainerMovementType,
+            ContainerMovementView,
         },
         user::Role,
     },
@@ -659,7 +660,7 @@ pub async fn movements(
     auth: &AuthUser,
     depot_id: Uuid,
     p: ContainerMovementParams,
-) -> AppResult<Page<ContainerMovement>> {
+) -> AppResult<Page<ContainerMovementView>> {
     auth.ensure_depot_access(state, depot_id).await?;
     let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0).max(0);

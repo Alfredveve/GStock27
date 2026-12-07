@@ -237,6 +237,27 @@ async fn sales_charge_deposit_or_customer_balance(db: PgPool) -> R {
         .await?;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(empties(&c, &admin, w.depot).await?, (3, 82));
+    // Journal : noms joints (emballage, client, opérateur, document lié).
+    let (_, log) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{}/containers/movements", w.depot),
+            &admin,
+            None,
+        )
+        .await?;
+    let items = log["items"].as_array().cloned().unwrap_or_default();
+    assert!(
+        items
+            .iter()
+            .all(|m| m["container_name"].is_string() && m["user_name"].is_string())
+    );
+    assert!(items[0]["customer_name"].is_string());
+    assert!(items.iter().any(|m| {
+        m["document_number"]
+            .as_str()
+            .is_some_and(|n| n.contains("-V"))
+    }));
     let (st, v) = c
         .call(
             Method::POST,

@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { AlertTriangle, ArrowLeftRight, ChevronRight, ClipboardList, Search, SlidersHorizontal } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Beer, ChevronRight, ClipboardList, Search, SlidersHorizontal } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useStockList } from '../api/queries'
@@ -102,6 +102,9 @@ export function StockPage() {
         )}
       </div>
       <div className="flex flex-wrap gap-2">
+        <Link to="/containers" className={secondaryLink}>
+          <Beer className="size-4" aria-hidden /> Emballages
+        </Link>
         <Link to="/inventories" className={secondaryLink}>
           <ClipboardList className="size-4" aria-hidden /> Inventaires
         </Link>

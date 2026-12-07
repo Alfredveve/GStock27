@@ -17,7 +17,7 @@ use crate::{
     errors::AppResult,
     extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    models::container::{CompositionItem, Container, ContainerMovement},
+    models::container::{CompositionItem, Container, ContainerMovementView},
     services::container_service as svc,
     state::AppState,
 };
@@ -89,7 +89,7 @@ pub async fn movements(
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
     AppQuery(p): AppQuery<ContainerMovementParams>,
-) -> AppResult<Json<Page<ContainerMovement>>> {
+) -> AppResult<Json<Page<ContainerMovementView>>> {
     svc::movements(&state, &auth, depot_id, p).await.map(Json)
 }
 

@@ -461,3 +461,36 @@ export interface InventoryLine {
 export interface InventoryDetail extends Inventory {
   lines: InventoryLine[]
 }
+
+// ------------------------------------ Emballages / consignes ------------------------------------
+
+export type ContainerMovementType =
+  | 'customer_out'
+  | 'customer_return'
+  | 'supplier_in'
+  | 'supplier_return'
+  | 'adjustment'
+  | 'exchange'
+  | 'sale_cancel'
+  | 'deposit_refund'
+
+export interface ContainerMovementView {
+  id: number
+  container_id: string
+  movement_type: ContainerMovementType
+  /** Variation des vides du dépôt. */
+  empty_delta: number
+  /** Variation du solde du tiers (client : détenus ; fournisseur : dus). */
+  party_delta: number
+  customer_id: string | null
+  supplier_id: string | null
+  reference_type: string | null
+  reference_id: string | null
+  reason: string | null
+  created_at: string
+  container_name: string
+  customer_name: string | null
+  supplier_name: string | null
+  user_name: string
+  document_number: string | null
+}

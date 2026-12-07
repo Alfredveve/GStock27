@@ -32,6 +32,8 @@ import type {
   SaleSummary,
   SalesReport,
   StockMovement,
+  ContainerMovementType,
+  ContainerMovementView,
   Inventory,
   InventoryDetail,
   Transfer,
@@ -936,4 +938,75 @@ export function useCancelInventory(id: string) {
   return useInventoryWrite((body: { reason: string }) =>
     api.post<InventoryDetail>(`/inventories/${id}/cancel`, body),
   )
+}
+
+// ------------------------------------ Emballages / consignes ------------------------------------
+
+/** Catalogue complet (inactifs compris) pour la gestion ; `useContainers` = actifs (caisse). */
+export function useAllContainers() {
+  return useQuery({
+    queryKey: ['containers', 'all'],
+    queryFn: () => api.get<Container[]>('/containers', { include_inactive: true }),
+  })
+}
+
+export function useDepotContainers(depotId: string | null) {
+  return useQuery({
+    queryKey: ['container-balances', depotId ?? ''],
+    queryFn: () => api.get<ContainerBalances>(`/depots/${depotId}/containers`),
+    enabled: !!depotId,
+  })
+}
+
+export function useContainerMovements(depotId: string | null) {
+  return useInfiniteQuery({
+    queryKey: ['container-movements', depotId ?? ''],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<ContainerMovementView>>(`/depots/${depotId}/containers/movements`, { limit: 30, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    enabled: !!depotId,
+  })
+}
+
+export interface ContainerInput {
+  code?: string
+  name?: string
+  deposit_price?: string
+  is_active?: boolean
+}
+
+/** Création / modification (Admin/Superuser ; changement de prix de consigne audité). */
+export function useSaveContainer(id?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ContainerInput) =>
+      id ? api.patch<Container>(`/containers/${id}`, body) : api.post<Container>('/containers', body),
+    onSuccess: () => {
+      for (const k of [['containers'], ['container-balances'], ['composition']]) qc.invalidateQueries({ queryKey: k })
+    },
+  })
+}
+
+export interface ContainerOperationInput {
+  idempotency_key: string
+  movement_type: Exclude<ContainerMovementType, 'exchange' | 'sale_cancel'>
+  customer_id?: string
+  supplier_id?: string
+  reason?: string
+  reference?: string
+  lines: { container_id: string; quantity: number }[]
+}
+
+export function useContainerOperation(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ContainerOperationInput) =>
+      api.post<{ operation_id: string; refund_amount?: string }>(`/depots/${depotId}/containers/movements`, body),
+    onSuccess: () => {
+      for (const k of [['container-balances'], ['container-movements'], ['customers'], ['suppliers'], ['cash-session'], ['cash-sessions'], ['dashboard']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
+  })
 }

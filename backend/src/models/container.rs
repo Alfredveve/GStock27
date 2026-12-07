@@ -56,6 +56,20 @@ pub struct ContainerMovement {
     pub created_at: DateTime<Utc>,
 }
 
+/// Mouvement + noms joints (emballage, tiers, opérateur) pour le journal.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ContainerMovementView {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub movement: ContainerMovement,
+    pub container_name: String,
+    pub customer_name: Option<String>,
+    pub supplier_name: Option<String>,
+    pub user_name: String,
+    /// Numéro de la vente ou de l'achat lié.
+    pub document_number: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContainerMovementType {

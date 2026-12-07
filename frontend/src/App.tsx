@@ -13,6 +13,7 @@ import { CustomersPage } from './pages/CustomersPage'
 import { NewPurchasePage } from './pages/NewPurchasePage'
 import { PurchaseDetailPage } from './pages/PurchaseDetailPage'
 import { PurchasesPage } from './pages/PurchasesPage'
+import { ContainersPage } from './pages/ContainersPage'
 import { InventoriesPage } from './pages/InventoriesPage'
 import { InventoryPage } from './pages/InventoryPage'
 import { NewTransferPage } from './pages/NewTransferPage'
@@ -65,6 +66,7 @@ const router = createBrowserRouter([
           { path: 'sales/:id', element: <SaleDetailPage /> },
           { path: 'customers', element: <CustomersPage /> },
           { path: 'stock', element: <StockPage /> },
+          { path: 'containers', element: <ContainersPage /> },
           { path: 'inventories', element: <InventoriesPage /> },
           { path: 'inventories/:id', element: <InventoryPage /> },
           { path: 'transfers', element: <ManagerOnly><TransfersPage /></ManagerOnly> },
