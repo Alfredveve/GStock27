@@ -1,0 +1,37 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 0. Commandes
+> État : dépôt vide (non encore scaffoldé). Mettre à jour cette section dès la création de `/backend` et `/frontend`.
+- **Base dev :** `docker run -d --name gstock27-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=gstock27 -p 5432:5432 postgres:17` ; `DATABASE_URL=postgres://postgres:postgres@localhost:5432/gstock27` dans `backend/.env`.
+- **Backend (`cd backend`) :** `sqlx migrate run` · `cargo run` · `cargo test` · test unique : `cargo test <nom_du_test>` · `cargo clippy -- -D warnings` · `cargo fmt` · `cargo sqlx prepare` (cache hors-ligne des requêtes `query!`).
+- **Frontend (`cd frontend`) :** `npm run dev` · `npm run build` · `npm run lint` · test unique : `npx vitest run <fichier>`.
+
+## 1. Contexte & Architecture
+**GStock27** : logiciel de gestion commerciale multi-clients (Web, Mobile, Desktop) pour dépôt de boissons (alcoolisées et non alcoolisées).
+- **Monorepo :**
+  - `/backend` : API REST/JSON versionnée (`/api/v1`) en Rust (`axum`, `tokio`, `sqlx`, `jsonwebtoken`, `rust_decimal`, `serde`, `thiserror`). Base : `PostgreSQL` uniquement (dev via Docker et prod) — pas de SQLite (pas de `NUMERIC` exact, et les macros `sqlx::query!` sont liées à un seul moteur).
+  - `/frontend` : SPA responsive (`React 19`, `TypeScript`, `Tailwind CSS 4`, `Radix UI`, `Zustand`, `TanStack Query v5`, `Recharts`, `Lucide React`).
+- **Couches Backend strictes :** `routes/` -> `handlers/` -> `services/` -> `repositories/` -> `models/` + `dto/`, `middleware/`, `errors/`, `config/`.
+
+## 2. Règles Métier Critiques
+- **Conditionnements & Unités :** hiérarchie paramétrable par produit (`1 carton = 12 bouteilles`, `1 casier = 24 bouteilles`, `1 pack = 6 canettes`, etc.). Stock consolidé en unité de base + affichage multi-conditionnements.
+- **Décomposition atomique :** si le stock détail est insuffisant lors d'une vente mais qu'un conditionnement supérieur est disponible, déconditionner automatiquement dans la même transaction SQL, avec verrouillage des lignes de stock (`SELECT … FOR UPDATE`) pour éviter la survente entre POS concurrents ; rejeter (HTTP 400) si stock global insuffisant.
+- **Consignes / Emballages :** suivi séparé des casiers et bouteilles consignés (entrées, sorties, soldes clients/fournisseurs).
+- **Précision financière stricte :** `rust_decimal` / `NUMERIC` partout (prix gros/détail, CUMP, marges, remises, commissions vendeurs, caisse, trésorerie, créances/dettes). **Aucun `float`, aucun arrondi intermédiaire.**
+- **Multi-POS & Offline-ready :** isolation/filtrage par magasin/dépôt, endpoints idempotents (`idempotency_key`), pagination et horodatage (`updated_at`) pour synchronisation Web/Mobile/Desktop.
+- **Sécurité RBAC :** authentification JWT, rôles `Admin`, `Superuser`, `Staff` avec contrôle d'accès par dépôt et journal d'audit sur actions sensibles (annulations, retours, ajustements de stock/caisse).
+
+## 3. Périmètre Fonctionnel
+- **Stock & Achats :** produits/services, conditionnements, dépôts/magasins, seuils d'alerte, transferts, inventaires, fournisseurs, commandes, réceptions.
+- **Ventes & Commercial :** POS ventes rapides, devis, facturation, livraisons, retours/remboursements, clients, promotions & fidélité, vendeurs & commissions.
+- **Finance & Pilotage :** caisse, trésorerie, créances & dettes, comptabilité (CUMP/marges), tableau de bord, rapports & statistiques, exports (PDF/Excel), sauvegardes.
+
+## 4. Conventions Code & Économie de Tokens
+- **Rust :** zéro `.unwrap()`/`.expect()` en code métier ; erreurs typées (`AppError` -> réponse HTTP JSON uniforme) ; transactions SQL (`sqlx::Transaction`) obligatoires sur toute écriture stock/caisse/facture.
+- **Frontend :** composants modulaires, appels API centralisés via TanStack Query, états UI/panier POS dans Zustand, mobile-first pour caisse rapide.
+- **Comportement Claude Code :**
+  1. Toujours inspecter les fichiers existants avant création/modification.
+  2. Travailler par étapes courtes (un module ou endpoint à la fois).
+  3. Réponses ultra-concises : lister uniquement les fichiers modifiés/créés, les commandes de test exécutées et la prochaine étape. Ne jamais répéter ce fichier.
