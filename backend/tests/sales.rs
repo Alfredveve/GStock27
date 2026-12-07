@@ -582,3 +582,88 @@ async fn cancel_wholesale_keeps_packaging_and_scope(db: PgPool) -> R {
     );
     Ok(())
 }
+
+#[sqlx::test]
+async fn history_filters_and_names(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let url = format!("/depots/{}/sales", s.depot);
+    for key in ["histo-vente-01", "histo-vente-02"] {
+        let (st, v) = c
+            .call(
+                Method::POST,
+                &url,
+                &admin,
+                Some(sale(
+                    key,
+                    json!([{"packaging_id": s.bouteille, "quantity": 1}]),
+                    json!([{"method": "cash", "amount": "650"}]),
+                )),
+            )
+            .await?;
+        assert_eq!(st, StatusCode::CREATED, "{v}");
+    }
+    let (_, all) = c.call(Method::GET, &url, &admin, None).await?;
+    let items = all["items"].as_array().ok_or("items")?;
+    assert_eq!(items.len(), 2);
+    // Plus récente d'abord ; noms joints, pas de coût dans l'historique.
+    let last = &items[0];
+    assert!(last["number"].as_str().ok_or("n")?.ends_with("000002"));
+    assert_eq!(last["seller_name"], "admin");
+    assert_eq!(last["customer_name"], Value::Null);
+    assert!(last.get("cost_total").is_none());
+    let first_id = items[1]["id"].as_str().ok_or("id")?.to_string();
+
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{first_id}/cancel"),
+            &admin,
+            Some(json!({"reason": "erreur de saisie"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["cancelled_by_name"], "admin");
+    assert_eq!(v["lines"][0]["product_name"], "Bière");
+    assert_eq!(v["lines"][0]["packaging_name"], "bouteille");
+
+    let count = |v: &Value| v["items"].as_array().map(Vec::len);
+    let (_, done) = c
+        .call(
+            Method::GET,
+            &format!("{url}?status=completed"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(count(&done), Some(1));
+    let (_, cancelled) = c
+        .call(
+            Method::GET,
+            &format!("{url}?status=cancelled"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(count(&cancelled), Some(1));
+    assert_eq!(cancelled["items"][0]["id"], json!(first_id));
+    let (_, found) = c
+        .call(
+            Method::GET,
+            &format!("{url}?q=v{}-000002", chrono::Utc::now().format("%Y")),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(count(&found), Some(1));
+    let (_, none) = c
+        .call(Method::GET, &format!("{url}?q=zzz"), &admin, None)
+        .await?;
+    assert_eq!(count(&none), Some(0));
+    let (st, _) = c
+        .call(Method::GET, &format!("{url}?status=open"), &admin, None)
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    Ok(())
+}

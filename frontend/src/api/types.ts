@@ -187,9 +187,37 @@ export interface CompositionItem {
   quantity: number
 }
 
+export type SaleStatus = 'completed' | 'cancelled'
+
+/** Ligne de l'historique (`GET /depots/{id}/sales`), sans coût ni marge. */
+export interface SaleSummary {
+  id: string
+  number: string
+  status: SaleStatus
+  created_at: string
+  seller_id: string
+  seller_name: string
+  customer_id: string | null
+  customer_name: string | null
+  subtotal: string
+  discount_total: string
+  total: string
+  deposit_total: string
+  paid_total: string
+  change_due: string
+  cancelled_at: string | null
+}
+
 export interface SaleResponse {
   id: string
   number: string
+  status: SaleStatus
+  seller_name: string
+  customer_id: string | null
+  customer_name: string | null
+  cancelled_at: string | null
+  cancelled_by_name: string | null
+  cancel_reason: string | null
   subtotal: string
   discount_total: string
   total: string
@@ -197,8 +225,17 @@ export interface SaleResponse {
   paid_total: string
   change_due: string
   created_at: string
-  lines: { packaging_id: string; quantity: number; unit_price: string; line_total: string }[]
-  payments: { method: PaymentMethod; amount: string }[]
+  lines: {
+    id: string
+    packaging_id: string
+    product_name: string
+    packaging_name: string
+    quantity: number
+    unit_price: string
+    discount: string
+    line_total: string
+  }[]
+  payments: { method: PaymentMethod; amount: string; reference: string | null }[]
   containers: {
     container_id: string
     quantity_out: number

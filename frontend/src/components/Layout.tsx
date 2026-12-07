@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, LayoutDashboard, LogOut, ShoppingCart, Store, User, Wallet } from 'lucide-react'
+import { ChevronDown, LayoutDashboard, LogOut, ReceiptText, ShoppingCart, Store, User, Wallet } from 'lucide-react'
 import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router'
@@ -17,6 +17,7 @@ function useNav() {
       ? [{ to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true }]
       : []),
     { to: '/pos', label: 'Vente', icon: ShoppingCart, end: true },
+    { to: '/sales', label: 'Ventes', icon: ReceiptText, end: false },
     { to: '/cash', label: 'Ma caisse', icon: Wallet, end: false },
   ]
 }

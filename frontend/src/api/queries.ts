@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQueries,
   useQuery,
@@ -22,6 +23,8 @@ import type {
   Page,
   Product,
   SaleResponse,
+  SaleStatus,
+  SaleSummary,
   SalesReport,
   StockView,
   UserSummary,
@@ -207,6 +210,7 @@ export function useCreateSale(depotId: string | null) {
       qc.invalidateQueries({ queryKey: posKeys.session })
       qc.invalidateQueries({ queryKey: posKeys.stock(depotId ?? '') })
       qc.invalidateQueries({ queryKey: ['customers'] })
+      qc.invalidateQueries({ queryKey: ['sales'] })
     },
   })
 }
@@ -275,5 +279,63 @@ export function useCloseCashSession(sessionId: string) {
     mutationFn: (v: { counted_cash: string; note?: string }) =>
       api.post<CashSession>(`/cash-sessions/${sessionId}/close`, v),
     onSuccess: updated,
+  })
+}
+
+// ------------------------------------- Historique -------------------------------------
+
+export const salesKeys = {
+  list: (depotId: string, f: SalesFilter) => ['sales', depotId, f] as const,
+  detail: (id: string) => ['sale', id] as const,
+}
+
+export interface SalesFilter {
+  status?: SaleStatus
+  q?: string
+  /** Début de période (ISO) ; fin ouverte. */
+  from?: string
+}
+
+const SALES_PAGE = 30
+
+/** Historique paginé (« Charger plus »), plus récentes d'abord. */
+export function useSalesHistory(depotId: string | null, f: SalesFilter) {
+  return useInfiniteQuery({
+    queryKey: salesKeys.list(depotId ?? '', f),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<SaleSummary>>(`/depots/${depotId}/sales`, {
+        status: f.status,
+        q: f.q || undefined,
+        from: f.from,
+        limit: SALES_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    enabled: !!depotId,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useSale(id: string | undefined) {
+  return useQuery({
+    queryKey: salesKeys.detail(id ?? ''),
+    queryFn: () => api.get<SaleResponse>(`/sales/${id}`),
+    enabled: !!id,
+  })
+}
+
+/** Annulation (Admin/Superuser) : stock, caisse, crédit client et emballages inversés. */
+export function useCancelSale(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) => api.post<SaleResponse>(`/sales/${id}/cancel`, { reason }),
+    onSuccess: (sale) => {
+      qc.setQueryData(salesKeys.detail(id), sale)
+      for (const k of [['sales'], ['stock'], ['customers'], ['dashboard'], ['reports'], ['cash-session'], ['cash-sessions']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
   })
 }

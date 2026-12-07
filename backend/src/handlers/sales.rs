@@ -14,7 +14,7 @@ use crate::{
     errors::AppResult,
     extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    models::sale::Sale,
+    models::sale::SaleSummary,
     services::sale_service as svc,
     state::AppState,
 };
@@ -35,13 +35,13 @@ pub async fn create(
     Ok((status, Json(body)))
 }
 
-/// GET /api/v1/depots/{id}/sales?from&to&seller_id&limit&offset
+/// GET /api/v1/depots/{id}/sales?from&to&seller_id&status&q&limit&offset
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
     AppQuery(p): AppQuery<SaleListParams>,
-) -> AppResult<Json<Page<Sale>>> {
+) -> AppResult<Json<Page<SaleSummary>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 

@@ -4,14 +4,12 @@ import { useNavigate } from 'react-router'
 import type { CashSession } from '../../api/types'
 import { Sheet } from '../../components/Sheet'
 import { Button, Card } from '../../components/ui'
+import { dateTime } from '../../lib/format'
 import { formatInt, formatMoney } from '../../lib/money'
 import { CloseForm } from './CloseForm'
 import { DifferenceBadge } from './DifferenceBadge'
 import { MovementForm } from './MovementForm'
 import { MOVEMENT_LABEL, summarize } from './summary'
-
-const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 
 type Action = 'cash_in' | 'cash_out' | 'close' | null
 

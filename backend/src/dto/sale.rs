@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use crate::{
     dto::{common::money, container::ContainerOpLine},
-    models::sale::{PaymentMethod, PriceType, Sale, SaleContainer, SaleLine, SalePayment},
+    models::sale::{
+        PaymentMethod, PriceType, Sale, SaleContainer, SaleLine, SaleNames, SalePayment,
+    },
 };
 
 /// Vente POS comptant. Idempotente par `idempotency_key` (rejeu offline).
@@ -56,14 +58,35 @@ pub struct SaleListParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub seller_id: Option<Uuid>,
+    pub status: Option<SaleStatusParam>,
+    /// Recherche dans le numéro (sous-chaîne, casse ignorée).
+    pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaleStatusParam {
+    Completed,
+    Cancelled,
+}
+
+impl SaleStatusParam {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::Cancelled => "cancelled",
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
 pub struct SaleResponse {
     #[serde(flatten)]
     pub sale: Sale,
+    #[serde(flatten)]
+    pub names: SaleNames,
     pub lines: Vec<SaleLine>,
     pub payments: Vec<SalePayment>,
     pub containers: Vec<SaleContainer>,

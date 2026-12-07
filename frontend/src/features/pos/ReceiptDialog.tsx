@@ -2,16 +2,9 @@ import { CheckCircle2 } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import type { SaleResponse } from '../../api/types'
 import { Button } from '../../components/ui'
+import { PAYMENT_LABEL } from '../../lib/format'
 import { formatMoney } from '../../lib/money'
 import { isZero } from './totals'
-
-const METHOD_LABEL: Record<string, string> = {
-  cash: 'Espèces',
-  mobile_money: 'Mobile money',
-  card: 'Carte',
-  bank_transfer: 'Virement',
-  credit: 'Crédit client',
-}
 
 export function ReceiptDialog({ sale, onClose }: { sale: SaleResponse | null; onClose: () => void }) {
   return (
@@ -49,7 +42,7 @@ export function ReceiptDialog({ sale, onClose }: { sale: SaleResponse | null; on
                 )}
                 {sale.payments.map((p) => (
                   <div key={p.method} className="flex justify-between text-slate-500">
-                    <dt>{METHOD_LABEL[p.method] ?? p.method}</dt>
+                    <dt>{PAYMENT_LABEL[p.method] ?? p.method}</dt>
                     <dd className="tabular-nums">{formatMoney(p.amount)}</dd>
                   </div>
                 ))}

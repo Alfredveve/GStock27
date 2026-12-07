@@ -94,6 +94,8 @@ pub struct SaleLine {
     pub discount: Decimal,
     pub line_total: Decimal,
     pub cost_amount: Decimal,
+    pub product_name: String,
+    pub packaging_name: String,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
@@ -104,4 +106,32 @@ pub struct SalePayment {
     pub amount: Decimal,
     pub reference: Option<String>,
     pub created_at: DateTime<Utc>,
+}
+
+/// Ligne d'historique : vente + noms (vendeur, client), sans coût ni marge.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SaleSummary {
+    pub id: Uuid,
+    pub number: String,
+    pub status: String,
+    pub created_at: DateTime<Utc>,
+    pub seller_id: Uuid,
+    pub seller_name: String,
+    pub customer_id: Option<Uuid>,
+    pub customer_name: Option<String>,
+    pub subtotal: Decimal,
+    pub discount_total: Decimal,
+    pub total: Decimal,
+    pub deposit_total: Decimal,
+    pub paid_total: Decimal,
+    pub change_due: Decimal,
+    pub cancelled_at: Option<DateTime<Utc>>,
+}
+
+/// Noms affichés d'une vente (détail).
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SaleNames {
+    pub seller_name: String,
+    pub customer_name: Option<String>,
+    pub cancelled_by_name: Option<String>,
 }

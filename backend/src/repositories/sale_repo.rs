@@ -3,7 +3,7 @@ use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::sale::{Sale, SaleContainer, SaleLine, SalePayment};
+use crate::models::sale::{Sale, SaleContainer, SaleLine, SaleNames, SalePayment, SaleSummary};
 
 /// Prochain numéro (verrouille la ligne compteur jusqu'à la fin de la transaction).
 pub async fn next_number(
@@ -261,9 +261,13 @@ pub async fn mark_cancelled(
 
 pub async fn lines(conn: &mut PgConnection, sale_id: Uuid) -> Result<Vec<SaleLine>, sqlx::Error> {
     sqlx::query_as::<_, SaleLine>(
-        "SELECT id, sale_id, line_no, product_id, packaging_id, quantity, quantity_base, unit_price, \
-                discount, line_total, cost_amount \
-         FROM sale_lines WHERE sale_id = $1 ORDER BY line_no",
+        "SELECT l.id, l.sale_id, l.line_no, l.product_id, l.packaging_id, l.quantity, \
+                l.quantity_base, l.unit_price, l.discount, l.line_total, l.cost_amount, \
+                p.name AS product_name, k.name AS packaging_name \
+         FROM sale_lines l \
+         JOIN products p ON p.id = l.product_id \
+         JOIN product_packagings k ON k.id = l.packaging_id \
+         WHERE l.sale_id = $1 ORDER BY l.line_no",
     )
     .bind(sale_id)
     .fetch_all(conn)
@@ -288,28 +292,53 @@ pub struct SaleFilter {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub seller_id: Option<Uuid>,
+    pub status: Option<&'static str>,
+    pub q: Option<String>,
     pub limit: i64,
     pub offset: i64,
 }
 
-pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<Sale>, sqlx::Error> {
-    sqlx::query_as::<_, Sale>(
-        "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
-                paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id, deposit_total \
-         FROM sales \
-         WHERE depot_id = $1 \
-           AND ($2::timestamptz IS NULL OR created_at >= $2) \
-           AND ($3::timestamptz IS NULL OR created_at < $3) \
-           AND ($4::uuid IS NULL OR seller_id = $4) \
-         ORDER BY created_at DESC, id DESC LIMIT $5 OFFSET $6",
+/// Historique : noms du vendeur et du client, sans coût ni marge.
+pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<SaleSummary>, sqlx::Error> {
+    sqlx::query_as::<_, SaleSummary>(
+        "SELECT s.id, s.number, s.status, s.created_at, s.seller_id, u.full_name AS seller_name, \
+                s.customer_id, c.name AS customer_name, s.subtotal, s.discount_total, s.total, \
+                s.deposit_total, s.paid_total, s.change_due, s.cancelled_at \
+         FROM sales s \
+         JOIN users u ON u.id = s.seller_id \
+         LEFT JOIN customers c ON c.id = s.customer_id \
+         WHERE s.depot_id = $1 \
+           AND ($2::timestamptz IS NULL OR s.created_at >= $2) \
+           AND ($3::timestamptz IS NULL OR s.created_at < $3) \
+           AND ($4::uuid IS NULL OR s.seller_id = $4) \
+           AND ($5::text IS NULL OR s.status = $5) \
+           AND ($6::text IS NULL OR strpos(lower(s.number), lower($6)) > 0) \
+         ORDER BY s.created_at DESC, s.id DESC LIMIT $7 OFFSET $8",
     )
     .bind(f.depot_id)
     .bind(f.from)
     .bind(f.to)
     .bind(f.seller_id)
+    .bind(f.status)
+    .bind(f.q)
     .bind(f.limit)
     .bind(f.offset)
     .fetch_all(db)
+    .await
+}
+
+/// Noms affichés dans le détail d'une vente.
+pub async fn names(conn: &mut PgConnection, sale_id: Uuid) -> Result<SaleNames, sqlx::Error> {
+    sqlx::query_as::<_, SaleNames>(
+        "SELECT u.full_name AS seller_name, c.name AS customer_name, \
+                x.full_name AS cancelled_by_name \
+         FROM sales s \
+         JOIN users u ON u.id = s.seller_id \
+         LEFT JOIN customers c ON c.id = s.customer_id \
+         LEFT JOIN users x ON x.id = s.cancelled_by \
+         WHERE s.id = $1",
+    )
+    .bind(sale_id)
+    .fetch_one(conn)
     .await
 }

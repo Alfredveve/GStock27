@@ -1,0 +1,155 @@
+import clsx from 'clsx'
+import { ChevronRight, Search } from 'lucide-react'
+import { useDeferredValue, useState } from 'react'
+import { Link } from 'react-router'
+import { type SalesFilter, useSalesHistory } from '../api/queries'
+import type { SaleStatus } from '../api/types'
+import { Button, ErrorBox, Spinner } from '../components/ui'
+import { StatusBadge } from '../features/sales/StatusBadge'
+import { errorMessage } from '../lib/api'
+import { dateTime } from '../lib/format'
+import { formatMoney } from '../lib/money'
+import { isZero } from '../features/pos/totals'
+import { useAuth } from '../stores/auth'
+
+type Period = 'today' | '7d' | '30d' | 'all'
+const PERIODS: { id: Period; label: string }[] = [
+  { id: 'today', label: "Aujourd'hui" },
+  { id: '7d', label: '7 jours' },
+  { id: '30d', label: '30 jours' },
+  { id: 'all', label: 'Tout' },
+]
+const STATUSES: { id: SaleStatus | 'all'; label: string }[] = [
+  { id: 'all', label: 'Toutes' },
+  { id: 'completed', label: 'Validées' },
+  { id: 'cancelled', label: 'Annulées' },
+]
+
+/** Début de période à minuit local (clé de requête stable dans la journée). */
+function periodStart(p: Period): string | undefined {
+  if (p === 'all') return undefined
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - (p === '7d' ? 6 : p === '30d' ? 29 : 0))
+  return d.toISOString()
+}
+
+function Chips<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: { id: T; label: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={value === o.id}
+          onClick={() => onChange(o.id)}
+          className={clsx(
+            'min-h-10 rounded-lg px-3 text-sm',
+            value === o.id ? 'bg-brand-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function SalesPage() {
+  const depotId = useAuth((s) => s.depotId)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<SaleStatus | 'all'>('all')
+  const [period, setPeriod] = useState<Period>('today')
+  const q = useDeferredValue(search.trim())
+  // Recherche par numéro : sur toute la période.
+  const filter: SalesFilter = {
+    status: status === 'all' ? undefined : status,
+    q: q || undefined,
+    from: q ? undefined : periodStart(period),
+  }
+  const list = useSalesHistory(depotId, filter)
+  const sales = list.data?.pages.flatMap((p) => p.items) ?? []
+
+  return (
+    <div className="space-y-3">
+      <h1 className="text-xl font-semibold">Ventes</h1>
+      <div className="space-y-2">
+        <label className="relative block">
+          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Numéro de vente (ex. 000123)"
+            aria-label="Rechercher par numéro"
+            className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 outline-brand-500"
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          {!q && <Chips label="Période" value={period} options={PERIODS} onChange={setPeriod} />}
+          <Chips label="Statut" value={status} options={STATUSES} onChange={setStatus} />
+        </div>
+      </div>
+
+      {list.isPending ? (
+        <Spinner />
+      ) : list.isError ? (
+        <ErrorBox message={errorMessage(list.error)} />
+      ) : sales.length === 0 ? (
+        <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucune vente.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {sales.map((s) => (
+            <li key={s.id}>
+              <Link
+                to={`/sales/${s.id}`}
+                className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-slate-50"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{s.number}</span>
+                    {s.status === 'cancelled' && <StatusBadge status={s.status} />}
+                  </p>
+                  <p className="truncate text-sm text-slate-700">{s.customer_name ?? 'Client anonyme'}</p>
+                  <p className="truncate text-xs text-slate-500">
+                    {dateTime(s.created_at)} · {s.seller_name}
+                  </p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <p className={clsx('font-semibold', s.status === 'cancelled' && 'text-slate-400 line-through')}>
+                    {formatMoney(s.total)}
+                  </p>
+                  {!isZero(s.deposit_total) && (
+                    <p className="text-xs text-slate-500">+ consigne {formatMoney(s.deposit_total)}</p>
+                  )}
+                </div>
+                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.hasNextPage && (
+        <Button
+          variant="secondary"
+          className="w-full"
+          loading={list.isFetchingNextPage}
+          onClick={() => list.fetchNextPage()}
+        >
+          Charger plus
+        </Button>
+      )}
+    </div>
+  )
+}

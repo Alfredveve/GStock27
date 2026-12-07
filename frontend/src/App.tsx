@@ -8,6 +8,8 @@ import { LoginPage } from './pages/LoginPage'
 import { CashPage } from './pages/CashPage'
 import { CashSessionPage } from './pages/CashSessionPage'
 import { PosPage } from './pages/PosPage'
+import { SaleDetailPage } from './pages/SaleDetailPage'
+import { SalesPage } from './pages/SalesPage'
 import { isManager, useAuth } from './stores/auth'
 
 // Recharts n'est chargé que pour le tableau de bord (caisse mobile plus légère).
@@ -38,6 +40,8 @@ const router = createBrowserRouter([
           { path: 'pos', element: <PosPage /> },
           { path: 'cash', element: <CashPage /> },
           { path: 'cash/:id', element: <CashSessionPage /> },
+          { path: 'sales', element: <SalesPage /> },
+          { path: 'sales/:id', element: <SaleDetailPage /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },

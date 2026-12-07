@@ -9,13 +9,15 @@ use uuid::Uuid;
 use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
-        sale::{CancelSale, CreatePayment, CreateSale, SaleListParams, SaleResponse},
+        sale::{
+            CancelSale, CreatePayment, CreateSale, SaleListParams, SaleResponse, SaleStatusParam,
+        },
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
         container::ContainerMovementType,
-        sale::{PaymentMethod, PriceType, Sale, SaleContainer},
+        sale::{PaymentMethod, PriceType, SaleContainer, SaleSummary},
         stock::MovementType,
         user::Role,
     },
@@ -645,6 +647,7 @@ async fn load(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<SaleResponse
         .await?
         .ok_or_else(|| AppError::NotFound("vente introuvable".into()))?;
     Ok(SaleResponse {
+        names: repo::names(conn, id).await?,
         lines: repo::lines(conn, id).await?,
         payments: repo::payments(conn, id).await?,
         containers: repo::containers(conn, id).await?,
@@ -668,10 +671,15 @@ pub async fn list(
     auth: &AuthUser,
     depot_id: Uuid,
     p: SaleListParams,
-) -> AppResult<Page<Sale>> {
+) -> AppResult<Page<SaleSummary>> {
     auth.ensure_depot_access(state, depot_id).await?;
     let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0).max(0);
+    let q =
+        p.q.as_deref()
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(|q| q.chars().take(50).collect::<String>());
     let items = repo::list(
         &state.db,
         SaleFilter {
@@ -679,6 +687,8 @@ pub async fn list(
             from: p.from,
             to: p.to,
             seller_id: p.seller_id,
+            status: p.status.map(SaleStatusParam::as_str),
+            q,
             limit,
             offset,
         },
