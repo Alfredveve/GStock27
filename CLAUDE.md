@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 1. Contexte & Architecture
 **GStock27** : logiciel de gestion commerciale multi-clients (Web, Mobile, Desktop) pour dépôt de boissons (alcoolisées et non alcoolisées).
 - **Monorepo :**
-  - `/backend` : API REST/JSON versionnée (`/api/v1`) en Rust (`axum`, `tokio`, `sqlx`, `jsonwebtoken`, `rust_decimal`, `serde`, `thiserror`). Base : `PostgreSQL` uniquement (dev via Docker et prod) — pas de SQLite (pas de `NUMERIC` exact, et les macros `sqlx::query!` sont liées à un seul moteur).
+  - `/backend` : API REST/JSON versionnée (`/api/v1`) en Rust (`axum`, `tokio`, `sqlx`, `jsonwebtoken`, `rust_decimal`, `serde`, `thiserror`). Base : `PostgreSQL` uniquement (dev en local et prod) — pas de SQLite (pas de `NUMERIC` exact, et les macros `sqlx::query!` sont liées à un seul moteur).
   - `/frontend` : SPA responsive (`React 19`, `TypeScript`, `Tailwind CSS 4`, `Radix UI`, `Zustand`, `TanStack Query v5`, `Recharts`, `Lucide React`).
 - **Couches Backend strictes :** `routes/` -> `handlers/` -> `services/` -> `repositories/` -> `models/` + `dto/`, `middleware/`, `errors/`, `config/`.
 
