@@ -5,4 +5,5 @@ pub mod depot;
 pub mod purchase;
 pub mod sale;
 pub mod stock;
+pub mod transfer;
 pub mod user;

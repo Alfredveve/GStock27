@@ -7,4 +7,5 @@ pub mod health;
 pub mod purchases;
 pub mod sales;
 pub mod stock;
+pub mod transfers;
 pub mod users;

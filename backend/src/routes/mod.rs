@@ -107,7 +107,12 @@ pub fn router(state: AppState) -> Router {
             "/depots/{id}/purchases",
             get(handlers::purchases::list).post(handlers::purchases::create),
         )
-        .route("/purchases/{id}", get(handlers::purchases::get));
+        .route("/purchases/{id}", get(handlers::purchases::get))
+        .route(
+            "/depots/{id}/transfers",
+            get(handlers::transfers::list).post(handlers::transfers::create),
+        )
+        .route("/transfers/{id}", get(handlers::transfers::get));
 
     Router::new()
         .nest("/api/v1", v1)

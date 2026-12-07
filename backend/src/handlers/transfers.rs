@@ -1,0 +1,55 @@
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+    http::StatusCode,
+};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::{
+    dto::{
+        common::Page,
+        transfer::{CreateTransfer, TransferListParams, TransferResponse},
+    },
+    errors::AppResult,
+    extract::AppJson,
+    middleware::auth::AuthUser,
+    models::transfer::Transfer,
+    services::transfer_service as svc,
+    state::AppState,
+};
+
+/// GET /api/v1/depots/{id}/transfers?direction=outgoing|incoming&from&to&limit&offset
+pub async fn list(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    Query(p): Query<TransferListParams>,
+) -> AppResult<Json<Page<Transfer>>> {
+    svc::list(&state, &auth, depot_id, p).await.map(Json)
+}
+
+/// POST /api/v1/depots/{id}/transfers — Admin/Superuser, accès aux deux dépôts. 201 / 200 au rejeu.
+pub async fn create(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    AppJson(req): AppJson<CreateTransfer>,
+) -> AppResult<(StatusCode, Json<Value>)> {
+    let (created, body) = svc::create(&state, &auth, depot_id, req).await?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(body)))
+}
+
+/// GET /api/v1/transfers/{id}
+pub async fn get(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<TransferResponse>> {
+    svc::get(&state, &auth, id).await.map(Json)
+}

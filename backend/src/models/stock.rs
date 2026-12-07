@@ -11,6 +11,8 @@ pub enum MovementType {
     Receipt,
     Sale,
     SaleCancel,
+    TransferOut,
+    TransferIn,
 }
 
 impl MovementType {
@@ -21,6 +23,8 @@ impl MovementType {
             Self::Receipt => "receipt",
             Self::Sale => "sale",
             Self::SaleCancel => "sale_cancel",
+            Self::TransferOut => "transfer_out",
+            Self::TransferIn => "transfer_in",
         }
     }
 }
