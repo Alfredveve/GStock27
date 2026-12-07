@@ -1,0 +1,146 @@
+import { ArrowDownToLine, ArrowUpFromLine, Lock, Printer } from 'lucide-react'
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import type { CashSession } from '../../api/types'
+import { Sheet } from '../../components/Sheet'
+import { Button, Card } from '../../components/ui'
+import { formatInt, formatMoney } from '../../lib/money'
+import { CloseForm } from './CloseForm'
+import { DifferenceBadge } from './DifferenceBadge'
+import { MovementForm } from './MovementForm'
+import { MOVEMENT_LABEL, summarize } from './summary'
+
+const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+
+type Action = 'cash_in' | 'cash_out' | 'close' | null
+
+export function SessionView({ session, owner }: { session: CashSession; owner?: string }) {
+  const [action, setAction] = useState<Action>(null)
+  const navigate = useNavigate()
+  const open = session.status === 'open'
+  const rows = summarize(session.movements)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-semibold">
+            {open ? 'Caisse ouverte' : 'Rapport de clôture'}
+            {owner && <span className="font-normal text-slate-500"> · {owner}</span>}
+          </h1>
+          <p className="text-sm text-slate-500">Ouverte le {dateTime(session.opened_at)}</p>
+          {session.closed_at && (
+            <p className="text-sm text-slate-500">Clôturée le {dateTime(session.closed_at)}</p>
+          )}
+        </div>
+        {open ? (
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <Button variant="secondary" onClick={() => setAction('cash_in')}>
+              <ArrowDownToLine className="size-4" aria-hidden /> Apport
+            </Button>
+            <Button variant="secondary" onClick={() => setAction('cash_out')}>
+              <ArrowUpFromLine className="size-4" aria-hidden /> Retrait
+            </Button>
+            <Button onClick={() => setAction('close')}>
+              <Lock className="size-4" aria-hidden /> Clôturer
+            </Button>
+          </div>
+        ) : (
+          <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
+            <Printer className="size-4" aria-hidden /> Imprimer
+          </Button>
+        )}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        {open ? (
+          <Card className="sm:col-span-3">
+            <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Espèces attendues</p>
+            <p className="mt-1 text-3xl font-semibold tabular-nums">{formatMoney(session.current_cash)}</p>
+          </Card>
+        ) : (
+          <>
+            <Card>
+              <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Attendu</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.expected_cash)}</p>
+            </Card>
+            <Card>
+              <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Compté</p>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.counted_cash)}</p>
+            </Card>
+            <Card>
+              <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Écart</p>
+              <p className="mt-2">{session.difference !== null && <DifferenceBadge difference={session.difference} />}</p>
+              {session.closing_note && <p className="mt-2 text-sm text-slate-600">{session.closing_note}</p>}
+            </Card>
+          </>
+        )}
+      </div>
+
+      <Card title="Synthèse des mouvements">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-slate-500">
+            <tr>
+              <th className="py-2 font-medium">Type</th>
+              <th className="py-2 text-right font-medium">Nombre</th>
+              <th className="py-2 text-right font-medium">Montant</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.type} className="border-t border-slate-100">
+                <td className="py-2">{MOVEMENT_LABEL[r.type]}</td>
+                <td className="py-2 text-right tabular-nums">{formatInt(r.count)}</td>
+                <td className="py-2 text-right tabular-nums">{formatMoney(r.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-300 font-semibold">
+              <td className="py-2">{open ? 'Espèces attendues' : 'Attendu à la clôture'}</td>
+              <td />
+              <td className="py-2 text-right tabular-nums">
+                {formatMoney(open ? session.current_cash : session.expected_cash)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </Card>
+
+      <Card title={`Journal (${session.movements.length})`}>
+        <ul className="divide-y divide-slate-100 text-sm">
+          {[...session.movements].reverse().map((m) => (
+            <li key={m.id} className="flex items-start justify-between gap-2 py-2">
+              <div className="min-w-0">
+                <p>{MOVEMENT_LABEL[m.movement_type]}</p>
+                <p className="truncate text-xs text-slate-500">
+                  {dateTime(m.created_at)}
+                  {m.reason && ` · ${m.reason}`}
+                </p>
+              </div>
+              <span className="shrink-0 font-medium tabular-nums">{formatMoney(m.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <Sheet open={action === 'cash_in'} onOpenChange={() => setAction(null)} title="Apport d’espèces">
+        <MovementForm session={session} kind="cash_in" onDone={() => setAction(null)} />
+      </Sheet>
+      <Sheet open={action === 'cash_out'} onOpenChange={() => setAction(null)} title="Retrait d’espèces">
+        <MovementForm session={session} kind="cash_out" onDone={() => setAction(null)} />
+      </Sheet>
+      <Sheet open={action === 'close'} onOpenChange={() => setAction(null)} title="Clôture de caisse">
+        <CloseForm
+          session={session}
+          onDone={(closed) => {
+            setAction(null)
+            // Rapport de clôture consultable et imprimable juste après.
+            navigate(`/cash/${closed.id}`, { replace: true })
+          }}
+        />
+      </Sheet>
+    </div>
+  )
+}

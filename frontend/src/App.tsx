@@ -5,6 +5,8 @@ import { Layout } from './components/Layout'
 import { RequireAuth } from './components/RequireAuth'
 import { Spinner } from './components/ui'
 import { LoginPage } from './pages/LoginPage'
+import { CashPage } from './pages/CashPage'
+import { CashSessionPage } from './pages/CashSessionPage'
 import { PosPage } from './pages/PosPage'
 import { isManager, useAuth } from './stores/auth'
 
@@ -34,6 +36,8 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: 'pos', element: <PosPage /> },
+          { path: 'cash', element: <CashPage /> },
+          { path: 'cash/:id', element: <CashSessionPage /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },

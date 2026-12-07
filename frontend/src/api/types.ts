@@ -121,13 +121,54 @@ export interface Customer {
   is_active: boolean
 }
 
-export interface CashSession {
+export type CashMovementType =
+  | 'opening_float'
+  | 'sale'
+  | 'refund'
+  | 'cash_in'
+  | 'cash_out'
+  | 'customer_payment'
+  | 'supplier_payment'
+  | 'deposit_refund'
+
+export interface CashMovement {
+  id: number
+  movement_type: CashMovementType
+  /** Signé : + entrée, − sortie. */
+  amount: string
+  reference_type: string | null
+  reference_id: string | null
+  user_id: string
+  reason: string | null
+  created_at: string
+}
+
+/** Ligne de `cash_sessions` (listes). */
+export interface CashSessionRow {
   id: string
   depot_id: string
+  user_id: string
   status: 'open' | 'closed'
   opening_float: string
   opened_at: string
+  closed_at: string | null
+  closed_by: string | null
+  expected_cash: string | null
+  counted_cash: string | null
+  difference: string | null
+  closing_note: string | null
+}
+
+/** Session détaillée : espèces attendues en temps réel et journal. */
+export interface CashSession extends CashSessionRow {
   current_cash: string
+  movements: CashMovement[]
+}
+
+export interface UserSummary {
+  id: string
+  username: string
+  full_name: string
 }
 
 export interface Container {

@@ -9,6 +9,7 @@ import { ApiError, api } from '../lib/api'
 import { useAuth } from '../stores/auth'
 import type {
   CashSession,
+  CashSessionRow,
   CompositionItem,
   Container,
   CreateSale,
@@ -22,6 +23,7 @@ import type {
   SaleResponse,
   SalesReport,
   StockView,
+  UserSummary,
 } from './types'
 
 export const keys = {
@@ -203,5 +205,72 @@ export function useCreateSale(depotId: string | null) {
       qc.invalidateQueries({ queryKey: posKeys.stock(depotId ?? '') })
       qc.invalidateQueries({ queryKey: ['customers'] })
     },
+  })
+}
+
+// --------------------------------- Sessions de caisse ---------------------------------
+
+export const cashKeys = {
+  session: (id: string) => ['cash-session', id] as const,
+  open: (depotId: string) => ['cash-sessions', depotId, 'open'] as const,
+  users: ['users'] as const,
+}
+
+export function useCashSessionById(id: string | undefined) {
+  return useQuery({
+    queryKey: cashKeys.session(id ?? ''),
+    queryFn: () => api.get<CashSession>(`/cash-sessions/${id}`),
+    enabled: !!id,
+  })
+}
+
+/** Sessions ouvertes du dépôt (Admin/Superuser). */
+export function useOpenSessions(depotId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: cashKeys.open(depotId ?? ''),
+    queryFn: () =>
+      api.get<Page<CashSessionRow>>(`/depots/${depotId}/cash-sessions`, { status: 'open', limit: 200 }),
+    select: (p) => p.items,
+    enabled: !!depotId && enabled,
+    refetchInterval: 60_000,
+  })
+}
+
+/** Noms des utilisateurs (Admin uniquement côté API). */
+export function useUserNames(enabled: boolean) {
+  return useQuery({
+    queryKey: cashKeys.users,
+    queryFn: () => api.get<Page<UserSummary>>('/users', { limit: 200 }),
+    select: (p) => new Map(p.items.map((u) => [u.id, u.full_name])),
+    enabled,
+    staleTime: 10 * 60_000,
+  })
+}
+
+function useSessionUpdated() {
+  const qc = useQueryClient()
+  return (s: CashSession) => {
+    qc.setQueryData(cashKeys.session(s.id), s)
+    qc.invalidateQueries({ queryKey: posKeys.session })
+    qc.invalidateQueries({ queryKey: ['cash-sessions'] })
+    qc.invalidateQueries({ queryKey: ['dashboard'] })
+  }
+}
+
+export function useCashMovement(sessionId: string) {
+  const updated = useSessionUpdated()
+  return useMutation({
+    mutationFn: (v: { kind: 'cash_in' | 'cash_out'; amount: string; reason: string }) =>
+      api.post<CashSession>(`/cash-sessions/${sessionId}/movements`, v),
+    onSuccess: updated,
+  })
+}
+
+export function useCloseCashSession(sessionId: string) {
+  const updated = useSessionUpdated()
+  return useMutation({
+    mutationFn: (v: { counted_cash: string; note?: string }) =>
+      api.post<CashSession>(`/cash-sessions/${sessionId}/close`, v),
+    onSuccess: updated,
   })
 }

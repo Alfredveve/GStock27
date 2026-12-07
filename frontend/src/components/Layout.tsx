@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, LayoutDashboard, LogOut, ShoppingCart, Store, User } from 'lucide-react'
+import { ChevronDown, LayoutDashboard, LogOut, ShoppingCart, Store, User, Wallet } from 'lucide-react'
 import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router'
@@ -12,8 +12,11 @@ const ROLE_LABEL = { admin: 'Admin', superuser: 'Superuser', staff: 'Vendeur' } 
 function useNav() {
   const user = useAuth((s) => s.user)
   return [
-    ...(isManager(user) ? [{ to: '/', label: 'Tableau de bord', icon: LayoutDashboard }] : []),
-    { to: '/pos', label: 'Caisse', icon: ShoppingCart },
+    ...(isManager(user)
+      ? [{ to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true }]
+      : []),
+    { to: '/pos', label: 'Vente', icon: ShoppingCart, end: true },
+    { to: '/cash', label: 'Ma caisse', icon: Wallet, end: false },
   ]
 }
 
@@ -116,11 +119,11 @@ export function Layout() {
     )
   return (
     <div className="flex h-full flex-col md:flex-row">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-3 md:flex">
+      <aside className="hidden w-56 print:hidden shrink-0 flex-col border-r border-slate-200 bg-white p-3 md:flex">
         <div className="mb-6 px-3 py-2 text-lg font-bold text-brand-700">GStock27</div>
         <nav className="flex flex-col gap-1" aria-label="Navigation principale">
-          {nav.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end className={link}>
+          {nav.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end ?? true} className={link}>
               <Icon className="size-4" aria-hidden />
               {label}
             </NavLink>
@@ -128,7 +131,7 @@ export function Layout() {
         </nav>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 md:px-6">
+        <header className="flex items-center justify-between gap-2 border-b print:hidden border-slate-200 bg-white px-3 py-2 md:px-6">
           <span className="font-bold text-brand-700 md:hidden">GStock27</span>
           <div className="ml-auto flex items-center gap-2">
             <DepotSelect />
@@ -141,13 +144,13 @@ export function Layout() {
         {/* Navigation mobile (caisse rapide au pouce). */}
         <nav
           aria-label="Navigation mobile"
-          className="fixed inset-x-0 bottom-0 flex border-t border-slate-200 bg-white md:hidden"
+          className="fixed inset-x-0 bottom-0 flex border-t border-slate-200 bg-white md:hidden print:hidden"
         >
-          {nav.map(({ to, label, icon: Icon }) => (
+          {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
-              end
+              end={end ?? true}
               className={({ isActive }) =>
                 clsx(
                   'flex flex-1 flex-col items-center gap-1 py-2 text-xs',
