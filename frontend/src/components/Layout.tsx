@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, LayoutDashboard, LogOut, ReceiptText, ShoppingCart, Store, User, Wallet } from 'lucide-react'
+import { ChevronDown, LayoutDashboard, LogOut, Package, ReceiptText, ShoppingCart, Store, User, Wallet } from 'lucide-react'
 import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet } from 'react-router'
@@ -14,12 +14,15 @@ function useNav() {
   const user = useAuth((s) => s.user)
   return [
     ...(isManager(user)
-      ? [{ to: '/', label: 'Tableau de bord', icon: LayoutDashboard, end: true }]
+      ? [{ to: '/', label: 'Tableau de bord', short: 'Accueil', icon: LayoutDashboard, end: true }]
       : []),
     { to: '/pos', label: 'Vente', icon: ShoppingCart, end: true },
     { to: '/sales', label: 'Ventes', icon: ReceiptText, end: false },
     { to: '/cash', label: 'Ma caisse', icon: Wallet, end: false },
-  ]
+    ...(isManager(user)
+      ? [{ to: '/catalog', label: 'Catalogue', icon: Package, end: false }]
+      : []),
+  ] as { to: string; label: string; short?: string; icon: typeof Wallet; end: boolean }[]
 }
 
 function DepotSelect() {
@@ -149,20 +152,21 @@ export function Layout() {
           aria-label="Navigation mobile"
           className="fixed inset-x-0 bottom-0 flex border-t border-slate-200 bg-white md:hidden print:hidden"
         >
-          {nav.map(({ to, label, icon: Icon, end }) => (
+          {nav.map(({ to, label, short, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end ?? true}
+              aria-label={label}
               className={({ isActive }) =>
                 clsx(
-                  'flex flex-1 flex-col items-center gap-1 py-2 text-xs',
+                  'flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-xs',
                   isActive ? 'text-brand-700' : 'text-slate-500',
                 )
               }
             >
               <Icon className="size-5" aria-hidden />
-              {label}
+              <span className="truncate">{short ?? label}</span>
             </NavLink>
           ))}
         </nav>

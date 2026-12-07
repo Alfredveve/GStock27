@@ -68,6 +68,9 @@ export const api = {
   async patch<T>(path: string, body?: unknown): Promise<T> {
     return (await send('PATCH', path, { body })).json() as Promise<T>
   },
+  async put<T>(path: string, body?: unknown): Promise<T> {
+    return (await send('PUT', path, { body })).json() as Promise<T>
+  },
   /** Téléchargement d'un export (PDF/Excel) avec le jeton, nom issu de Content-Disposition. */
   async download(path: string, query?: Query): Promise<void> {
     const res = await send('GET', path, { query })

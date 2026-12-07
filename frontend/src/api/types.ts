@@ -90,6 +90,13 @@ export interface Packaging {
   price_retail: string | null
   price_wholesale: string | null
   is_sellable: boolean
+  is_purchasable: boolean
+  is_active: boolean
+}
+
+export interface Category {
+  id: string
+  name: string
   is_active: boolean
 }
 
@@ -98,6 +105,7 @@ export interface Product {
   sku: string
   name: string
   category_id: string | null
+  kind: 'product' | 'service'
   is_alcoholic: boolean
   track_stock: boolean
   is_active: boolean

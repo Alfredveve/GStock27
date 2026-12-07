@@ -12,6 +12,7 @@ import { useAuth } from '../stores/auth'
 import type {
   CashSession,
   CashSessionRow,
+  Category,
   CompositionItem,
   Container,
   CreateSale,
@@ -20,6 +21,7 @@ import type {
   Depot,
   LoginResponse,
   Me,
+  Packaging,
   Page,
   Product,
   SaleResponse,
@@ -337,5 +339,152 @@ export function useCancelSale(id: string) {
         qc.invalidateQueries({ queryKey: k })
       }
     },
+  })
+}
+
+// -------------------------------------- Catalogue --------------------------------------
+
+export const catalogKeys = {
+  categories: ['categories'] as const,
+  list: (f: CatalogFilter) => ['products', 'catalog', f] as const,
+  product: (id: string) => ['product', id] as const,
+}
+
+export interface CatalogFilter {
+  search?: string
+  categoryId?: string
+  /** `undefined` = actifs et inactifs. */
+  active?: boolean
+}
+
+export function useCategories() {
+  return useQuery({
+    queryKey: catalogKeys.categories,
+    queryFn: () => api.get<Page<Category>>('/categories', { limit: 200 }),
+    select: (p) => p.items,
+    staleTime: 5 * 60_000,
+  })
+}
+
+const CATALOG_PAGE = 50
+
+export function useCatalog(f: CatalogFilter) {
+  return useInfiniteQuery({
+    queryKey: catalogKeys.list(f),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<Product>>('/products', {
+        search: f.search || undefined,
+        category_id: f.categoryId,
+        active: f.active,
+        limit: CATALOG_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useProduct(id: string | undefined) {
+  return useQuery({
+    queryKey: catalogKeys.product(id ?? ''),
+    queryFn: () => api.get<Product>(`/products/${id}`),
+    enabled: !!id,
+  })
+}
+
+/** Après une écriture catalogue : fiche, listes (catalogue et caisse), compositions. */
+function useCatalogUpdated() {
+  const qc = useQueryClient()
+  return (p?: Product) => {
+    if (p) qc.setQueryData(catalogKeys.product(p.id), p)
+    qc.invalidateQueries({ queryKey: ['products'] })
+  }
+}
+
+export interface ProductInput {
+  sku: string
+  name: string
+  category_id?: string
+  kind: 'product' | 'service'
+  is_alcoholic: boolean
+  base_unit: { name: string; barcode?: string; price_retail?: string; price_wholesale?: string }
+  packagings: {
+    name: string
+    units_per_package: number
+    barcode?: string
+    price_retail?: string
+    price_wholesale?: string
+  }[]
+}
+
+export function useCreateProduct() {
+  const updated = useCatalogUpdated()
+  return useMutation({
+    mutationFn: (body: ProductInput) => api.post<Product>('/products', body),
+    onSuccess: updated,
+  })
+}
+
+export function useUpdateProduct(id: string) {
+  const updated = useCatalogUpdated()
+  return useMutation({
+    mutationFn: (patch: Record<string, unknown>) => api.patch<Product>(`/products/${id}`, patch),
+    onSuccess: updated,
+  })
+}
+
+export function useAddPackaging(productId: string) {
+  const updated = useCatalogUpdated()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api.post<Packaging>(`/products/${productId}/packagings`, body),
+    onSuccess: () => {
+      updated()
+      qc.invalidateQueries({ queryKey: catalogKeys.product(productId) })
+    },
+  })
+}
+
+export function useUpdatePackaging(productId: string, packagingId: string) {
+  const updated = useCatalogUpdated()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: Record<string, unknown>) =>
+      api.patch<Packaging>(`/products/${productId}/packagings/${packagingId}`, patch),
+    onSuccess: () => {
+      updated()
+      qc.invalidateQueries({ queryKey: catalogKeys.product(productId) })
+    },
+  })
+}
+
+export function useSaveCategory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { id?: string; name?: string; is_active?: boolean }) =>
+      v.id
+        ? api.patch<Category>(`/categories/${v.id}`, { name: v.name, is_active: v.is_active })
+        : api.post<Category>('/categories', { name: v.name }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: catalogKeys.categories }),
+  })
+}
+
+export function useComposition(productId: string, packagingId: string) {
+  return useQuery({
+    queryKey: posKeys.composition(productId, packagingId),
+    queryFn: () =>
+      api.get<CompositionItem[]>(`/products/${productId}/packagings/${packagingId}/containers`),
+  })
+}
+
+export function useSetComposition(productId: string, packagingId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (items: { container_id: string; quantity: number }[]) =>
+      api.put<CompositionItem[]>(`/products/${productId}/packagings/${packagingId}/containers`, { items }),
+    onSuccess: (data) => qc.setQueryData(posKeys.composition(productId, packagingId), data),
   })
 }

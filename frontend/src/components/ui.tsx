@@ -4,6 +4,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 export function Button({
   variant = 'primary',
+  type = 'button',
   loading,
   className,
   children,
@@ -16,6 +17,8 @@ export function Button({
   return (
     <button
       {...props}
+      // `button` par défaut : un bouton d'action dans un <form> ne doit pas le soumettre.
+      type={type}
       disabled={disabled || loading}
       className={clsx(
         'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition',

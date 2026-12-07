@@ -1,0 +1,188 @@
+import { useState } from 'react'
+import {
+  useAddPackaging,
+  useComposition,
+  useContainers,
+  useSetComposition,
+  useUpdatePackaging,
+} from '../../api/queries'
+import type { Packaging, Product } from '../../api/types'
+import { Button, ErrorBox, Spinner } from '../../components/ui'
+import { errorMessage } from '../../lib/api'
+import { formatMoney } from '../../lib/money'
+import { Check, Field } from './fields'
+import { type PackagingForm, packagingForm, packagingPatch, parsePrice } from './forms'
+
+function PackagingFields({
+  f,
+  set,
+  errors,
+  base,
+}: {
+  f: PackagingForm
+  set: (p: Partial<PackagingForm>) => void
+  errors: Record<string, string>
+  base: boolean
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Prix détail" inputMode="decimal" value={f.priceRetail} onChange={(e) => set({ priceRetail: e.target.value })} error={errors.priceRetail} />
+        <Field label="Prix gros" inputMode="decimal" value={f.priceWholesale} onChange={(e) => set({ priceWholesale: e.target.value })} error={errors.priceWholesale} />
+      </div>
+      <p className="-mt-1 text-xs text-slate-500">Laisser vide : non vendu à ce tarif.</p>
+      <Field label="Code-barres" value={f.barcode} onChange={(e) => set({ barcode: e.target.value })} />
+      <Check label="Vendable en caisse" checked={f.isSellable} onChange={(v) => set({ isSellable: v })} />
+      <Check label="Achetable (réceptions)" checked={f.isPurchasable} onChange={(v) => set({ isPurchasable: v })} />
+      {!base && (
+        <Check
+          label="Actif"
+          checked={f.isActive}
+          onChange={(v) => set({ isActive: v })}
+          hint="Un conditionnement inactif disparaît de la caisse ; le stock existant est conservé."
+        />
+      )}
+    </>
+  )
+}
+
+export function EditPackagingForm({ product, pack, onDone }: { product: Product; pack: Packaging; onDone: () => void }) {
+  const update = useUpdatePackaging(product.id, pack.id)
+  const [f, setF] = useState(() => packagingForm(pack))
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const r = packagingPatch(pack, f)
+  const dirty = !r.ok || Object.keys(r.value).length > 0
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!r.ok) return setErrors(r.errors)
+        setErrors({})
+        update.mutate(r.value, { onSuccess: onDone })
+      }}
+    >
+      <Field label="Nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} />
+      <p className="text-sm text-slate-600">
+        Facteur : {pack.is_base ? 'unité de base (1)' : `${pack.units_per_package} unités de base`} — non modifiable.
+      </p>
+      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={pack.is_base} />
+      {update.isError && <ErrorBox message={errorMessage(update.error)} />}
+      <Button type="submit" loading={update.isPending} disabled={!dirty} className="min-h-12 w-full">
+        Enregistrer
+      </Button>
+    </form>
+  )
+}
+
+export function AddPackagingForm({ product, onDone }: { product: Product; onDone: () => void }) {
+  const add = useAddPackaging(product.id)
+  const [units, setUnits] = useState('')
+  const [f, setF] = useState<PackagingForm>({
+    name: '',
+    barcode: '',
+    priceRetail: '',
+    priceWholesale: '',
+    isSellable: true,
+    isPurchasable: true,
+    isActive: true,
+  })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const base = product.packagings.find((k) => k.is_base)
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const errs: Record<string, string> = {}
+        const name = f.name.trim()
+        if (!name) errs.name = 'Nom requis'
+        else if (product.packagings.some((k) => k.name.toLowerCase() === name.toLowerCase())) errs.name = 'Nom déjà utilisé'
+        if (!/^\d+$/.test(units.trim()) || Number(units) < 2) errs.units = 'Entier ≥ 2'
+        const retail = parsePrice(f.priceRetail)
+        const wholesale = parsePrice(f.priceWholesale)
+        if (!retail.ok) errs.priceRetail = 'Montant invalide'
+        if (!wholesale.ok) errs.priceWholesale = 'Montant invalide'
+        setErrors(errs)
+        if (Object.keys(errs).length || !retail.ok || !wholesale.ok) return
+        add.mutate(
+          {
+            name,
+            units_per_package: Number(units),
+            barcode: f.barcode.trim() || undefined,
+            price_retail: retail.value ?? undefined,
+            price_wholesale: wholesale.value ?? undefined,
+            is_sellable: f.isSellable,
+            is_purchasable: f.isPurchasable,
+          },
+          { onSuccess: onDone },
+        )
+      }}
+    >
+      <div className="grid grid-cols-[1fr_7rem] gap-3">
+        <Field label="Nom" placeholder="casier, carton…" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} autoFocus />
+        <Field label={`× ${base?.name ?? 'unités'}`} inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} error={errors.units} />
+      </div>
+      <p className="text-xs text-slate-500">Le facteur ne pourra plus être modifié.</p>
+      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base />
+      {add.isError && <ErrorBox message={errorMessage(add.error)} />}
+      <Button type="submit" loading={add.isPending} className="min-h-12 w-full">
+        Ajouter
+      </Button>
+    </form>
+  )
+}
+
+/** Emballages consignés contenus dans un conditionnement (ex. casier 24 → 1 casier + 24 bouteilles). */
+export function CompositionForm({ product, pack }: { product: Product; pack: Packaging }) {
+  const containers = useContainers()
+  const comp = useComposition(product.id, pack.id)
+  const save = useSetComposition(product.id, pack.id)
+  const [draft, setDraft] = useState<Record<string, string> | null>(null)
+  if (containers.isPending || comp.isPending) return <Spinner />
+  if (containers.isError || comp.isError) return <ErrorBox message={errorMessage(containers.error ?? comp.error)} />
+
+  const current = Object.fromEntries(comp.data.map((c) => [c.container_id, String(c.quantity)]))
+  const values = draft ?? current
+  const list = containers.data.filter((c) => c.is_active || current[c.id])
+  const invalid = Object.values(values).some((v) => v.trim() !== '' && !/^\d+$/.test(v.trim()))
+  if (list.length === 0) return <p className="text-sm text-slate-500">Aucun emballage consigné défini.</p>
+
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (invalid) return
+        const items = Object.entries(values)
+          .map(([container_id, v]) => ({ container_id, quantity: Number(v.trim() || '0') }))
+          .filter((i) => i.quantity > 0)
+        save.mutate(items, { onSuccess: () => setDraft(null) })
+      }}
+    >
+      <ul className="divide-y divide-slate-100">
+        {list.map((c) => (
+          <li key={c.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+            <span>
+              {c.name}
+              <span className="block text-xs text-slate-500">consigne {formatMoney(c.deposit_price)}</span>
+            </span>
+            <input
+              inputMode="numeric"
+              aria-label={`Quantité de ${c.name}`}
+              value={values[c.id] ?? ''}
+              placeholder="0"
+              onChange={(e) => setDraft({ ...values, [c.id]: e.target.value })}
+              className="min-h-10 w-20 rounded-lg border border-slate-300 px-2 text-right tabular-nums outline-brand-500"
+            />
+          </li>
+        ))}
+      </ul>
+      {invalid && <p className="text-xs text-red-600">Quantités entières uniquement.</p>}
+      {save.isError && <ErrorBox message={errorMessage(save.error)} />}
+      <Button type="submit" variant="secondary" loading={save.isPending} disabled={draft === null || invalid} className="w-full">
+        Enregistrer les emballages
+      </Button>
+    </form>
+  )
+}

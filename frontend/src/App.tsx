@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, type ReactNode, Suspense } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { Layout } from './components/Layout'
@@ -7,6 +7,8 @@ import { Spinner } from './components/ui'
 import { LoginPage } from './pages/LoginPage'
 import { CashPage } from './pages/CashPage'
 import { CashSessionPage } from './pages/CashSessionPage'
+import { CatalogPage } from './pages/CatalogPage'
+import { ProductPage } from './pages/ProductPage'
 import { PosPage } from './pages/PosPage'
 import { SaleDetailPage } from './pages/SaleDetailPage'
 import { SalesPage } from './pages/SalesPage'
@@ -28,6 +30,12 @@ function Home() {
   )
 }
 
+/** Écrans de gestion : Admin/Superuser (l'API refuse de toute façon les écritures). */
+function ManagerOnly({ children }: { children: ReactNode }) {
+  const user = useAuth((s) => s.user)
+  return isManager(user) ? children : <Navigate to="/pos" replace />
+}
+
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   {
@@ -42,6 +50,8 @@ const router = createBrowserRouter([
           { path: 'cash/:id', element: <CashSessionPage /> },
           { path: 'sales', element: <SalesPage /> },
           { path: 'sales/:id', element: <SaleDetailPage /> },
+          { path: 'catalog', element: <ManagerOnly><CatalogPage /></ManagerOnly> },
+          { path: 'catalog/:id', element: <ManagerOnly><ProductPage /></ManagerOnly> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },
