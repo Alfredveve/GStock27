@@ -115,3 +115,29 @@ pub struct SalesReportTotals {
     pub cost: Decimal,
     pub margin: Decimal,
 }
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportFormatParam {
+    Xlsx,
+    Pdf,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SalesExportParams {
+    pub format: ExportFormatParam,
+    pub group_by: SalesGroupBy,
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+    pub tz: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StockExportParams {
+    pub format: ExportFormatParam,
+    /// Uniquement les produits sous (ou au) seuil d'alerte.
+    #[serde(default)]
+    pub low_only: bool,
+}

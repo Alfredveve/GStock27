@@ -1,15 +1,20 @@
 use axum::{
     Json,
     extract::{Path, State},
+    http::header,
+    response::IntoResponse,
 };
 use uuid::Uuid;
 
 use crate::{
-    dto::report::{Dashboard, PeriodParams, SalesReport, SalesReportParams},
+    dto::report::{
+        Dashboard, PeriodParams, SalesExportParams, SalesReport, SalesReportParams,
+        StockExportParams,
+    },
     errors::AppResult,
     extract::AppQuery,
     middleware::auth::AuthUser,
-    services::report_service as svc,
+    services::{report_export_service as svc_export, report_service as svc},
     state::AppState,
 };
 
@@ -33,4 +38,42 @@ pub async fn sales(
     svc::sales_report(&state, &auth, depot_id, p)
         .await
         .map(Json)
+}
+
+fn attachment(f: svc_export::ExportFile) -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, f.content_type.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}\"", f.filename),
+            ),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        f.bytes,
+    )
+}
+
+/// GET /api/v1/depots/{id}/reports/sales/export?format=xlsx|pdf&group_by&from&to&tz — Admin/Superuser.
+pub async fn export_sales(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    AppQuery(p): AppQuery<SalesExportParams>,
+) -> AppResult<impl IntoResponse> {
+    svc_export::sales(&state, &auth, depot_id, p)
+        .await
+        .map(attachment)
+}
+
+/// GET /api/v1/depots/{id}/reports/stock/export?format=xlsx|pdf&low_only — Admin/Superuser.
+pub async fn export_stock(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    AppQuery(p): AppQuery<StockExportParams>,
+) -> AppResult<impl IntoResponse> {
+    svc_export::stock(&state, &auth, depot_id, p)
+        .await
+        .map(attachment)
 }

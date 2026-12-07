@@ -74,6 +74,23 @@ impl Ctx {
         Ok((status, json))
     }
 
+    /// GET brut : statut, en-têtes et corps binaire (exports).
+    pub async fn raw(
+        &self,
+        uri: &str,
+        token: &str,
+    ) -> R<(StatusCode, axum::http::HeaderMap, Vec<u8>)> {
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri(format!("/api/v1{uri}"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())?;
+        let res = self.app.clone().oneshot(req).await?;
+        let (status, headers) = (res.status(), res.headers().clone());
+        let bytes = res.into_body().collect().await?.to_bytes().to_vec();
+        Ok((status, headers, bytes))
+    }
+
     pub async fn audit_actions(&self) -> R<Vec<String>> {
         Ok(
             sqlx::query_scalar("SELECT action FROM audit_logs ORDER BY id")
