@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, LayoutDashboard, LogOut, Package, ReceiptText, ShoppingCart, Store, User, Wallet } from 'lucide-react'
+import { ChevronDown, Ellipsis, LayoutDashboard, LogOut, Package, ReceiptText, ShoppingCart, Store, User, Users, Wallet } from 'lucide-react'
 import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useDepots, useMe } from '../api/queries'
 import { useCart } from '../features/pos/cart'
 import { isManager, useAuth } from '../stores/auth'
@@ -19,10 +19,73 @@ function useNav() {
     { to: '/pos', label: 'Vente', icon: ShoppingCart, end: true },
     { to: '/sales', label: 'Ventes', icon: ReceiptText, end: false },
     { to: '/cash', label: 'Ma caisse', icon: Wallet, end: false },
+    { to: '/customers', label: 'Clients', icon: Users, end: false },
     ...(isManager(user)
       ? [{ to: '/catalog', label: 'Catalogue', icon: Package, end: false }]
       : []),
   ] as { to: string; label: string; short?: string; icon: typeof Wallet; end: boolean }[]
+}
+
+type NavItem = ReturnType<typeof useNav>[number]
+const MOBILE_MAX = 5
+
+/** Barre du bas : 5 entrées max, le surplus dans « Plus ». */
+function MobileNav({ nav }: { nav: NavItem[] }) {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const overflow = nav.length > MOBILE_MAX
+  const shown = overflow ? nav.slice(0, MOBILE_MAX - 1) : nav
+  const more = overflow ? nav.slice(MOBILE_MAX - 1) : []
+  const moreActive = more.some((n) => pathname.startsWith(n.to))
+  const item = 'flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-xs'
+  return (
+    <nav
+      aria-label="Navigation mobile"
+      className="fixed inset-x-0 bottom-0 flex border-t border-slate-200 bg-white md:hidden print:hidden"
+    >
+      {shown.map(({ to, label, short, icon: Icon, end }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={end ?? true}
+          aria-label={label}
+          className={({ isActive }) => clsx(item, isActive ? 'text-brand-700' : 'text-slate-500')}
+        >
+          <Icon className="size-5" aria-hidden />
+          <span className="truncate">{short ?? label}</span>
+        </NavLink>
+      ))}
+      {overflow && (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger className={clsx(item, moreActive ? 'text-brand-700' : 'text-slate-500')}>
+            <Ellipsis className="size-5" aria-hidden />
+            <span>Plus</span>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              side="top"
+              align="end"
+              sideOffset={8}
+              className="z-50 min-w-48 rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
+            >
+              {more.map(({ to, label, icon: Icon }) => (
+                <DropdownMenu.Item
+                  key={to}
+                  onSelect={() => navigate(to)}
+                  className={clsx(
+                    'flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-sm outline-none data-highlighted:bg-slate-100',
+                    pathname.startsWith(to) && 'text-brand-700',
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden /> {label}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
+    </nav>
+  )
 }
 
 function DepotSelect() {
@@ -148,28 +211,7 @@ export function Layout() {
           <Outlet />
         </main>
         {/* Navigation mobile (caisse rapide au pouce). */}
-        <nav
-          aria-label="Navigation mobile"
-          className="fixed inset-x-0 bottom-0 flex border-t border-slate-200 bg-white md:hidden print:hidden"
-        >
-          {nav.map(({ to, label, short, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end ?? true}
-              aria-label={label}
-              className={({ isActive }) =>
-                clsx(
-                  'flex min-w-0 flex-1 flex-col items-center gap-1 py-2 text-xs',
-                  isActive ? 'text-brand-700' : 'text-slate-500',
-                )
-              }
-            >
-              <Icon className="size-5" aria-hidden />
-              <span className="truncate">{short ?? label}</span>
-            </NavLink>
-          ))}
-        </nav>
+        <MobileNav nav={nav} />
       </div>
     </div>
   )

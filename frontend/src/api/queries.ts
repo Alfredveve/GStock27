@@ -15,14 +15,17 @@ import type {
   Category,
   CompositionItem,
   Container,
+  ContainerBalances,
   CreateSale,
   Customer,
   Dashboard,
   Depot,
+  LedgerEntry,
   LoginResponse,
   Me,
   Packaging,
   Page,
+  PaymentMethod,
   Product,
   SaleResponse,
   SaleStatus,
@@ -486,5 +489,99 @@ export function useSetComposition(productId: string, packagingId: string) {
     mutationFn: (items: { container_id: string; quantity: number }[]) =>
       api.put<CompositionItem[]>(`/products/${productId}/packagings/${packagingId}/containers`, { items }),
     onSuccess: (data) => qc.setQueryData(posKeys.composition(productId, packagingId), data),
+  })
+}
+
+// --------------------------------------- Clients ---------------------------------------
+
+export const customerKeys = {
+  list: (search: string, withBalance: boolean) => ['customers', 'list', search, withBalance] as const,
+  detail: (id: string) => ['customers', 'detail', id] as const,
+  ledger: (id: string) => ['customers', 'ledger', id] as const,
+  containers: (id: string) => ['customers', 'containers', id] as const,
+}
+
+export function useCustomerList(search: string, withBalance: boolean) {
+  return useInfiniteQuery({
+    queryKey: customerKeys.list(search, withBalance),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<Customer>>('/customers', {
+        search: search || undefined,
+        with_balance: withBalance || undefined,
+        limit: 50,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useCustomer(id: string | undefined) {
+  return useQuery({
+    queryKey: customerKeys.detail(id ?? ''),
+    queryFn: () => api.get<Customer>(`/customers/${id}`),
+    enabled: !!id,
+  })
+}
+
+export function useCustomerLedger(id: string) {
+  return useInfiniteQuery({
+    queryKey: customerKeys.ledger(id),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<LedgerEntry>>(`/customers/${id}/ledger`, { limit: 30, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+  })
+}
+
+export function useCustomerContainers(id: string) {
+  return useQuery({
+    queryKey: customerKeys.containers(id),
+    queryFn: () => api.get<ContainerBalances>(`/customers/${id}/containers`),
+  })
+}
+
+export interface CustomerInput {
+  code?: string
+  name?: string
+  phone?: string
+  address?: string
+  credit_limit?: string
+  is_active?: boolean
+}
+
+export function useSaveCustomer(id?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CustomerInput) =>
+      id ? api.patch<Customer>(`/customers/${id}`, body) : api.post<Customer>('/customers', body),
+    onSuccess: (c) => {
+      qc.setQueryData(customerKeys.detail(c.id), c)
+      qc.invalidateQueries({ queryKey: ['customers', 'list'] })
+      qc.invalidateQueries({ queryKey: posKeys.customers('') })
+    },
+  })
+}
+
+/** Règlement idempotent : la clé est fournie par l'appelant (conservée pour un nouvel essai). */
+export function useCustomerPayment(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: {
+      idempotency_key: string
+      depot_id: string
+      method: Exclude<PaymentMethod, 'credit'>
+      amount: string
+      reference?: string
+    }) => api.post<Customer>(`/customers/${id}/payments`, body),
+    onSuccess: (c) => {
+      qc.setQueryData(customerKeys.detail(id), c)
+      for (const k of [['customers'], ['cash-session'], ['cash-sessions'], ['dashboard']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
   })
 }

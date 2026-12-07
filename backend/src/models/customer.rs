@@ -32,4 +32,8 @@ pub struct LedgerEntry {
     pub user_id: Uuid,
     pub note: Option<String>,
     pub created_at: DateTime<Utc>,
+    /// Opérateur (nom complet).
+    pub user_name: String,
+    /// Numéro de la vente liée (`reference_type = 'sale'`).
+    pub sale_number: Option<String>,
 }

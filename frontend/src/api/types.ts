@@ -124,6 +124,7 @@ export interface Customer {
   code: string
   name: string
   phone: string | null
+  address: string | null
   credit_limit: string
   balance: string
   is_active: boolean
@@ -259,4 +260,25 @@ export interface CreateSale {
   lines: { packaging_id: string; quantity: number; discount?: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
+}
+
+export type LedgerEntryType = 'sale_credit' | 'payment' | 'sale_cancel'
+
+/** Grand livre client : + dette, − règlement ou annulation. */
+export interface LedgerEntry {
+  id: number
+  depot_id: string
+  entry_type: LedgerEntryType
+  amount: string
+  payment_method: PaymentMethod | null
+  reference_type: string | null
+  reference_id: string | null
+  user_name: string
+  sale_number: string | null
+  created_at: string
+}
+
+export interface ContainerBalances {
+  items: { container_id: string; code: string; name: string; quantity: number; deposit_price: string; deposit_value: string }[]
+  total_deposit_value: string
 }

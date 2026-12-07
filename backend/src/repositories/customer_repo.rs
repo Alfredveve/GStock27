@@ -140,9 +140,13 @@ pub async fn ledger(
     offset: i64,
 ) -> Result<Vec<LedgerEntry>, sqlx::Error> {
     sqlx::query_as::<_, LedgerEntry>(
-        "SELECT id, customer_id, depot_id, entry_type, amount, payment_method, reference_type, \
-                reference_id, user_id, note, created_at \
-         FROM customer_ledger WHERE customer_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
+        "SELECT l.id, l.customer_id, l.depot_id, l.entry_type, l.amount, l.payment_method, \
+                l.reference_type, l.reference_id, l.user_id, l.note, l.created_at, \
+                u.full_name AS user_name, s.number AS sale_number \
+         FROM customer_ledger l \
+         JOIN users u ON u.id = l.user_id \
+         LEFT JOIN sales s ON l.reference_type = 'sale' AND s.id::text = l.reference_id \
+         WHERE l.customer_id = $1 ORDER BY l.id DESC LIMIT $2 OFFSET $3",
     )
     .bind(customer_id)
     .bind(limit)

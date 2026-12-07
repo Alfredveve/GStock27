@@ -368,6 +368,16 @@ async fn credit_sale_payment_and_cancel(db: PgPool) -> R {
             ("sale_credit", "1600")
         ]
     );
+    // Noms joints : opérateur et numéro de la vente liée (crédit et annulation).
+    let items = l["items"].as_array().ok_or("items")?;
+    assert!(items.iter().all(|e| e["user_name"].is_string()));
+    assert!(
+        items[0]["sale_number"]
+            .as_str()
+            .is_some_and(|n| n.contains("-V"))
+    );
+    assert_eq!(items[0]["sale_number"], items[2]["sale_number"]);
+    assert_eq!(items[1]["sale_number"], Value::Null);
     let (_, l) = c
         .call(Method::GET, "/customers?with_balance=true", &seller, None)
         .await?;

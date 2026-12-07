@@ -19,7 +19,8 @@ export function CancelForm({ sale, onDone }: { sale: SaleResponse; onDone: () =>
   const noSession = needsCash && session.data === null
   const short =
     needsCash && session.data ? compareDecimal(session.data.current_cash, fx.cash) < 0 : false
-  const valid = reason.trim().length > 0 && !noSession
+  // Le serveur refuse un remboursement supérieur aux espèces de la session.
+  const valid = reason.trim().length > 0 && !noSession && !short
 
   return (
     <form
@@ -64,9 +65,10 @@ export function CancelForm({ sale, onDone }: { sale: SaleResponse; onDone: () =>
         </p>
       )}
       {short && session.data && (
-        <p className="flex gap-2 text-sm text-amber-700">
+        <p role="alert" className="flex gap-2 text-sm text-red-700">
           <AlertTriangle className="size-4 shrink-0" aria-hidden />
-          Espèces en caisse : {formatMoney(session.data.current_cash)}, inférieures au montant à rendre.
+          Espèces en caisse : {formatMoney(session.data.current_cash)}, insuffisantes pour rendre {formatMoney(fx.cash)}
+          (faites un apport depuis « Ma caisse »).
         </p>
       )}
 
