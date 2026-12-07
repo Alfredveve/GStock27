@@ -7,6 +7,7 @@ pub mod customer;
 pub mod depot;
 pub mod inventory;
 pub mod purchase;
+pub mod report;
 pub mod sale;
 pub mod stock;
 pub mod transfer;

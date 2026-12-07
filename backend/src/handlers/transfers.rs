@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use serde_json::Value;
@@ -12,7 +12,7 @@ use crate::{
         transfer::{CreateTransfer, TransferListParams, TransferResponse},
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::transfer::Transfer,
     services::transfer_service as svc,
@@ -24,7 +24,7 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
-    Query(p): Query<TransferListParams>,
+    AppQuery(p): AppQuery<TransferListParams>,
 ) -> AppResult<Json<Page<Transfer>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }

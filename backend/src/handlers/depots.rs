@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use uuid::Uuid;
@@ -11,7 +11,7 @@ use crate::{
         depot::{CreateDepot, DepotResponse, UpdateDepot},
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     services::depot_service,
     state::AppState,
@@ -21,7 +21,7 @@ use crate::{
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
-    Query(p): Query<ListParams>,
+    AppQuery(p): AppQuery<ListParams>,
 ) -> AppResult<Json<Page<DepotResponse>>> {
     depot_service::list(&state, &auth, p).await.map(Json)
 }

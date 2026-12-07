@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use serde_json::Value;
@@ -14,7 +14,7 @@ use crate::{
         },
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::customer::{Customer, LedgerEntry},
     services::customer_service as svc,
@@ -25,7 +25,7 @@ use crate::{
 pub async fn list(
     State(state): State<AppState>,
     _auth: AuthUser,
-    Query(p): Query<CustomerListParams>,
+    AppQuery(p): AppQuery<CustomerListParams>,
 ) -> AppResult<Json<Page<Customer>>> {
     svc::list(&state, p).await.map(Json)
 }
@@ -64,7 +64,7 @@ pub async fn ledger(
     State(state): State<AppState>,
     _auth: AuthUser,
     Path(id): Path<Uuid>,
-    Query(p): Query<LedgerParams>,
+    AppQuery(p): AppQuery<LedgerParams>,
 ) -> AppResult<Json<Page<LedgerEntry>>> {
     svc::ledger(&state, id, p).await.map(Json)
 }

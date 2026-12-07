@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use serde_json::Value;
@@ -12,7 +12,7 @@ use crate::{
         sale::{CancelSale, CreateSale, SaleListParams, SaleResponse},
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::sale::Sale,
     services::sale_service as svc,
@@ -40,7 +40,7 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
-    Query(p): Query<SaleListParams>,
+    AppQuery(p): AppQuery<SaleListParams>,
 ) -> AppResult<Json<Page<Sale>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }

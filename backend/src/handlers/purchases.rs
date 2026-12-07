@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use serde_json::Value;
@@ -16,7 +16,7 @@ use crate::{
         },
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::purchase::{Purchase, Supplier, SupplierLedgerEntry},
     services::purchase_service as svc,
@@ -36,7 +36,7 @@ fn created_or_replayed(created: bool, body: Value) -> (StatusCode, Json<Value>) 
 pub async fn list_suppliers(
     State(state): State<AppState>,
     _auth: AuthUser,
-    Query(p): Query<SupplierListParams>,
+    AppQuery(p): AppQuery<SupplierListParams>,
 ) -> AppResult<Json<Page<Supplier>>> {
     svc::list_suppliers(&state, p).await.map(Json)
 }
@@ -75,7 +75,7 @@ pub async fn ledger(
     State(state): State<AppState>,
     _auth: AuthUser,
     Path(id): Path<Uuid>,
-    Query(p): Query<LedgerParams>,
+    AppQuery(p): AppQuery<LedgerParams>,
 ) -> AppResult<Json<Page<SupplierLedgerEntry>>> {
     svc::ledger(&state, id, p).await.map(Json)
 }
@@ -96,7 +96,7 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
-    Query(p): Query<PurchaseListParams>,
+    AppQuery(p): AppQuery<PurchaseListParams>,
 ) -> AppResult<Json<Page<Purchase>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }

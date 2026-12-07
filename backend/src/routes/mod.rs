@@ -154,7 +154,9 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/suppliers/{id}/containers",
             get(handlers::containers::supplier_balances),
-        );
+        )
+        .route("/depots/{id}/dashboard", get(handlers::reports::dashboard))
+        .route("/depots/{id}/reports/sales", get(handlers::reports::sales));
 
     Router::new()
         .nest("/api/v1", v1)

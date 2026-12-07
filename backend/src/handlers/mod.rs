@@ -7,6 +7,7 @@ pub mod depots;
 pub mod health;
 pub mod inventories;
 pub mod purchases;
+pub mod reports;
 pub mod sales;
 pub mod stock;
 pub mod transfers;

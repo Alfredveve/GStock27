@@ -1,0 +1,117 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+use crate::models::report::TopProduct;
+
+/// Période `[from, to[`. Défauts : tableau de bord = jour courant (fuseau `tz`) ;
+/// rapports = 30 derniers jours. `tz` : nom IANA (défaut UTC).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeriodParams {
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+    pub tz: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SalesGroupBy {
+    Day,
+    Product,
+    Seller,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SalesReportParams {
+    pub group_by: SalesGroupBy,
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+    pub tz: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Period {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    pub tz: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SalesSummary {
+    pub sales_count: i64,
+    pub cancelled_count: i64,
+    /// CA net de remises (hors consigne).
+    pub revenue: Decimal,
+    pub cost: Decimal,
+    pub margin: Decimal,
+    pub discount_total: Decimal,
+    pub deposit_total: Decimal,
+    /// Encaissements par mode ; `cash` net de la monnaie rendue.
+    pub payments: BTreeMap<String, Decimal>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CountValue {
+    pub count: i64,
+    pub value: Decimal,
+}
+
+#[derive(Debug, Serialize)]
+pub struct StockSummary {
+    pub stock_value: Decimal,
+    pub products_in_stock: i64,
+    pub low_stock_count: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ContainersSummary {
+    /// Vides au dépôt (valeur de consigne).
+    pub empties: CountValue,
+    /// Emballages chez les clients, tous dépôts.
+    pub held_by_customers: CountValue,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Dashboard {
+    pub period: Period,
+    pub sales: SalesSummary,
+    pub purchases: CountValue,
+    pub stock: StockSummary,
+    /// Sessions de caisse ouvertes et espèces attendues.
+    pub open_cash: CountValue,
+    /// Créances clients (tous dépôts).
+    pub receivables: CountValue,
+    /// Dettes fournisseurs (tous dépôts).
+    pub payables: CountValue,
+    pub containers: ContainersSummary,
+    pub top_products: Vec<TopProduct>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SalesReportRow {
+    pub key: String,
+    pub label: String,
+    pub sales_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity_base: Option<i64>,
+    pub revenue: Decimal,
+    pub cost: Decimal,
+    pub margin: Decimal,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SalesReport {
+    pub period: Period,
+    pub rows: Vec<SalesReportRow>,
+    pub totals: SalesReportTotals,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SalesReportTotals {
+    pub revenue: Decimal,
+    pub cost: Decimal,
+    pub margin: Decimal,
+}

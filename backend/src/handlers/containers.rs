@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use serde_json::Value;
@@ -15,7 +15,7 @@ use crate::{
         },
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::container::{CompositionItem, Container, ContainerMovement},
     services::container_service as svc,
@@ -26,7 +26,7 @@ use crate::{
 pub async fn list(
     State(state): State<AppState>,
     _auth: AuthUser,
-    Query(p): Query<ContainerListParams>,
+    AppQuery(p): AppQuery<ContainerListParams>,
 ) -> AppResult<Json<Vec<Container>>> {
     svc::list(&state, p).await.map(Json)
 }
@@ -88,7 +88,7 @@ pub async fn movements(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
-    Query(p): Query<ContainerMovementParams>,
+    AppQuery(p): AppQuery<ContainerMovementParams>,
 ) -> AppResult<Json<Page<ContainerMovement>>> {
     svc::movements(&state, &auth, depot_id, p).await.map(Json)
 }

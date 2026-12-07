@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use uuid::Uuid;
@@ -14,7 +14,7 @@ use crate::{
         common::{ListParams, Page},
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::catalog::{Category, Packaging},
     services::catalog_service as svc,
@@ -25,7 +25,7 @@ use crate::{
 pub async fn list_categories(
     State(state): State<AppState>,
     _auth: AuthUser,
-    Query(p): Query<ListParams>,
+    AppQuery(p): AppQuery<ListParams>,
 ) -> AppResult<Json<Page<Category>>> {
     svc::list_categories(&state, p).await.map(Json)
 }
@@ -56,7 +56,7 @@ pub async fn update_category(
 pub async fn list_products(
     State(state): State<AppState>,
     _auth: AuthUser,
-    Query(p): Query<ProductListParams>,
+    AppQuery(p): AppQuery<ProductListParams>,
 ) -> AppResult<Json<Page<ProductResponse>>> {
     svc::list_products(&state, p).await.map(Json)
 }

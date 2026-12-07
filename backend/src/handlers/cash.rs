@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::StatusCode,
 };
 use uuid::Uuid;
@@ -11,7 +11,7 @@ use crate::{
         common::Page,
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::cash::CashSession,
     services::cash_service as svc,
@@ -34,7 +34,7 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
-    Query(p): Query<SessionListParams>,
+    AppQuery(p): AppQuery<SessionListParams>,
 ) -> AppResult<Json<Page<CashSession>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }

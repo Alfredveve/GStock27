@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, Query, State},
+    extract::{Path, State},
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -13,7 +13,7 @@ use crate::{
         },
     },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::stock::Movement,
     services::stock_service as svc,
@@ -25,7 +25,7 @@ pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
-    Query(p): Query<StockListParams>,
+    AppQuery(p): AppQuery<StockListParams>,
 ) -> AppResult<Json<Page<StockView>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
@@ -35,7 +35,7 @@ pub async fn movements(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(depot_id): Path<Uuid>,
-    Query(p): Query<MovementListParams>,
+    AppQuery(p): AppQuery<MovementListParams>,
 ) -> AppResult<Json<Page<Movement>>> {
     svc::movements(&state, &auth, depot_id, p).await.map(Json)
 }
