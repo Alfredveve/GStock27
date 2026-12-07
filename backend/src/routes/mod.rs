@@ -92,7 +92,22 @@ pub fn router(state: AppState) -> Router {
             get(handlers::customers::get).patch(handlers::customers::update),
         )
         .route("/customers/{id}/ledger", get(handlers::customers::ledger))
-        .route("/customers/{id}/payments", post(handlers::customers::pay));
+        .route("/customers/{id}/payments", post(handlers::customers::pay))
+        .route(
+            "/suppliers",
+            get(handlers::purchases::list_suppliers).post(handlers::purchases::create_supplier),
+        )
+        .route(
+            "/suppliers/{id}",
+            get(handlers::purchases::get_supplier).patch(handlers::purchases::update_supplier),
+        )
+        .route("/suppliers/{id}/ledger", get(handlers::purchases::ledger))
+        .route("/suppliers/{id}/payments", post(handlers::purchases::pay))
+        .route(
+            "/depots/{id}/purchases",
+            get(handlers::purchases::list).post(handlers::purchases::create),
+        )
+        .route("/purchases/{id}", get(handlers::purchases::get));
 
     Router::new()
         .nest("/api/v1", v1)

@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use crate::{
     dto::{
-        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
+        common::{
+            DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, optional_text, required_text,
+        },
         customer::{
             CreateCustomer, CustomerListParams, CustomerPayment, LedgerParams, UpdateCustomer,
         },
@@ -33,24 +35,6 @@ const CREDIT_MANAGERS: &[Role] = &[Role::Admin, Role::Superuser];
 
 fn not_found() -> AppError {
     AppError::NotFound("client introuvable".into())
-}
-
-fn like_pattern(term: &str) -> String {
-    let escaped = term
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{escaped}%")
-}
-
-/// Texte facultatif : espaces retirés, vide → None, longueur bornée.
-fn optional_text(field: &str, v: Option<&str>, max: usize) -> AppResult<Option<String>> {
-    match v.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(s) if s.chars().count() > max => Err(AppError::BadRequest(format!(
-            "{field} : {max} caractères maximum"
-        ))),
-        other => Ok(other.map(str::to_owned)),
-    }
 }
 
 /// Contrôle d'encours pur : nouveau solde ≤ plafond.

@@ -148,26 +148,74 @@ pub async fn record_refund(
     amount: Decimal,
     reason: &str,
 ) -> AppResult<Uuid> {
-    let s = repo::lock_open_for(conn, user_id, depot_id)
+    record_outflow(
+        conn,
+        Outflow {
+            user_id,
+            depot_id,
+            kind: CashMovementType::Refund,
+            reference: ("sale", sale_id),
+            amount,
+            reason: Some(reason),
+        },
+    )
+    .await
+}
+
+/// Paie un fournisseur en espèces depuis la session ouverte de `user_id`.
+pub async fn record_supplier_payment(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    depot_id: Uuid,
+    reference: (&str, Uuid),
+    amount: Decimal,
+) -> AppResult<Uuid> {
+    record_outflow(
+        conn,
+        Outflow {
+            user_id,
+            depot_id,
+            kind: CashMovementType::SupplierPayment,
+            reference,
+            amount,
+            reason: None,
+        },
+    )
+    .await
+}
+
+struct Outflow<'a> {
+    user_id: Uuid,
+    depot_id: Uuid,
+    kind: CashMovementType,
+    reference: (&'a str, Uuid),
+    /// Montant positif ; enregistré en négatif.
+    amount: Decimal,
+    reason: Option<&'a str>,
+}
+
+/// Sortie d'espèces de la session ouverte de l'utilisateur, sans dépasser les espèces présentes.
+async fn record_outflow(conn: &mut PgConnection, o: Outflow<'_>) -> AppResult<Uuid> {
+    let s = repo::lock_open_for(conn, o.user_id, o.depot_id)
         .await?
         .ok_or(AppError::CashSessionRequired)?;
-    if repo::balance(conn, s.id).await? < amount {
+    if repo::balance(conn, s.id).await? < o.amount {
         return Err(AppError::BadRequest(
-            "espèces insuffisantes en caisse pour rembourser".into(),
+            "espèces insuffisantes en caisse".into(),
         ));
     }
-    let reference = sale_id.to_string();
+    let reference = o.reference.1.to_string();
     repo::insert_movement(
         conn,
         NewCashMovement {
             session_id: s.id,
-            depot_id,
-            movement_type: CashMovementType::Refund.as_str(),
-            amount: -amount,
-            reference_type: Some("sale"),
+            depot_id: o.depot_id,
+            movement_type: o.kind.as_str(),
+            amount: -o.amount,
+            reference_type: Some(o.reference.0),
             reference_id: Some(&reference),
-            user_id,
-            reason: Some(reason),
+            user_id: o.user_id,
+            reason: o.reason,
         },
     )
     .await?;

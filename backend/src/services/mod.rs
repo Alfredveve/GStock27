@@ -5,6 +5,7 @@ pub mod customer_service;
 pub mod depot_service;
 pub mod jwt;
 pub mod password;
+pub mod purchase_service;
 pub mod sale_service;
 pub mod stock_service;
 pub mod unpack;

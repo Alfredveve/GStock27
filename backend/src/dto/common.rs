@@ -44,6 +44,29 @@ pub fn required_text(field: &str, value: &str, max: usize) -> crate::errors::App
     Ok(v.to_string())
 }
 
+/// Motif LIKE « contient » avec jokers échappés (`ESCAPE '\'`).
+pub fn like_pattern(term: &str) -> String {
+    let escaped = term
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+/// Texte facultatif : espaces retirés, vide → None, longueur bornée.
+pub fn optional_text(
+    field: &str,
+    v: Option<&str>,
+    max: usize,
+) -> crate::errors::AppResult<Option<String>> {
+    match v.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(s) if s.chars().count() > max => Err(crate::errors::AppError::BadRequest(format!(
+            "{field} : {max} caractères maximum"
+        ))),
+        other => Ok(other.map(str::to_owned)),
+    }
+}
+
 /// Champ PATCH « effaçable » : absent → `None`, `null` → `Some(None)`, valeur → `Some(Some(v))`.
 /// À utiliser avec `#[serde(default, deserialize_with = "double_option")]`.
 pub fn double_option<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
