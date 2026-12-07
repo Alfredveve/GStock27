@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod cash;
 pub mod catalog;
+pub mod customers;
 pub mod depots;
 pub mod health;
 pub mod sales;

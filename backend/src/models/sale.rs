@@ -26,6 +26,8 @@ pub enum PaymentMethod {
     MobileMoney,
     Card,
     BankTransfer,
+    /// Vente à crédit : porte le montant au compte client (pas un encaissement).
+    Credit,
 }
 
 impl PaymentMethod {
@@ -35,6 +37,7 @@ impl PaymentMethod {
             Self::MobileMoney => "mobile_money",
             Self::Card => "card",
             Self::BankTransfer => "bank_transfer",
+            Self::Credit => "credit",
         }
     }
 }
@@ -61,6 +64,7 @@ pub struct Sale {
     pub cancelled_by: Option<Uuid>,
     pub cancel_reason: Option<String>,
     pub cash_session_id: Option<Uuid>,
+    pub customer_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]

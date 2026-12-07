@@ -17,6 +17,9 @@ pub enum AppError {
     /// Opération en espèces sans session de caisse ouverte : HTTP 400.
     #[error("aucune session de caisse ouverte pour cet utilisateur dans ce dépôt")]
     CashSessionRequired,
+    /// Encours client dépassé (vente à crédit) : HTTP 400.
+    #[error("{0}")]
+    CreditLimitExceeded(String),
     #[error("authentification requise")]
     Unauthorized,
     #[error("identifiants invalides")]
@@ -61,6 +64,7 @@ impl AppError {
             Self::BadRequest(_) => (StatusCode::BAD_REQUEST, "BAD_REQUEST"),
             Self::InsufficientStock(_) => (StatusCode::BAD_REQUEST, "INSUFFICIENT_STOCK"),
             Self::CashSessionRequired => (StatusCode::BAD_REQUEST, "CASH_SESSION_REQUIRED"),
+            Self::CreditLimitExceeded(_) => (StatusCode::BAD_REQUEST, "CREDIT_LIMIT_EXCEEDED"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
             Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN"),

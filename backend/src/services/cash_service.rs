@@ -71,7 +71,37 @@ async fn respond(conn: &mut PgConnection, id: Uuid) -> AppResult<SessionResponse
 
 // ------------------------- Primitives utilisées par les ventes -------------------------
 
-/// Encaisse `amount` (> 0) dans la session ouverte du vendeur. Erreur si aucune session.
+/// Encaisse `amount` (> 0) dans la session ouverte de `user_id`. Erreur si aucune session.
+async fn record_inflow(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    depot_id: Uuid,
+    kind: CashMovementType,
+    reference: (&str, Uuid),
+    amount: Decimal,
+) -> AppResult<Uuid> {
+    let s = repo::lock_open_for(conn, user_id, depot_id)
+        .await?
+        .ok_or(AppError::CashSessionRequired)?;
+    let reference_id = reference.1.to_string();
+    repo::insert_movement(
+        conn,
+        NewCashMovement {
+            session_id: s.id,
+            depot_id,
+            movement_type: kind.as_str(),
+            amount,
+            reference_type: Some(reference.0),
+            reference_id: Some(&reference_id),
+            user_id,
+            reason: None,
+        },
+    )
+    .await?;
+    Ok(s.id)
+}
+
+/// Encaisse les espèces nettes d'une vente dans la session du vendeur.
 pub async fn record_sale(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -79,25 +109,34 @@ pub async fn record_sale(
     sale_id: Uuid,
     amount: Decimal,
 ) -> AppResult<Uuid> {
-    let s = repo::lock_open_for(conn, user_id, depot_id)
-        .await?
-        .ok_or(AppError::CashSessionRequired)?;
-    let reference = sale_id.to_string();
-    repo::insert_movement(
+    record_inflow(
         conn,
-        NewCashMovement {
-            session_id: s.id,
-            depot_id,
-            movement_type: CashMovementType::Sale.as_str(),
-            amount,
-            reference_type: Some("sale"),
-            reference_id: Some(&reference),
-            user_id,
-            reason: None,
-        },
+        user_id,
+        depot_id,
+        CashMovementType::Sale,
+        ("sale", sale_id),
+        amount,
     )
-    .await?;
-    Ok(s.id)
+    .await
+}
+
+/// Encaisse un règlement client en espèces dans la session de l'encaisseur.
+pub async fn record_customer_payment(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    depot_id: Uuid,
+    customer_id: Uuid,
+    amount: Decimal,
+) -> AppResult<Uuid> {
+    record_inflow(
+        conn,
+        user_id,
+        depot_id,
+        CashMovementType::CustomerPayment,
+        ("customer", customer_id),
+        amount,
+    )
+    .await
 }
 
 /// Rembourse `amount` (> 0) depuis la session ouverte de `user_id`, sans dépasser les espèces présentes.

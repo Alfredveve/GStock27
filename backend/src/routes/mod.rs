@@ -82,7 +82,17 @@ pub fn router(state: AppState) -> Router {
             "/cash-sessions/{id}/movements",
             post(handlers::cash::add_movement),
         )
-        .route("/cash-sessions/{id}/close", post(handlers::cash::close));
+        .route("/cash-sessions/{id}/close", post(handlers::cash::close))
+        .route(
+            "/customers",
+            get(handlers::customers::list).post(handlers::customers::create),
+        )
+        .route(
+            "/customers/{id}",
+            get(handlers::customers::get).patch(handlers::customers::update),
+        )
+        .route("/customers/{id}/ledger", get(handlers::customers::ledger))
+        .route("/customers/{id}/payments", post(handlers::customers::pay));
 
     Router::new()
         .nest("/api/v1", v1)

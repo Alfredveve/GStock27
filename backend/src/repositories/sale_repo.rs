@@ -75,13 +75,14 @@ pub struct NewSale<'a> {
     pub change_due: Decimal,
     pub stock_operation_id: Uuid,
     pub notes: Option<&'a str>,
+    pub customer_id: Option<Uuid>,
 }
 
 pub async fn insert_sale(conn: &mut PgConnection, s: NewSale<'_>) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO sales (depot_id, number, seller_id, price_type, subtotal, discount_total, \
-                total, paid_total, change_due, stock_operation_id, notes) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+                total, paid_total, change_due, stock_operation_id, notes, customer_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
     )
     .bind(s.depot_id)
     .bind(s.number)
@@ -94,6 +95,7 @@ pub async fn insert_sale(conn: &mut PgConnection, s: NewSale<'_>) -> Result<Uuid
     .bind(s.change_due)
     .bind(s.stock_operation_id)
     .bind(s.notes)
+    .bind(s.customer_id)
     .fetch_one(conn)
     .await
 }
@@ -181,7 +183,7 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sale>, sql
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason, cash_session_id \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id \
          FROM sales WHERE id = $1",
     )
     .bind(id)
@@ -256,7 +258,7 @@ pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<Sale>, sqlx::Error> 
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason, cash_session_id \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id \
          FROM sales \
          WHERE depot_id = $1 \
            AND ($2::timestamptz IS NULL OR created_at >= $2) \

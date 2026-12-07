@@ -1,6 +1,7 @@
 pub mod auth_service;
 pub mod cash_service;
 pub mod catalog_service;
+pub mod customer_service;
 pub mod depot_service;
 pub mod jwt;
 pub mod password;

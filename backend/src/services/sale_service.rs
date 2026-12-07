@@ -1,4 +1,4 @@
-//! Ventes POS comptant : une seule transaction pour numérotation, sorties de stock
+//! Ventes POS (comptant ou à crédit) : une seule transaction pour numérotation, sorties de stock
 //! (déconditionnement compris), lignes, paiements et réponse idempotente.
 use chrono::{Datelike, Utc};
 use rust_decimal::Decimal;
@@ -25,7 +25,7 @@ use crate::{
         stock_repo::PackagingInfo,
     },
     services::{
-        cash_service,
+        cash_service, customer_service,
         stock_service::{self, MoveCtx, Valuation},
     },
     state::AppState,
@@ -94,6 +94,15 @@ pub fn net_cash(payments: &[(PaymentMethod, Decimal)], change_due: Decimal) -> D
         - change_due
 }
 
+/// Part de la vente portée au compte client.
+pub fn credit_total(payments: &[(PaymentMethod, Decimal)]) -> Decimal {
+    payments
+        .iter()
+        .filter(|(m, _)| *m == PaymentMethod::Credit)
+        .map(|(_, a)| *a)
+        .sum()
+}
+
 fn validate_payments(payments: &[CreatePayment]) -> AppResult<Vec<(PaymentMethod, Decimal)>> {
     if payments.len() > MAX_PAYMENTS {
         return Err(AppError::BadRequest(format!(
@@ -145,6 +154,12 @@ pub async fn create(
         discounts.push(d);
     }
     let payments = validate_payments(&req.payments)?;
+    let credit = credit_total(&payments);
+    if credit > Decimal::ZERO && req.customer_id.is_none() {
+        return Err(AppError::BadRequest(
+            "customer_id obligatoire pour une vente à crédit".into(),
+        ));
+    }
     let notes = req
         .notes
         .as_deref()
@@ -237,6 +252,7 @@ pub async fn create(
             change_due,
             stock_operation_id: operation_id,
             notes: notes.as_deref(),
+            customer_id: req.customer_id,
         },
     )
     .await?;
@@ -290,6 +306,14 @@ pub async fn create(
         .await?;
     }
     repo::set_cost_total(&mut tx, sale_id, cost_total).await?;
+    // Ordre des verrous : stock → client → caisse (identique à l'annulation et aux règlements).
+    if let Some(customer_id) = req.customer_id {
+        let customer = customer_service::lock_for_sale(&mut tx, customer_id).await?;
+        if credit > Decimal::ZERO {
+            customer_service::charge_sale(&mut tx, &customer, depot_id, sale_id, auth.id(), credit)
+                .await?;
+        }
+    }
     // Espèces nettes (payé en espèces − monnaie rendue) : session de caisse du vendeur obligatoire.
     if net_cash > Decimal::ZERO {
         let session =
@@ -314,7 +338,7 @@ pub async fn create(
 
 /// Annulation : remet en stock chaque ligne stockée dans son conditionnement d'origine,
 /// valorisée à son coût d'origine exact (`cost_amount`), et journalise l'action.
-/// Le remboursement des paiements relève de la caisse (module à venir).
+/// Espèces remboursées depuis la caisse de l'annulateur ; part à crédit recréditée au client.
 pub async fn cancel(
     state: &AppState,
     auth: &AuthUser,
@@ -392,6 +416,26 @@ pub async fn cancel(
         .filter(|p| p.method == PaymentMethod::Cash.as_str())
         .map(|p| (PaymentMethod::Cash, p.amount))
         .collect();
+    let credit = before
+        .payments
+        .iter()
+        .filter(|p| p.method == PaymentMethod::Credit.as_str())
+        .map(|p| p.amount)
+        .sum::<Decimal>();
+    if let Some(customer_id) = before.sale.customer_id
+        && credit > Decimal::ZERO
+    {
+        customer_service::reverse_sale(
+            &mut tx,
+            customer_id,
+            depot_id,
+            id,
+            auth.id(),
+            credit,
+            &reason,
+        )
+        .await?;
+    }
     let refund = net_cash(&cash_paid, before.sale.change_due);
     if refund > Decimal::ZERO {
         cash_service::record_refund(&mut tx, auth.id(), depot_id, id, refund, &reason).await?;

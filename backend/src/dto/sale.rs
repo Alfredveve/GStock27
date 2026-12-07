@@ -15,6 +15,9 @@ pub struct CreateSale {
     pub idempotency_key: String,
     #[serde(default = "default_price_type")]
     pub price_type: PriceType,
+    /// Client (obligatoire pour un paiement `credit`).
+    #[serde(default)]
+    pub customer_id: Option<Uuid>,
     pub lines: Vec<CreateSaleLine>,
     pub payments: Vec<CreatePayment>,
     pub notes: Option<String>,
