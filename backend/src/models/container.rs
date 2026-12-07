@@ -1,0 +1,90 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Emballage consigné (casier, bouteille consignée…).
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Container {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    /// Valeur de consigne d'une unité.
+    pub deposit_price: Decimal,
+    pub is_active: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+/// Ligne de composition : `quantity` emballages contenus dans un conditionnement.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct CompositionItem {
+    pub packaging_id: Uuid,
+    pub container_id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub quantity: i32,
+}
+
+/// Solde d'un emballage (vides au dépôt ou détenus/dus par un tiers), valorisé à la consigne.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ContainerBalance {
+    pub container_id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub quantity: i64,
+    pub deposit_price: Decimal,
+    /// quantity × deposit_price (exact).
+    pub deposit_value: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ContainerMovement {
+    pub id: i64,
+    pub operation_id: Uuid,
+    pub depot_id: Uuid,
+    pub container_id: Uuid,
+    pub movement_type: String,
+    pub empty_delta: i64,
+    pub party_delta: i64,
+    pub customer_id: Option<Uuid>,
+    pub supplier_id: Option<Uuid>,
+    pub reference_type: Option<String>,
+    pub reference_id: Option<String>,
+    pub user_id: Uuid,
+    pub reason: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ContainerMovementType {
+    CustomerOut,
+    CustomerReturn,
+    SupplierIn,
+    SupplierReturn,
+    Adjustment,
+}
+
+impl ContainerMovementType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CustomerOut => "customer_out",
+            Self::CustomerReturn => "customer_return",
+            Self::SupplierIn => "supplier_in",
+            Self::SupplierReturn => "supplier_return",
+            Self::Adjustment => "adjustment",
+        }
+    }
+
+    /// (variation des vides du dépôt, variation du solde du tiers) pour `n` > 0.
+    /// L'ajustement est signé par l'appelant (`n` peut être négatif).
+    pub fn deltas(self, n: i64) -> (i64, i64) {
+        match self {
+            Self::CustomerOut | Self::SupplierIn => (0, n),
+            Self::CustomerReturn => (n, -n),
+            Self::SupplierReturn => (-n, -n),
+            Self::Adjustment => (n, 0),
+        }
+    }
+}

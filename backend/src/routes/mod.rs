@@ -129,6 +129,31 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/inventories/{id}/cancel",
             post(handlers::inventories::cancel),
+        )
+        .route(
+            "/containers",
+            get(handlers::containers::list).post(handlers::containers::create),
+        )
+        .route("/containers/{id}", patch(handlers::containers::update))
+        .route(
+            "/products/{id}/packagings/{packaging_id}/containers",
+            get(handlers::containers::get_composition).put(handlers::containers::set_composition),
+        )
+        .route(
+            "/depots/{id}/containers",
+            get(handlers::containers::depot_balances),
+        )
+        .route(
+            "/depots/{id}/containers/movements",
+            get(handlers::containers::movements).post(handlers::containers::operate),
+        )
+        .route(
+            "/customers/{id}/containers",
+            get(handlers::containers::customer_balances),
+        )
+        .route(
+            "/suppliers/{id}/containers",
+            get(handlers::containers::supplier_balances),
         );
 
     Router::new()

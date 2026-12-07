@@ -1,0 +1,122 @@
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+    http::StatusCode,
+};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::{
+    dto::{
+        common::Page,
+        container::{
+            BalancesResponse, ContainerListParams, ContainerMovementParams, ContainerOperation,
+            CreateContainer, SetComposition, UpdateContainer,
+        },
+    },
+    errors::AppResult,
+    extract::AppJson,
+    middleware::auth::AuthUser,
+    models::container::{CompositionItem, Container, ContainerMovement},
+    services::container_service as svc,
+    state::AppState,
+};
+
+/// GET /api/v1/containers?include_inactive
+pub async fn list(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Query(p): Query<ContainerListParams>,
+) -> AppResult<Json<Vec<Container>>> {
+    svc::list(&state, p).await.map(Json)
+}
+
+/// POST /api/v1/containers — Admin/Superuser.
+pub async fn create(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppJson(req): AppJson<CreateContainer>,
+) -> AppResult<(StatusCode, Json<Container>)> {
+    let c = svc::create(&state, &auth, req).await?;
+    Ok((StatusCode::CREATED, Json(c)))
+}
+
+/// PATCH /api/v1/containers/{id} — Admin/Superuser ; prix de consigne audité.
+pub async fn update(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    AppJson(req): AppJson<UpdateContainer>,
+) -> AppResult<Json<Container>> {
+    svc::update(&state, &auth, id, req).await.map(Json)
+}
+
+/// GET /api/v1/products/{id}/packagings/{packaging_id}/containers
+pub async fn get_composition(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path((product_id, packaging_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<Vec<CompositionItem>>> {
+    svc::get_composition(&state, product_id, packaging_id)
+        .await
+        .map(Json)
+}
+
+/// PUT /api/v1/products/{id}/packagings/{packaging_id}/containers — Admin/Superuser.
+pub async fn set_composition(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((product_id, packaging_id)): Path<(Uuid, Uuid)>,
+    AppJson(req): AppJson<SetComposition>,
+) -> AppResult<Json<Vec<CompositionItem>>> {
+    svc::set_composition(&state, &auth, product_id, packaging_id, req)
+        .await
+        .map(Json)
+}
+
+/// GET /api/v1/depots/{id}/containers — vides présents au dépôt.
+pub async fn depot_balances(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+) -> AppResult<Json<BalancesResponse>> {
+    svc::depot_balances(&state, &auth, depot_id).await.map(Json)
+}
+
+/// GET /api/v1/depots/{id}/containers/movements?container_id&limit&offset
+pub async fn movements(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    Query(p): Query<ContainerMovementParams>,
+) -> AppResult<Json<Page<ContainerMovement>>> {
+    svc::movements(&state, &auth, depot_id, p).await.map(Json)
+}
+
+/// POST /api/v1/depots/{id}/containers/movements — opération idempotente.
+pub async fn operate(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    AppJson(req): AppJson<ContainerOperation>,
+) -> AppResult<Json<Value>> {
+    svc::operate(&state, &auth, depot_id, req).await.map(Json)
+}
+
+/// GET /api/v1/customers/{id}/containers — emballages détenus par le client.
+pub async fn customer_balances(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<BalancesResponse>> {
+    svc::customer_balances(&state, id).await.map(Json)
+}
+
+/// GET /api/v1/suppliers/{id}/containers — emballages dus au fournisseur.
+pub async fn supplier_balances(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<BalancesResponse>> {
+    svc::supplier_balances(&state, id).await.map(Json)
+}
