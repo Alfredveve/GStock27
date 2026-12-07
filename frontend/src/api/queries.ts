@@ -27,7 +27,11 @@ import type {
   Packaging,
   Page,
   PaymentMethod,
+  PriceType,
   Product,
+  Quote,
+  QuoteResponse,
+  QuoteStatus,
   SaleResponse,
   SaleStatus,
   SaleSummary,
@@ -356,6 +360,91 @@ export function useCancelSale(id: string) {
       for (const k of [['sales'], ['stock'], ['customers'], ['dashboard'], ['reports'], ['cash-session'], ['cash-sessions']]) {
         qc.invalidateQueries({ queryKey: k })
       }
+    },
+  })
+}
+
+// ---------------------------------------- Devis ----------------------------------------
+
+export type QuoteFilterStatus = QuoteStatus | 'expired'
+
+export function useQuotes(depotId: string | null, f: { status?: QuoteFilterStatus; q?: string }) {
+  return useInfiniteQuery({
+    queryKey: ['quotes', depotId ?? '', f],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<Quote>>(`/depots/${depotId}/quotes`, {
+        status: f.status,
+        q: f.q || undefined,
+        limit: SALES_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    enabled: !!depotId,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useQuote(id: string | undefined) {
+  return useQuery({
+    queryKey: ['quote', id ?? ''],
+    queryFn: () => api.get<QuoteResponse>(`/quotes/${id}`),
+    enabled: !!id,
+  })
+}
+
+export interface CreateQuoteInput {
+  idempotency_key: string
+  price_type: PriceType
+  customer_id?: string
+  valid_until: string
+  lines: { packaging_id: string; quantity: number; discount?: string }[]
+  notes?: string
+}
+
+export function useCreateQuote(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreateQuoteInput) => api.post<QuoteResponse>(`/depots/${depotId}/quotes`, body),
+    onSuccess: (q) => {
+      qc.setQueryData(['quote', q.id], q)
+      qc.invalidateQueries({ queryKey: ['quotes'] })
+    },
+  })
+}
+
+export function useCancelQuote(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) => api.post<QuoteResponse>(`/quotes/${id}/cancel`, { reason }),
+    onSuccess: (q) => {
+      qc.setQueryData(['quote', id], q)
+      qc.invalidateQueries({ queryKey: ['quotes'] })
+    },
+  })
+}
+
+export interface ConvertQuoteInput {
+  idempotency_key: string
+  customer_id?: string
+  payments: { method: PaymentMethod; amount: string }[]
+  containers_returned: { container_id: string; quantity: number }[]
+}
+
+/** Transformation en vente aux prix du devis (mêmes effets qu'une vente POS). */
+export function useConvertQuote(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ quoteId, ...body }: ConvertQuoteInput & { quoteId: string }) =>
+      api.post<SaleResponse>(`/quotes/${quoteId}/convert`, body),
+    onSuccess: (_, v) => {
+      qc.invalidateQueries({ queryKey: ['quote', v.quoteId] })
+      qc.invalidateQueries({ queryKey: ['quotes'] })
+      qc.invalidateQueries({ queryKey: posKeys.session })
+      qc.invalidateQueries({ queryKey: posKeys.stock(depotId ?? '') })
+      qc.invalidateQueries({ queryKey: ['customers'] })
+      qc.invalidateQueries({ queryKey: ['sales'] })
     },
   })
 }

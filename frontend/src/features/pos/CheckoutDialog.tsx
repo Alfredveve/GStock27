@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import { Banknote, CreditCard, Landmark, NotebookPen, Plus, Smartphone, Trash2, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useState } from 'react'
-import { useCreateSale } from '../../api/queries'
+import { useConvertQuote, useCreateSale } from '../../api/queries'
 import type { PaymentMethod, SaleResponse } from '../../api/types'
 import { Button, ErrorBox } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
@@ -60,7 +60,10 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
   const depotId = useAuth((s) => s.depotId)
   const cart = useCart()
   const sum = useCartSummary()
-  const sale = useCreateSale(depotId)
+  const create = useCreateSale(depotId)
+  const convert = useConvertQuote(depotId)
+  // Devis chargé : transformation aux prix du devis, sinon vente POS.
+  const sale = cart.quote ? convert : create
   const due = sum.due ?? '0'
   const [rows, setRows] = useState<Row[]>([{ id: 1, method: 'cash', input: due }])
   const nextId = Math.max(0, ...rows.map((r) => r.id)) + 1
@@ -87,7 +90,25 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
 
   const submit = () => {
     if (!result.ok || overLimit) return
-    sale.mutate(
+    const payments = entries.map((e) => ({ method: e.method, amount: e.amount ?? '0' }))
+    const containers_returned = Object.entries(cart.returned).map(([container_id, quantity]) => ({
+      container_id,
+      quantity,
+    }))
+    if (cart.quote) {
+      convert.mutate(
+        {
+          quoteId: cart.quote.id,
+          idempotency_key: cart.idempotencyKey,
+          customer_id: cart.customer?.id,
+          payments,
+          containers_returned,
+        },
+        { onSuccess: onDone },
+      )
+      return
+    }
+    create.mutate(
       {
         idempotency_key: cart.idempotencyKey,
         price_type: cart.priceType,
@@ -97,11 +118,8 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
           quantity: l.quantity,
           ...(isZero(l.discount) ? {} : { discount: l.discount }),
         })),
-        payments: entries.map((e) => ({ method: e.method, amount: e.amount ?? '0' })),
-        containers_returned: Object.entries(cart.returned).map(([container_id, quantity]) => ({
-          container_id,
-          quantity,
-        })),
+        payments,
+        containers_returned,
       },
       { onSuccess: onDone },
     )

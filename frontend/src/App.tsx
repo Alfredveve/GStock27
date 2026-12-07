@@ -29,6 +29,9 @@ import { ProductPage } from './pages/ProductPage'
 import { PosPage } from './pages/PosPage'
 import { SaleDetailPage } from './pages/SaleDetailPage'
 import { SalesPage } from './pages/SalesPage'
+import { NewQuotePage } from './pages/NewQuotePage'
+import { QuoteDetailPage } from './pages/QuoteDetailPage'
+import { QuotesPage } from './pages/QuotesPage'
 import { isAdmin, isManager, useAuth } from './stores/auth'
 
 // Recharts n'est chargé que pour le tableau de bord (caisse mobile plus légère).
@@ -73,6 +76,9 @@ const router = createBrowserRouter([
           { path: 'cash/:id', element: <CashSessionPage /> },
           { path: 'sales', element: <SalesPage /> },
           { path: 'sales/:id', element: <SaleDetailPage /> },
+          { path: 'quotes', element: <QuotesPage /> },
+          { path: 'quotes/new', element: <NewQuotePage /> },
+          { path: 'quotes/:id', element: <QuoteDetailPage /> },
           { path: 'customers', element: <CustomersPage /> },
           { path: 'stock', element: <StockPage /> },
           { path: 'containers', element: <ContainersPage /> },

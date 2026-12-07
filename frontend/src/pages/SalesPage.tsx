@@ -34,7 +34,7 @@ function periodStart(p: Period): string | undefined {
   return d.toISOString()
 }
 
-function Chips<T extends string>({
+export function Chips<T extends string>({
   label,
   value,
   options,

@@ -7,6 +7,7 @@ pub mod depot_repo;
 pub mod idempotency_repo;
 pub mod inventory_repo;
 pub mod purchase_repo;
+pub mod quote_repo;
 pub mod report_repo;
 pub mod sale_repo;
 pub mod sale_return_repo;

@@ -8,6 +8,7 @@ pub mod depots;
 pub mod health;
 pub mod inventories;
 pub mod purchases;
+pub mod quotes;
 pub mod reports;
 pub mod sale_returns;
 pub mod sales;

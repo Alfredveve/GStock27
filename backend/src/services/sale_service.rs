@@ -24,13 +24,14 @@ use crate::{
     repositories::{
         audit_repo::{self, AuditEntry},
         idempotency_repo::{self, Claim},
+        quote_repo,
         sale_repo::{self as repo, NewLine, NewSale, SaleFilter, SellablePackaging},
         stock_repo::PackagingInfo,
     },
     services::{
         cash_service,
         container_service::{self, ApplyCtx, ContainerDelta, Party},
-        customer_service,
+        customer_service, quote_service,
         stock_service::{self, MoveCtx, Valuation},
     },
     state::AppState,
@@ -187,6 +188,18 @@ pub async fn create(
     depot_id: Uuid,
     req: CreateSale,
 ) -> AppResult<(bool, Value)> {
+    create_inner(state, auth, depot_id, req, None).await
+}
+
+/// Vente POS, ou transformation d'un devis (`quote_id`) : prix et remises du devis, verrouillé
+/// et marqué transformé dans la même transaction.
+pub(crate) async fn create_inner(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+    req: CreateSale,
+    quote_id: Option<Uuid>,
+) -> AppResult<(bool, Value)> {
     auth.ensure_depot_access(state, depot_id).await?;
 
     let key = req.idempotency_key.trim();
@@ -229,9 +242,14 @@ pub async fn create(
     let (ret_direct, ret_packaged) =
         container_service::split_lines(&req.containers_returned, false)?;
 
-    let request = json!({ "depot_id": depot_id, "body": &req });
+    let request = json!({ "depot_id": depot_id, "quote_id": quote_id, "body": &req });
+    let scope = if quote_id.is_some() {
+        "quote.convert"
+    } else {
+        "sale.create"
+    };
     let mut tx = state.db.begin().await?;
-    match idempotency_repo::claim(&mut tx, auth.id(), key, "sale.create", &request).await? {
+    match idempotency_repo::claim(&mut tx, auth.id(), key, scope, &request).await? {
         Claim::New => {}
         Claim::Replay(Some(stored)) => return Ok((false, stored)),
         Claim::Replay(None) => {
@@ -241,6 +259,10 @@ pub async fn create(
         }
     }
     stock_service::ensure_active_depot(&mut tx, depot_id).await?;
+    let frozen = match quote_id {
+        Some(id) => Some(quote_service::lock_for_sale(&mut tx, id, depot_id, &req).await?),
+        None => None,
+    };
 
     // Prix catalogue (aucune saisie libre de prix au POS).
     let ids: Vec<Uuid> = req.lines.iter().map(|l| l.packaging_id).collect();
@@ -270,11 +292,23 @@ pub async fn create(
                 pk.name
             )));
         }
-        let unit_price = match req.price_type {
-            PriceType::Retail => pk.price_retail,
-            PriceType::Wholesale => pk.price_wholesale,
-        }
-        .ok_or_else(|| AppError::BadRequest(format!("prix non défini pour : {}", pk.name)))?;
+        let (unit_price, discount) = match &frozen {
+            // Devis : prix et remise garantis (remise déjà accordée par un Admin/Superuser).
+            Some(f) => f
+                .get(i)
+                .copied()
+                .ok_or_else(|| AppError::Internal("ligne de devis manquante".into()))?,
+            None => (
+                match req.price_type {
+                    PriceType::Retail => pk.price_retail,
+                    PriceType::Wholesale => pk.price_wholesale,
+                }
+                .ok_or_else(|| {
+                    AppError::BadRequest(format!("prix non défini pour : {}", pk.name))
+                })?,
+                discount,
+            ),
+        };
         let total = line_total(unit_price, l.quantity, discount)?;
         subtotal = subtotal
             .checked_add(total + discount)
@@ -350,6 +384,9 @@ pub async fn create(
     .await?;
     for c in &mut containers {
         c.sale_id = sale_id;
+    }
+    if let Some(id) = quote_id {
+        quote_repo::mark_converted(&mut tx, id, sale_id, auth.id()).await?;
     }
 
     // Sorties de stock par produit (ordre déterministe → pas d'interblocage entre POS).

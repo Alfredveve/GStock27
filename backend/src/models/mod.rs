@@ -6,6 +6,7 @@ pub mod customer;
 pub mod depot;
 pub mod inventory;
 pub mod purchase;
+pub mod quote;
 pub mod report;
 pub mod sale;
 pub mod sale_return;

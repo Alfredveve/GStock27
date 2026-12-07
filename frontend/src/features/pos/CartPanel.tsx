@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Package, Percent, Trash2 } from 'lucide-react'
+import { FileText, Package, Percent, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Stepper } from '../../components/Stepper'
 import { Button } from '../../components/ui'
@@ -53,8 +53,13 @@ function DiscountEditor({ line }: { line: CartLine }) {
   )
 }
 
-export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
+/**
+ * Panier : `sale` = encaissement (POS), `quote` = création de devis (sans emballages ni consigne).
+ * Un devis chargé (transformation) fige lignes, prix, remises et type de prix.
+ */
+export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => void; mode?: 'sale' | 'quote' }) {
   const lines = useCart((s) => s.lines)
+  const quote = useCart((s) => s.quote)
   const priceType = useCart((s) => s.priceType)
   const customer = useCart((s) => s.customer)
   const setPriceType = useCart((s) => s.setPriceType)
@@ -64,11 +69,26 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
   const sum = useCartSummary()
   const manager = isManager(useAuth((s) => s.user))
 
+  const isQuote = mode === 'quote'
+  const frozen = quote !== null
   const canCheckout =
-    lines.length > 0 && sum.total !== null && !sum.returnedInvalid && !sum.containersLoading
+    lines.length > 0 &&
+    sum.total !== null &&
+    (isQuote ? !frozen : !sum.returnedInvalid && !sum.containersLoading)
 
   return (
     <div className="flex h-full flex-col gap-3">
+      {frozen && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-brand-200 bg-brand-50 p-2 text-sm">
+          <p className="flex min-w-0 items-center gap-2 text-brand-800">
+            <FileText className="size-4 shrink-0" aria-hidden />
+            <span>Devis {quote.number}<br /><span className="text-xs">prix garantis</span></span>
+          </p>
+          <Button variant="ghost" onClick={clear}>
+            Abandonner
+          </Button>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2">
         <div role="group" aria-label="Type de prix" className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
           {(['retail', 'wholesale'] as const).map((t) => (
@@ -76,6 +96,7 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
               key={t}
               type="button"
               aria-pressed={priceType === t}
+              disabled={frozen}
               onClick={() => setPriceType(t)}
               className={clsx(
                 'min-h-9 rounded-md px-3 text-sm',
@@ -86,7 +107,7 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
             </button>
           ))}
         </div>
-        {lines.length > 0 && (
+        {lines.length > 0 && !frozen && (
           <Button variant="ghost" onClick={clear} aria-label="Vider le panier">
             <Trash2 className="size-4" aria-hidden /> Vider
           </Button>
@@ -130,19 +151,23 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
                 <p className="mt-1 text-xs text-red-600">Remise invalide (supérieure au montant ou trop de décimales).</p>
               )}
               <div className="mt-2 flex items-center justify-between gap-2">
-                {manager ? <DiscountEditor line={l} /> : <span />}
-                <Stepper
-                  label={`quantité ${l.productName} ${l.packagingName}`}
-                  value={l.quantity}
-                  onChange={(v) => setQuantity(l.packagingId, v)}
-                />
+                {manager && !frozen ? <DiscountEditor line={l} /> : <span />}
+                {frozen ? (
+                  <span className="text-sm text-slate-600 tabular-nums">× {l.quantity}</span>
+                ) : (
+                  <Stepper
+                    label={`quantité ${l.productName} ${l.packagingName}`}
+                    value={l.quantity}
+                    onChange={(v) => setQuantity(l.packagingId, v)}
+                  />
+                )}
               </div>
             </li>
           )
         })}
       </ul>
 
-      {sum.flows.length > 0 && (
+      {!isQuote && sum.flows.length > 0 && (
         <section className="rounded-lg border border-slate-200 bg-white p-2">
           <h3 className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600 uppercase">
             <Package className="size-3.5" aria-hidden /> Emballages — vides rendus
@@ -173,7 +198,7 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
           )}
         </section>
       )}
-      {sum.containersError && (
+      {!isQuote && sum.containersError && (
         <p className="text-xs text-amber-700">Consignes indisponibles : le montant final sera calculé par le serveur.</p>
       )}
 
@@ -188,19 +213,24 @@ export function CartPanel({ onCheckout }: { onCheckout: () => void }) {
           <dt className="text-slate-600">Marchandise (net)</dt>
           <dd className="tabular-nums">{sum.total === null ? '—' : formatMoney(sum.total)}</dd>
         </div>
-        {!isZero(sum.deposit) && (
+        {!isQuote && !isZero(sum.deposit) && (
           <div className="flex justify-between">
             <dt className="text-slate-600">Consigne</dt>
             <dd className="tabular-nums">{formatMoney(sum.deposit)}</dd>
           </div>
         )}
         <div className="flex justify-between text-lg font-semibold">
-          <dt>À payer</dt>
-          <dd className="tabular-nums">{sum.due === null ? '—' : formatMoney(sum.due)}</dd>
+          <dt>{isQuote ? 'Total du devis' : 'À payer'}</dt>
+          <dd className="tabular-nums">
+            {(isQuote ? sum.total : sum.due) === null ? '—' : formatMoney((isQuote ? sum.total : sum.due) ?? '0')}
+          </dd>
         </div>
       </dl>
+      {isQuote && frozen && (
+        <p className="text-xs text-amber-700">Un devis est en cours de transformation : abandonnez-le pour en créer un nouveau.</p>
+      )}
       <Button onClick={onCheckout} disabled={!canCheckout} className="min-h-12 w-full text-base">
-        Encaisser
+        {isQuote ? 'Créer le devis' : 'Encaisser'}
       </Button>
     </div>
   )

@@ -314,6 +314,52 @@ export interface SaleResponse {
   }[]
 }
 
+export type QuoteStatus = 'open' | 'converted' | 'cancelled'
+
+export interface Quote {
+  id: string
+  depot_id: string
+  number: string
+  user_id: string
+  customer_id: string | null
+  price_type: PriceType
+  status: QuoteStatus
+  /** Dernier jour de validité (AAAA-MM-JJ, inclus). */
+  valid_until: string
+  subtotal: string
+  discount_total: string
+  total: string
+  notes: string | null
+  sale_id: string | null
+  closed_at: string | null
+  cancel_reason: string | null
+  created_at: string
+  /** Ouvert et validité dépassée. */
+  expired: boolean
+  user_name: string
+  customer_name: string | null
+  closed_by_name: string | null
+  sale_number: string | null
+}
+
+export interface QuoteLine {
+  id: string
+  line_no: number
+  product_id: string
+  packaging_id: string
+  quantity: number
+  unit_price: string
+  discount: string
+  line_total: string
+  product_name: string
+  packaging_name: string
+  units_per_package: number
+}
+
+export interface QuoteResponse extends Quote {
+  lines: QuoteLine[]
+}
+
 export interface CreateSale {
   idempotency_key: string
   price_type: PriceType
