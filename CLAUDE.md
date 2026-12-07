@@ -3,10 +3,9 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## 0. Commandes
-> État : dépôt vide (non encore scaffoldé). Mettre à jour cette section dès la création de `/backend` et `/frontend`.
-- **Base dev :** `docker run -d --name gstock27-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=gstock27 -p 5432:5432 postgres:17` ; `DATABASE_URL=postgres://postgres:postgres@localhost:5432/gstock27` dans `backend/.env`.
-- **Backend (`cd backend`) :** `sqlx migrate run` · `cargo run` · `cargo test` · test unique : `cargo test <nom_du_test>` · `cargo clippy -- -D warnings` · `cargo fmt` · `cargo sqlx prepare` (cache hors-ligne des requêtes `query!`).
-- **Frontend (`cd frontend`) :** `npm run dev` · `npm run build` · `npm run lint` · test unique : `npx vitest run <fichier>`.
+- **Base dev :** PostgreSQL 18 installé localement (pas de Docker). Copier `backend/.env.example` en `backend/.env` et ajuster `DATABASE_URL`.
+- **Backend (`cd backend`) :** `cargo run` (port par défaut 8081 ; 8080 est occupé sur ce poste) (applique les migrations `migrations/` au démarrage via `sqlx::migrate!`) · `cargo test` · test unique : `cargo test <nom_du_test>` · `cargo clippy --all-targets -- -D warnings` · `cargo fmt`. Les tests d'intégration (`tests/`) passent le routeur via `tower::ServiceExt::oneshot` avec `routes::router(AppState)`.
+- **Frontend (`cd frontend`, non encore créé) :** `npm run dev` · `npm run build` · `npm run lint` · test unique : `npx vitest run <fichier>`.
 
 ## 1. Contexte & Architecture
 **GStock27** : logiciel de gestion commerciale multi-clients (Web, Mobile, Desktop) pour dépôt de boissons (alcoolisées et non alcoolisées).
