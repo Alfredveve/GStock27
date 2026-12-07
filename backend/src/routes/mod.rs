@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    routing::{get, post, put},
+    routing::{get, patch, post, put},
 };
 use tower_http::trace::TraceLayer;
 
@@ -28,7 +28,31 @@ pub fn router(state: AppState) -> Router {
             "/users/{id}",
             get(handlers::users::get).patch(handlers::users::update),
         )
-        .route("/users/{id}/password", put(handlers::users::reset_password));
+        .route("/users/{id}/password", put(handlers::users::reset_password))
+        .route(
+            "/categories",
+            get(handlers::catalog::list_categories).post(handlers::catalog::create_category),
+        )
+        .route(
+            "/categories/{id}",
+            patch(handlers::catalog::update_category),
+        )
+        .route(
+            "/products",
+            get(handlers::catalog::list_products).post(handlers::catalog::create_product),
+        )
+        .route(
+            "/products/{id}",
+            get(handlers::catalog::get_product).patch(handlers::catalog::update_product),
+        )
+        .route(
+            "/products/{id}/packagings",
+            post(handlers::catalog::add_packaging),
+        )
+        .route(
+            "/products/{id}/packagings/{packaging_id}",
+            patch(handlers::catalog::update_packaging),
+        );
 
     Router::new()
         .nest("/api/v1", v1)

@@ -1,91 +1,13 @@
 //! Tests sur base réelle : `#[sqlx::test]` crée une base jetable par test (DATABASE_URL depuis .env)
 //! et applique `migrations/`.
-use axum::{
-    Router,
-    body::Body,
-    http::{Method, Request, StatusCode, header},
-};
-use gstock27_backend::{
-    models::user::Role,
-    repositories::user_repo,
-    routes,
-    services::{jwt::JwtKeys, password},
-    state::AppState,
-};
-use http_body_util::BodyExt;
+mod common;
+
+use axum::http::{Method, StatusCode};
+use common::{Ctx, R, id_of};
+use gstock27_backend::models::user::Role;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use std::sync::Arc;
-use tower::ServiceExt;
 use uuid::Uuid;
-
-type R<T = ()> = Result<T, Box<dyn std::error::Error>>;
-
-struct Ctx {
-    app: Router,
-    jwt: Arc<JwtKeys>,
-    db: PgPool,
-}
-
-impl Ctx {
-    fn new(db: PgPool) -> R<Self> {
-        let jwt = Arc::new(JwtKeys::new("0123456789abcdef0123456789abcdef", 5)?);
-        let app = routes::router(AppState {
-            db: db.clone(),
-            jwt: jwt.clone(),
-        });
-        Ok(Self { app, jwt, db })
-    }
-
-    /// Crée un utilisateur en base et renvoie (id, jeton).
-    async fn user(&self, username: &str, role: Role) -> R<(Uuid, String)> {
-        let hash = password::hash("motdepasse1".into()).await?;
-        let mut conn = self.db.acquire().await?;
-        let id = user_repo::insert(&mut conn, username, username, &hash, role).await?;
-        Ok((id, self.jwt.issue(id)?))
-    }
-
-    async fn call(
-        &self,
-        method: Method,
-        uri: &str,
-        token: &str,
-        body: Option<Value>,
-    ) -> R<(StatusCode, Value)> {
-        let mut req = Request::builder()
-            .method(method)
-            .uri(format!("/api/v1{uri}"))
-            .header(header::AUTHORIZATION, format!("Bearer {token}"));
-        let body = match body {
-            Some(b) => {
-                req = req.header(header::CONTENT_TYPE, "application/json");
-                Body::from(serde_json::to_vec(&b)?)
-            }
-            None => Body::empty(),
-        };
-        let res = self.app.clone().oneshot(req.body(body)?).await?;
-        let status = res.status();
-        let bytes = res.into_body().collect().await?.to_bytes();
-        let json = if bytes.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_slice(&bytes)?
-        };
-        Ok((status, json))
-    }
-
-    async fn audit_actions(&self) -> R<Vec<String>> {
-        Ok(
-            sqlx::query_scalar("SELECT action FROM audit_logs ORDER BY id")
-                .fetch_all(&self.db)
-                .await?,
-        )
-    }
-}
-
-fn id_of(v: &Value) -> R<Uuid> {
-    Ok(v["id"].as_str().ok_or("id manquant")?.parse()?)
-}
 
 #[sqlx::test]
 async fn depot_crud_as_admin(db: PgPool) -> R {

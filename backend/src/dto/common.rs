@@ -43,3 +43,102 @@ pub fn required_text(field: &str, value: &str, max: usize) -> crate::errors::App
     }
     Ok(v.to_string())
 }
+
+/// Champ PATCH « effaçable » : absent → `None`, `null` → `Some(None)`, valeur → `Some(Some(v))`.
+/// À utiliser avec `#[serde(default, deserialize_with = "double_option")]`.
+pub fn double_option<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
+/// Montants : chaînes JSON uniquement (`"1250.50"`), jamais de nombre JSON (flottant).
+pub mod money {
+    use rust_decimal::Decimal;
+    use serde::{Deserialize, Deserializer, de::Error};
+    use std::str::FromStr;
+
+    use crate::errors::{AppError, AppResult};
+
+    /// Échelle maximale acceptée (au-delà : rejet, jamais d'arrondi silencieux).
+    pub const MAX_SCALE: u32 = 4;
+
+    fn parse<E: Error>(s: &str) -> Result<Decimal, E> {
+        Decimal::from_str(s.trim()).map_err(|_| E::custom(format!("montant invalide : {s:?}")))
+    }
+
+    /// `Option<Decimal>` : absent/`null` → None, `"12.5"` → Some.
+    pub fn opt<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Decimal>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|s| parse(&s))
+            .transpose()
+    }
+
+    /// PATCH : absent → None, `null` → Some(None), `"12.5"` → Some(Some).
+    /// À utiliser avec `#[serde(default, deserialize_with = "money::patch")]`.
+    pub fn patch<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Decimal>>, D::Error> {
+        Ok(Some(opt(d)?))
+    }
+
+    /// Montant ≥ 0 et au plus `MAX_SCALE` décimales significatives.
+    pub fn validate(field: &str, v: Decimal) -> AppResult<Decimal> {
+        let v = v.normalize();
+        if v.is_sign_negative() && !v.is_zero() {
+            return Err(AppError::BadRequest(format!(
+                "{field} doit être positif ou nul"
+            )));
+        }
+        if v.scale() > MAX_SCALE {
+            return Err(AppError::BadRequest(format!(
+                "{field} : {MAX_SCALE} décimales maximum"
+            )));
+        }
+        Ok(v)
+    }
+
+    pub fn validate_opt(field: &str, v: Option<Decimal>) -> AppResult<Option<Decimal>> {
+        v.map(|d| validate(field, d)).transpose()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use serde::Deserialize;
+
+        #[derive(Deserialize)]
+        struct T {
+            #[serde(default, deserialize_with = "opt")]
+            p: Option<Decimal>,
+        }
+
+        #[test]
+        fn accepts_strings_rejects_json_numbers() {
+            let t: Result<T, _> = serde_json::from_str(r#"{"p":"1250.5"}"#);
+            assert_eq!(t.ok().and_then(|t| t.p), Decimal::from_str("1250.5").ok());
+            assert!(serde_json::from_str::<T>(r#"{"p":0.1}"#).is_err());
+            assert!(serde_json::from_str::<T>(r#"{"p":"abc"}"#).is_err());
+            assert!(matches!(
+                serde_json::from_str::<T>(r#"{}"#),
+                Ok(T { p: None })
+            ));
+        }
+
+        #[test]
+        fn validate_scale_and_sign() -> AppResult<()> {
+            assert_eq!(
+                validate(
+                    "p",
+                    Decimal::from_str("1.50000").map_err(|e| AppError::Internal(e.to_string()))?
+                )?
+                .to_string(),
+                "1.5"
+            );
+            assert!(validate("p", Decimal::new(12345, 5)).is_err());
+            assert!(validate("p", Decimal::new(-1, 0)).is_err());
+            assert!(validate("p", Decimal::ZERO).is_ok());
+            Ok(())
+        }
+    }
+}

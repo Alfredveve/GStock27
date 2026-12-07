@@ -1,0 +1,480 @@
+use serde_json::json;
+use std::collections::{HashMap, HashSet};
+use uuid::Uuid;
+
+use crate::{
+    dto::{
+        catalog::{
+            CreateCategory, CreatePackaging, CreateProduct, ProductListParams, ProductResponse,
+            UpdateCategory, UpdatePackaging, UpdateProduct,
+        },
+        common::{DEFAULT_LIMIT, ListParams, MAX_LIMIT, Page, money, required_text},
+    },
+    errors::{AppError, AppResult},
+    middleware::auth::AuthUser,
+    models::{
+        catalog::{Category, Packaging, Product, ProductKind},
+        user::Role,
+    },
+    repositories::{
+        audit_repo::{self, AuditEntry},
+        catalog_repo::{self as repo, NewPackaging, NewProduct, ProductFilter},
+    },
+    state::AppState,
+};
+
+/// Rôles autorisés à modifier le catalogue (prix inclus).
+const CATALOG_WRITERS: &[Role] = &[Role::Admin, Role::Superuser];
+const NAME_MAX: usize = 120;
+const SKU_MAX: usize = 40;
+const BARCODE_MAX: usize = 64;
+
+fn audit<'a>(
+    auth: &AuthUser,
+    action: &'a str,
+    entity_type: &'a str,
+    id: Uuid,
+    old: Option<serde_json::Value>,
+    new: Option<serde_json::Value>,
+) -> AuditEntry<'a> {
+    AuditEntry {
+        user_id: Some(auth.id()),
+        depot_id: None,
+        action,
+        entity_type,
+        entity_id: Some(id.to_string()),
+        old_values: old,
+        new_values: new,
+        reason: None,
+        ip_address: None,
+    }
+}
+
+fn barcode(v: Option<&str>) -> AppResult<Option<String>> {
+    match v.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(s) => required_text("barcode", s, BARCODE_MAX).map(Some),
+    }
+}
+
+/// Échappe `\`, `%`, `_` pour un motif LIKE « contient ».
+fn like_pattern(term: &str) -> String {
+    let escaped = term
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+// ----------------------------- Catégories -----------------------------
+
+pub async fn list_categories(state: &AppState, p: ListParams) -> AppResult<Page<Category>> {
+    let items = repo::list_categories(&state.db, p.updated_since, p.limit(), p.offset()).await?;
+    Ok(Page {
+        items,
+        limit: p.limit(),
+        offset: p.offset(),
+    })
+}
+
+pub async fn create_category(
+    state: &AppState,
+    auth: &AuthUser,
+    req: CreateCategory,
+) -> AppResult<Category> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let name = required_text("name", &req.name, NAME_MAX)?;
+    let mut tx = state.db.begin().await?;
+    let c = repo::insert_category(&mut tx, &name).await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "category.create",
+            "category",
+            c.id,
+            None,
+            Some(json!(c)),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(c)
+}
+
+pub async fn update_category(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    req: UpdateCategory,
+) -> AppResult<Category> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let mut tx = state.db.begin().await?;
+    let old = repo::find_category_for_update(&mut tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("catégorie introuvable".into()))?;
+    let name = match &req.name {
+        Some(n) => required_text("name", n, NAME_MAX)?,
+        None => old.name.clone(),
+    };
+    let saved =
+        repo::update_category(&mut tx, id, &name, req.is_active.unwrap_or(old.is_active)).await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "category.update",
+            "category",
+            id,
+            Some(json!(old)),
+            Some(json!(saved)),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+// ----------------------------- Produits -----------------------------
+
+async fn with_packagings(
+    state: &AppState,
+    products: Vec<Product>,
+) -> AppResult<Vec<ProductResponse>> {
+    let ids: Vec<Uuid> = products.iter().map(|p| p.id).collect();
+    let mut by_product: HashMap<Uuid, Vec<Packaging>> = HashMap::new();
+    for pk in repo::packagings_for(&state.db, &ids).await? {
+        by_product.entry(pk.product_id).or_default().push(pk);
+    }
+    Ok(products
+        .into_iter()
+        .map(|p| {
+            let packagings = by_product.remove(&p.id).unwrap_or_default();
+            ProductResponse {
+                product: p,
+                packagings,
+            }
+        })
+        .collect())
+}
+
+/// Catalogue lisible par tout utilisateur authentifié (POS).
+pub async fn list_products(
+    state: &AppState,
+    p: ProductListParams,
+) -> AppResult<Page<ProductResponse>> {
+    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0).max(0);
+    let term = p.search.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let like = term.map(like_pattern);
+    let products = repo::list_products(
+        &state.db,
+        ProductFilter {
+            updated_since: p.updated_since,
+            like: like.as_deref(),
+            barcode: term,
+            category_id: p.category_id,
+            active: p.active,
+            limit,
+            offset,
+        },
+    )
+    .await?;
+    Ok(Page {
+        items: with_packagings(state, products).await?,
+        limit,
+        offset,
+    })
+}
+
+pub async fn get_product(state: &AppState, id: Uuid) -> AppResult<ProductResponse> {
+    let mut conn = state.db.acquire().await?;
+    let p = repo::find_product(&mut conn, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
+    drop(conn);
+    with_packagings(state, vec![p])
+        .await?
+        .pop()
+        .ok_or_else(|| AppError::Internal("produit perdu".into()))
+}
+
+fn new_packaging<'a>(
+    product_id: Uuid,
+    name: &'a str,
+    barcode: Option<&'a str>,
+    req: &CreatePackaging,
+) -> AppResult<NewPackaging<'a>> {
+    if req.units_per_package < 2 {
+        return Err(AppError::BadRequest(
+            "units_per_package doit être ≥ 2 (l'unité de base a déjà le facteur 1)".into(),
+        ));
+    }
+    Ok(NewPackaging {
+        product_id,
+        name,
+        units_per_package: req.units_per_package,
+        is_base: false,
+        barcode,
+        price_retail: money::validate_opt("price_retail", req.price_retail)?,
+        price_wholesale: money::validate_opt("price_wholesale", req.price_wholesale)?,
+        is_sellable: req.is_sellable.unwrap_or(true),
+        is_purchasable: req.is_purchasable.unwrap_or(true),
+    })
+}
+
+pub async fn create_product(
+    state: &AppState,
+    auth: &AuthUser,
+    req: CreateProduct,
+) -> AppResult<ProductResponse> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let sku = required_text("sku", &req.sku, SKU_MAX)?;
+    let name = required_text("name", &req.name, NAME_MAX)?;
+    let kind = req.kind.unwrap_or(ProductKind::Product);
+    let track_stock = match kind {
+        ProductKind::Service if req.track_stock == Some(true) => {
+            return Err(AppError::BadRequest(
+                "un service ne peut pas être stocké".into(),
+            ));
+        }
+        ProductKind::Service => false,
+        ProductKind::Product => req.track_stock.unwrap_or(true),
+    };
+
+    let base_name = required_text("base_unit.name", &req.base_unit.name, NAME_MAX)?;
+    let base_barcode = barcode(req.base_unit.barcode.as_deref())?;
+    let base_retail = money::validate_opt("base_unit.price_retail", req.base_unit.price_retail)?;
+    let base_wholesale =
+        money::validate_opt("base_unit.price_wholesale", req.base_unit.price_wholesale)?;
+
+    // Normalise et contrôle les doublons de noms avant d'écrire (message clair plutôt qu'un 409 SQL).
+    let mut seen = HashSet::from([base_name.to_lowercase()]);
+    let mut extra = Vec::with_capacity(req.packagings.len());
+    for pk in &req.packagings {
+        let n = required_text("packagings.name", &pk.name, NAME_MAX)?;
+        if !seen.insert(n.to_lowercase()) {
+            return Err(AppError::BadRequest(format!(
+                "conditionnement en double : {n}"
+            )));
+        }
+        extra.push((n, barcode(pk.barcode.as_deref())?, pk));
+    }
+
+    let mut tx = state.db.begin().await?;
+    let product = repo::insert_product(
+        &mut tx,
+        NewProduct {
+            sku: &sku,
+            name: &name,
+            category_id: req.category_id,
+            kind: kind.as_str(),
+            is_alcoholic: req.is_alcoholic.unwrap_or(false),
+            track_stock,
+        },
+    )
+    .await?;
+    let mut packagings = vec![
+        repo::insert_packaging(
+            &mut tx,
+            NewPackaging {
+                product_id: product.id,
+                name: &base_name,
+                units_per_package: 1,
+                is_base: true,
+                barcode: base_barcode.as_deref(),
+                price_retail: base_retail,
+                price_wholesale: base_wholesale,
+                is_sellable: true,
+                is_purchasable: true,
+            },
+        )
+        .await?,
+    ];
+    for (n, bc, pk) in &extra {
+        let np = new_packaging(product.id, n, bc.as_deref(), pk)?;
+        packagings.push(repo::insert_packaging(&mut tx, np).await?);
+    }
+    packagings.sort_by_key(|p| p.units_per_package);
+
+    let resp = ProductResponse {
+        product,
+        packagings,
+    };
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "product.create",
+            "product",
+            resp.product.id,
+            None,
+            Some(json!(resp)),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(resp)
+}
+
+pub async fn update_product(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    req: UpdateProduct,
+) -> AppResult<ProductResponse> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let mut tx = state.db.begin().await?;
+    let old = repo::find_product_for_update(&mut tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
+
+    let mut new = old.clone();
+    if let Some(v) = &req.sku {
+        new.sku = required_text("sku", v, SKU_MAX)?;
+    }
+    if let Some(v) = &req.name {
+        new.name = required_text("name", v, NAME_MAX)?;
+    }
+    if let Some(c) = req.category_id {
+        new.category_id = c;
+    }
+    if let Some(v) = req.is_alcoholic {
+        new.is_alcoholic = v;
+    }
+    if let Some(v) = req.track_stock {
+        if v && old.kind == ProductKind::Service.as_str() {
+            return Err(AppError::BadRequest(
+                "un service ne peut pas être stocké".into(),
+            ));
+        }
+        new.track_stock = v;
+    }
+    if let Some(v) = req.is_active {
+        new.is_active = v;
+    }
+
+    let saved = repo::update_product(&mut tx, &new).await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "product.update",
+            "product",
+            id,
+            Some(json!(old)),
+            Some(json!(saved)),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    get_product(state, id).await
+}
+
+pub async fn add_packaging(
+    state: &AppState,
+    auth: &AuthUser,
+    product_id: Uuid,
+    req: CreatePackaging,
+) -> AppResult<Packaging> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let name = required_text("name", &req.name, NAME_MAX)?;
+    let bc = barcode(req.barcode.as_deref())?;
+    let np = new_packaging(product_id, &name, bc.as_deref(), &req)?;
+
+    let mut tx = state.db.begin().await?;
+    repo::find_product_for_update(&mut tx, product_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
+    let pk = repo::insert_packaging(&mut tx, np).await?;
+    repo::touch_product(&mut tx, product_id).await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "packaging.create",
+            "packaging",
+            pk.id,
+            None,
+            Some(json!(pk)),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(pk)
+}
+
+pub async fn update_packaging(
+    state: &AppState,
+    auth: &AuthUser,
+    product_id: Uuid,
+    id: Uuid,
+    req: UpdatePackaging,
+) -> AppResult<Packaging> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let mut tx = state.db.begin().await?;
+    let old = repo::find_packaging_for_update(&mut tx, product_id, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("conditionnement introuvable".into()))?;
+
+    let mut new = old.clone();
+    if let Some(v) = &req.name {
+        new.name = required_text("name", v, NAME_MAX)?;
+    }
+    if let Some(v) = &req.barcode {
+        new.barcode = barcode(v.as_deref())?;
+    }
+    if let Some(v) = req.price_retail {
+        new.price_retail = money::validate_opt("price_retail", v)?;
+    }
+    if let Some(v) = req.price_wholesale {
+        new.price_wholesale = money::validate_opt("price_wholesale", v)?;
+    }
+    if let Some(v) = req.is_sellable {
+        new.is_sellable = v;
+    }
+    if let Some(v) = req.is_purchasable {
+        new.is_purchasable = v;
+    }
+    if let Some(v) = req.is_active {
+        if !v && old.is_base {
+            return Err(AppError::BadRequest(
+                "l'unité de base ne peut pas être désactivée (désactiver le produit)".into(),
+            ));
+        }
+        new.is_active = v;
+    }
+
+    let saved = repo::update_packaging(&mut tx, &new).await?;
+    repo::touch_product(&mut tx, product_id).await?;
+    let price_changed =
+        old.price_retail != saved.price_retail || old.price_wholesale != saved.price_wholesale;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            if price_changed {
+                "packaging.price_change"
+            } else {
+                "packaging.update"
+            },
+            "packaging",
+            id,
+            Some(json!(old)),
+            Some(json!(saved)),
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(saved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::like_pattern;
+
+    #[test]
+    fn like_pattern_escapes_wildcards() {
+        assert_eq!(like_pattern("50%_a\\b"), "%50\\%\\_a\\\\b%");
+    }
+}
