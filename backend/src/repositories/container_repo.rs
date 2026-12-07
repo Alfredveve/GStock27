@@ -323,6 +323,22 @@ pub async fn insert_movement(
     .await
 }
 
+pub async fn movements_for(
+    conn: &mut PgConnection,
+    reference_type: &str,
+    reference_id: &str,
+) -> Result<Vec<ContainerMovement>, sqlx::Error> {
+    sqlx::query_as::<_, ContainerMovement>(
+        "SELECT id, operation_id, depot_id, container_id, movement_type, empty_delta, party_delta, \
+                customer_id, supplier_id, reference_type, reference_id, user_id, reason, created_at \
+         FROM container_movements WHERE reference_type = $1 AND reference_id = $2 ORDER BY id",
+    )
+    .bind(reference_type)
+    .bind(reference_id)
+    .fetch_all(conn)
+    .await
+}
+
 pub async fn list_movements(
     db: &PgPool,
     depot_id: Uuid,

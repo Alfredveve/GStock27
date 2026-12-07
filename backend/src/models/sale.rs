@@ -65,6 +65,20 @@ pub struct Sale {
     pub cancel_reason: Option<String>,
     pub cash_session_id: Option<Uuid>,
     pub customer_id: Option<Uuid>,
+    /// Consigne d'emballages facturée (vente anonyme), hors total et hors marge.
+    pub deposit_total: Decimal,
+}
+
+/// Emballages d'une vente : partis, rendus en échange, facturés en consigne.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SaleContainer {
+    pub sale_id: Uuid,
+    pub container_id: Uuid,
+    pub quantity_out: i64,
+    pub quantity_returned: i64,
+    pub deposit_quantity: i64,
+    pub deposit_price: Decimal,
+    pub deposit_amount: Decimal,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]

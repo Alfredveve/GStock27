@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    dto::common::money,
-    models::sale::{PaymentMethod, PriceType, Sale, SaleLine, SalePayment},
+    dto::{common::money, container::ContainerOpLine},
+    models::sale::{PaymentMethod, PriceType, Sale, SaleContainer, SaleLine, SalePayment},
 };
 
 /// Vente POS comptant. Idempotente par `idempotency_key` (rejeu offline).
@@ -21,6 +21,10 @@ pub struct CreateSale {
     pub lines: Vec<CreateSaleLine>,
     pub payments: Vec<CreatePayment>,
     pub notes: Option<String>,
+    /// Vides rendus en échange (emballage ou conditionnement). Client identifié : déduits de son
+    /// solde ; vente anonyme : déduits de la consigne facturée (≤ emballages vendus).
+    #[serde(default)]
+    pub containers_returned: Vec<ContainerOpLine>,
 }
 
 fn default_price_type() -> PriceType {
@@ -62,6 +66,7 @@ pub struct SaleResponse {
     pub sale: Sale,
     pub lines: Vec<SaleLine>,
     pub payments: Vec<SalePayment>,
+    pub containers: Vec<SaleContainer>,
 }
 
 #[derive(Debug, Deserialize)]

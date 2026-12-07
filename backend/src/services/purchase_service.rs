@@ -21,6 +21,7 @@ use crate::{
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
+        container::ContainerMovementType,
         purchase::{Purchase, Supplier, SupplierLedgerEntry},
         sale::PaymentMethod,
         stock::MovementType,
@@ -28,6 +29,7 @@ use crate::{
     },
     repositories::{
         audit_repo::{self, AuditEntry},
+        container_repo,
         idempotency_repo::{self, Claim},
         purchase_repo::{
             self as repo, NewEntry, NewLine, NewPurchase, PurchaseFilter, SupplierFilter,
@@ -36,6 +38,7 @@ use crate::{
     },
     services::{
         cash_service,
+        container_service::{self, ApplyCtx, Party},
         stock_service::{self, MoveCtx, Valuation},
     },
     state::AppState,
@@ -344,6 +347,8 @@ pub async fn create(
     let supplier_reference =
         optional_text("supplier_reference", req.supplier_reference.as_deref(), 100)?;
     let notes = optional_text("notes", req.notes.as_deref(), 500)?;
+    let (ret_direct, ret_packaged) =
+        container_service::split_lines(&req.containers_returned, false)?;
 
     let request = json!({ "depot_id": depot_id, "body": &req });
     let mut tx = state.db.begin().await?;
@@ -472,6 +477,34 @@ pub async fn create(
             cash = cash.checked_add(*amount).ok_or_else(overflow)?;
         }
     }
+    // Emballages : reçus pleins (dus au fournisseur), puis vides repris à la livraison.
+    // Ordre des verrous : stock → fournisseur → emballages → caisse.
+    let received: Vec<(Uuid, i64)> = req
+        .lines
+        .iter()
+        .map(|l| (l.packaging_id, l.quantity))
+        .collect();
+    let (received, _) = container_service::expand(&mut tx, &received).await?;
+    let returned = container_service::resolve_lines(&mut tx, ret_direct, &ret_packaged).await?;
+    let mut deltas = container_service::deltas_for(ContainerMovementType::SupplierIn, &received)?;
+    deltas.extend(container_service::deltas_for(
+        ContainerMovementType::SupplierReturn,
+        &returned,
+    )?);
+    container_service::apply_deltas(
+        &mut tx,
+        &ApplyCtx {
+            operation_id,
+            depot_id,
+            party: Party::Supplier(supplier.id),
+            reference_type: Some("purchase"),
+            reference_id: Some(&purchase_ref),
+            user_id: auth.id(),
+            reason: None,
+        },
+        deltas,
+    )
+    .await?;
     if cash > Decimal::ZERO {
         cash_service::record_supplier_payment(
             &mut tx,
@@ -516,6 +549,7 @@ async fn load(conn: &mut PgConnection, id: Uuid) -> AppResult<PurchaseResponse> 
     Ok(PurchaseResponse {
         lines: repo::lines(conn, id).await?,
         ledger: repo::ledger_for_purchase(conn, id).await?,
+        containers: container_repo::movements_for(conn, "purchase", &id.to_string()).await?,
         purchase,
     })
 }

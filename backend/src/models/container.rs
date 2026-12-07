@@ -64,6 +64,10 @@ pub enum ContainerMovementType {
     SupplierIn,
     SupplierReturn,
     Adjustment,
+    /// Vides rendus en échange lors d'une vente anonyme (sans tiers).
+    Exchange,
+    /// Annulation d'une vente : variations inverses calculées par la vente.
+    SaleCancel,
 }
 
 impl ContainerMovementType {
@@ -74,6 +78,8 @@ impl ContainerMovementType {
             Self::SupplierIn => "supplier_in",
             Self::SupplierReturn => "supplier_return",
             Self::Adjustment => "adjustment",
+            Self::Exchange => "exchange",
+            Self::SaleCancel => "sale_cancel",
         }
     }
 
@@ -84,7 +90,9 @@ impl ContainerMovementType {
             Self::CustomerOut | Self::SupplierIn => (0, n),
             Self::CustomerReturn => (n, -n),
             Self::SupplierReturn => (-n, -n),
-            Self::Adjustment => (n, 0),
+            Self::Adjustment | Self::Exchange => (n, 0),
+            // Calculé au cas par cas par l'annulation (voir sale_service::cancel).
+            Self::SaleCancel => (0, 0),
         }
     }
 }

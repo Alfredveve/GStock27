@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    dto::common::money,
+    dto::{common::money, container::ContainerOpLine},
     models::{
+        container::ContainerMovement,
         purchase::{Purchase, PurchaseLine, SupplierLedgerEntry},
         sale::PaymentMethod,
     },
@@ -75,6 +76,9 @@ pub struct CreatePurchase {
     #[serde(default)]
     pub payments: Vec<PaymentIn>,
     pub notes: Option<String>,
+    /// Vides repris par le fournisseur à la livraison (emballage ou conditionnement).
+    #[serde(default)]
+    pub containers_returned: Vec<ContainerOpLine>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -104,4 +108,6 @@ pub struct PurchaseResponse {
     pub lines: Vec<PurchaseLine>,
     /// Écritures fournisseur liées (achat + paiements).
     pub ledger: Vec<SupplierLedgerEntry>,
+    /// Mouvements d'emballages (reçus pleins, vides repris).
+    pub containers: Vec<ContainerMovement>,
 }

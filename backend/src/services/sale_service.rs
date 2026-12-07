@@ -3,7 +3,7 @@
 use chrono::{Datelike, Utc};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use uuid::Uuid;
 
 use crate::{
@@ -14,7 +14,8 @@ use crate::{
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
-        sale::{PaymentMethod, PriceType, Sale},
+        container::ContainerMovementType,
+        sale::{PaymentMethod, PriceType, Sale, SaleContainer},
         stock::MovementType,
         user::Role,
     },
@@ -25,7 +26,9 @@ use crate::{
         stock_repo::PackagingInfo,
     },
     services::{
-        cash_service, customer_service,
+        cash_service,
+        container_service::{self, ApplyCtx, ContainerDelta, Party},
+        customer_service,
         stock_service::{self, MoveCtx, Valuation},
     },
     state::AppState,
@@ -103,6 +106,61 @@ pub fn credit_total(payments: &[(PaymentMethod, Decimal)]) -> Decimal {
         .sum()
 }
 
+/// Emballages d'une vente par emballage : partis (`out`), rendus en échange (`returned`).
+/// Client identifié : aucune consigne (le solde d'emballages porte la différence).
+/// Vente anonyme : rendus ≤ partis, consigne = (partis − rendus) × prix de consigne.
+pub fn plan_containers(
+    sale_id: Uuid,
+    out: &BTreeMap<Uuid, i64>,
+    returned: &BTreeMap<Uuid, i64>,
+    prices: &HashMap<Uuid, Decimal>,
+    identified: bool,
+) -> AppResult<Vec<SaleContainer>> {
+    let ids: BTreeSet<Uuid> = out.keys().chain(returned.keys()).copied().collect();
+    ids.into_iter()
+        .map(|container_id| {
+            let o = out.get(&container_id).copied().unwrap_or(0);
+            let r = returned.get(&container_id).copied().unwrap_or(0);
+            let deposit_quantity = if identified {
+                0
+            } else if r > o {
+                return Err(AppError::BadRequest(
+                    "vente sans client : vides rendus supérieurs aux emballages vendus".into(),
+                ));
+            } else {
+                o - r
+            };
+            let deposit_price = prices.get(&container_id).copied().unwrap_or(Decimal::ZERO);
+            Ok(SaleContainer {
+                sale_id,
+                container_id,
+                quantity_out: o,
+                quantity_returned: r,
+                deposit_quantity,
+                deposit_price,
+                deposit_amount: deposit_price
+                    .checked_mul(Decimal::from(deposit_quantity))
+                    .ok_or_else(overflow)?,
+            })
+        })
+        .collect()
+}
+
+fn delta(
+    container_id: Uuid,
+    kind: ContainerMovementType,
+    empty_delta: i64,
+    party_delta: i64,
+) -> ContainerDelta {
+    ContainerDelta {
+        container_id,
+        kind,
+        empty_delta,
+        party_delta,
+        spill_to_empties: false,
+    }
+}
+
 fn validate_payments(payments: &[CreatePayment]) -> AppResult<Vec<(PaymentMethod, Decimal)>> {
     if payments.len() > MAX_PAYMENTS {
         return Err(AppError::BadRequest(format!(
@@ -166,6 +224,8 @@ pub async fn create(
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .map(|n| n.chars().take(500).collect::<String>());
+    let (ret_direct, ret_packaged) =
+        container_service::split_lines(&req.containers_returned, false)?;
 
     let request = json!({ "depot_id": depot_id, "body": &req });
     let mut tx = state.db.begin().await?;
@@ -228,7 +288,36 @@ pub async fn create(
         });
     }
     let total = subtotal - discount_total;
-    let (paid_total, change_due) = settle(total, &payments)?;
+
+    // Consignes : emballages contenus dans les articles vendus, vides rendus en échange.
+    let sold: Vec<(Uuid, i64)> = priced
+        .iter()
+        .map(|p| (p.pk.packaging_id, p.quantity))
+        .collect();
+    let (out, _) = container_service::expand(&mut tx, &sold).await?;
+    let returned = container_service::resolve_lines(&mut tx, ret_direct, &ret_packaged).await?;
+    let container_ids: Vec<Uuid> = out
+        .keys()
+        .chain(returned.keys())
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let deposit_prices = container_service::prices(&mut tx, &container_ids).await?;
+    // sale_id fixé après insertion de la vente.
+    let mut containers = plan_containers(
+        Uuid::nil(),
+        &out,
+        &returned,
+        &deposit_prices,
+        req.customer_id.is_some(),
+    )?;
+    let deposit_total = containers
+        .iter()
+        .try_fold(Decimal::ZERO, |acc, c| acc.checked_add(c.deposit_amount))
+        .ok_or_else(overflow)?;
+    let due = total.checked_add(deposit_total).ok_or_else(overflow)?;
+    let (paid_total, change_due) = settle(due, &payments)?;
     let net_cash = net_cash(&payments, change_due);
 
     let period = Utc::now().year();
@@ -253,9 +342,13 @@ pub async fn create(
             stock_operation_id: operation_id,
             notes: notes.as_deref(),
             customer_id: req.customer_id,
+            deposit_total,
         },
     )
     .await?;
+    for c in &mut containers {
+        c.sale_id = sale_id;
+    }
 
     // Sorties de stock par produit (ordre déterministe → pas d'interblocage entre POS).
     let sale_ref = sale_id.to_string();
@@ -306,12 +399,56 @@ pub async fn create(
         .await?;
     }
     repo::set_cost_total(&mut tx, sale_id, cost_total).await?;
-    // Ordre des verrous : stock → client → caisse (identique à l'annulation et aux règlements).
+    // Ordre des verrous : stock → client → emballages → caisse (identique à l'annulation).
     if let Some(customer_id) = req.customer_id {
         let customer = customer_service::lock_for_sale(&mut tx, customer_id).await?;
         if credit > Decimal::ZERO {
             customer_service::charge_sale(&mut tx, &customer, depot_id, sale_id, auth.id(), credit)
                 .await?;
+        }
+    }
+    if !containers.is_empty() {
+        let mut deltas = Vec::with_capacity(containers.len() * 2);
+        for c in &containers {
+            if req.customer_id.is_some() {
+                // Sortie d'abord, puis retour : le solde intermédiaire couvre l'échange.
+                deltas.push(delta(
+                    c.container_id,
+                    ContainerMovementType::CustomerOut,
+                    0,
+                    c.quantity_out,
+                ));
+                deltas.push(delta(
+                    c.container_id,
+                    ContainerMovementType::CustomerReturn,
+                    c.quantity_returned,
+                    -c.quantity_returned,
+                ));
+            } else {
+                deltas.push(delta(
+                    c.container_id,
+                    ContainerMovementType::Exchange,
+                    c.quantity_returned,
+                    0,
+                ));
+            }
+        }
+        container_service::apply_deltas(
+            &mut tx,
+            &ApplyCtx {
+                operation_id,
+                depot_id,
+                party: req.customer_id.map_or(Party::None, Party::Customer),
+                reference_type: Some("sale"),
+                reference_id: Some(&sale_ref),
+                user_id: auth.id(),
+                reason: None,
+            },
+            deltas,
+        )
+        .await?;
+        for c in &containers {
+            repo::insert_container(&mut tx, c).await?;
         }
     }
     // Espèces nettes (payé en espèces − monnaie rendue) : session de caisse du vendeur obligatoire.
@@ -436,6 +573,41 @@ pub async fn cancel(
         )
         .await?;
     }
+    // Emballages : on rend les vides reçus en échange et on retire du solde client ce qui était
+    // parti (les pleins reviennent avec le stock). Si le client a déjà rendu ces emballages en
+    // vides, le manque est repris sur les vides du dépôt. La consigne en espèces est remboursée
+    // avec les espèces de la vente.
+    if !before.containers.is_empty() {
+        let deltas = before
+            .containers
+            .iter()
+            .map(|c| ContainerDelta {
+                container_id: c.container_id,
+                kind: ContainerMovementType::SaleCancel,
+                empty_delta: -c.quantity_returned,
+                party_delta: if before.sale.customer_id.is_some() {
+                    c.quantity_returned - c.quantity_out
+                } else {
+                    0
+                },
+                spill_to_empties: true,
+            })
+            .collect();
+        container_service::apply_deltas(
+            &mut tx,
+            &ApplyCtx {
+                operation_id: ctx.operation_id,
+                depot_id,
+                party: before.sale.customer_id.map_or(Party::None, Party::Customer),
+                reference_type: Some("sale"),
+                reference_id: Some(&sale_ref),
+                user_id: auth.id(),
+                reason: Some(&reason),
+            },
+            deltas,
+        )
+        .await?;
+    }
     let refund = net_cash(&cash_paid, before.sale.change_due);
     if refund > Decimal::ZERO {
         cash_service::record_refund(&mut tx, auth.id(), depot_id, id, refund, &reason).await?;
@@ -475,6 +647,7 @@ async fn load(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<SaleResponse
     Ok(SaleResponse {
         lines: repo::lines(conn, id).await?,
         payments: repo::payments(conn, id).await?,
+        containers: repo::containers(conn, id).await?,
         sale,
     })
 }

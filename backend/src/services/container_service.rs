@@ -12,8 +12,9 @@ use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, optional_text, required_text},
         container::{
-            BalancesResponse, ContainerListParams, ContainerMovementParams, ContainerOperation,
-            CreateContainer, OperationResponse, SetComposition, UpdateContainer,
+            BalancesResponse, ContainerListParams, ContainerMovementParams, ContainerOpLine,
+            ContainerOperation, CreateContainer, OperationResponse, SetComposition,
+            UpdateContainer,
         },
     },
     errors::{AppError, AppResult},
@@ -219,7 +220,7 @@ pub async fn expand(
 // ------------------------------------ Mouvements ------------------------------------
 
 /// Tiers concerné par une opération.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Party {
     None,
     Customer(Uuid),
@@ -229,7 +230,6 @@ pub enum Party {
 pub struct ApplyCtx<'a> {
     pub operation_id: Uuid,
     pub depot_id: Uuid,
-    pub kind: ContainerMovementType,
     pub party: Party,
     pub reference_type: Option<&'a str>,
     pub reference_id: Option<&'a str>,
@@ -237,73 +237,129 @@ pub struct ApplyCtx<'a> {
     pub reason: Option<&'a str>,
 }
 
-/// Applique des quantités par emballage (ordre des clés = ordre de verrouillage).
-/// Quantités > 0, sauf `adjustment` (signées, non nulles).
-pub async fn apply(
+/// Variation d'un emballage : vides du dépôt et solde du tiers.
+#[derive(Debug, Clone, Copy)]
+pub struct ContainerDelta {
+    pub container_id: Uuid,
+    pub kind: ContainerMovementType,
+    pub empty_delta: i64,
+    pub party_delta: i64,
+    /// Si le solde du tiers ne couvre pas une diminution, reporter le manque sur les vides du
+    /// dépôt (annulation d'une vente dont les emballages ont déjà été rendus vides).
+    pub spill_to_empties: bool,
+}
+
+/// Deltas d'un type d'opération standard. Quantités > 0, sauf `adjustment` (signées).
+pub fn deltas_for(
+    kind: ContainerMovementType,
+    quantities: &BTreeMap<Uuid, i64>,
+) -> AppResult<Vec<ContainerDelta>> {
+    quantities
+        .iter()
+        .map(|(&container_id, &n)| {
+            if n == 0 || (n < 0 && kind != ContainerMovementType::Adjustment) {
+                return Err(AppError::BadRequest(
+                    "quantité d'emballages invalide".into(),
+                ));
+            }
+            let (empty_delta, party_delta) = kind.deltas(n);
+            Ok(ContainerDelta {
+                container_id,
+                kind,
+                empty_delta,
+                party_delta,
+                spill_to_empties: false,
+            })
+        })
+        .collect()
+}
+
+fn party_ids(
+    kind: ContainerMovementType,
+    party: Party,
+    party_delta: i64,
+) -> AppResult<(Option<Uuid>, Option<Uuid>)> {
+    use ContainerMovementType as T;
+    match (kind, party) {
+        (T::CustomerOut | T::CustomerReturn | T::SaleCancel, Party::Customer(id)) => {
+            Ok((Some(id), None))
+        }
+        (T::SupplierIn | T::SupplierReturn, Party::Supplier(id)) => Ok((None, Some(id))),
+        (T::Adjustment | T::Exchange, Party::None) => Ok((None, None)),
+        (T::SaleCancel, Party::None) if party_delta == 0 => Ok((None, None)),
+        _ => Err(AppError::Internal(
+            "tiers incohérent avec l'opération".into(),
+        )),
+    }
+}
+
+/// Applique des variations d'emballages : tri stable par emballage (ordre de verrouillage
+/// global ; pour un même emballage, l'ordre d'insertion est conservé), soldes jamais négatifs,
+/// une ligne de journal par variation non nulle.
+pub async fn apply_deltas(
     conn: &mut PgConnection,
     ctx: &ApplyCtx<'_>,
-    quantities: &BTreeMap<Uuid, i64>,
+    mut deltas: Vec<ContainerDelta>,
 ) -> AppResult<Vec<ContainerMovement>> {
-    let (customer_id, supplier_id) = match (ctx.kind, ctx.party) {
-        (
-            ContainerMovementType::CustomerOut | ContainerMovementType::CustomerReturn,
-            Party::Customer(id),
-        ) => (Some(id), None),
-        (
-            ContainerMovementType::SupplierIn | ContainerMovementType::SupplierReturn,
-            Party::Supplier(id),
-        ) => (None, Some(id)),
-        (ContainerMovementType::Adjustment, Party::None) => (None, None),
-        _ => {
-            return Err(AppError::Internal(
-                "tiers incohérent avec l'opération".into(),
-            ));
-        }
-    };
+    deltas.retain(|d| d.empty_delta != 0 || d.party_delta != 0);
+    deltas.sort_by_key(|d| d.container_id);
     let names: HashMap<Uuid, String> = {
-        let ids: Vec<Uuid> = quantities.keys().copied().collect();
+        let ids: Vec<Uuid> = deltas.iter().map(|d| d.container_id).collect();
         repo::find_many(conn, &ids)
             .await?
             .into_iter()
             .map(|c| (c.id, c.code))
             .collect()
     };
-    let mut out = Vec::with_capacity(quantities.len());
-    for (&container_id, &n) in quantities {
-        let code = names
-            .get(&container_id)
-            .ok_or_else(|| AppError::BadRequest(format!("emballage inconnu : {container_id}")))?;
-        if n == 0 || (n < 0 && ctx.kind != ContainerMovementType::Adjustment) {
-            return Err(AppError::BadRequest(
-                "quantité d'emballages invalide".into(),
-            ));
-        }
-        let (empty_delta, party_delta) = ctx.kind.deltas(n);
-        if empty_delta != 0 {
-            let empties = repo::lock_empty(conn, ctx.depot_id, container_id).await?;
-            if empties.checked_add(empty_delta).ok_or_else(overflow)? < 0 {
-                return Err(AppError::BadRequest(format!(
-                    "vides insuffisants au dépôt pour {code} : {empties} disponibles"
-                )));
-            }
-            repo::add_empty(conn, ctx.depot_id, container_id, empty_delta).await?;
-        }
+    let mut out = Vec::with_capacity(deltas.len());
+    for d in deltas {
+        let code = names.get(&d.container_id).ok_or_else(|| {
+            AppError::BadRequest(format!("emballage inconnu : {}", d.container_id))
+        })?;
+        let (customer_id, supplier_id) = party_ids(d.kind, ctx.party, d.party_delta)?;
+        let (mut empty_delta, mut party_delta) = (d.empty_delta, d.party_delta);
+        // Verrous toujours dans l'ordre : vides du dépôt, puis solde du tiers.
+        let spill = d.spill_to_empties && party_delta < 0;
+        let empties = if empty_delta != 0 || spill {
+            Some(repo::lock_empty(conn, ctx.depot_id, d.container_id).await?)
+        } else {
+            None
+        };
         if party_delta != 0 {
             let held = match (customer_id, supplier_id) {
-                (Some(c), _) => repo::lock_customer(conn, c, container_id).await?,
-                (_, Some(s)) => repo::lock_supplier(conn, s, container_id).await?,
+                (Some(c), _) => repo::lock_customer(conn, c, d.container_id).await?,
+                (_, Some(s)) => repo::lock_supplier(conn, s, d.container_id).await?,
                 _ => return Err(AppError::Internal("tiers manquant".into())),
             };
-            if held.checked_add(party_delta).ok_or_else(overflow)? < 0 {
+            let after = held.checked_add(party_delta).ok_or_else(overflow)?;
+            if after < 0 && spill {
+                party_delta = -held;
+                empty_delta = empty_delta.checked_add(after).ok_or_else(overflow)?;
+            } else if after < 0 {
                 return Err(AppError::BadRequest(format!(
                     "solde d'emballages insuffisant pour {code} : {held} en compte"
                 )));
             }
+        }
+        if let Some(empties) = empties
+            && empties.checked_add(empty_delta).ok_or_else(overflow)? < 0
+        {
+            return Err(AppError::BadRequest(format!(
+                "vides insuffisants au dépôt pour {code} : {empties} disponibles"
+            )));
+        }
+        if empty_delta != 0 {
+            repo::add_empty(conn, ctx.depot_id, d.container_id, empty_delta).await?;
+        }
+        if party_delta != 0 {
             match (customer_id, supplier_id) {
-                (Some(c), _) => repo::add_customer(conn, c, container_id, party_delta).await?,
-                (_, Some(s)) => repo::add_supplier(conn, s, container_id, party_delta).await?,
+                (Some(c), _) => repo::add_customer(conn, c, d.container_id, party_delta).await?,
+                (_, Some(s)) => repo::add_supplier(conn, s, d.container_id, party_delta).await?,
                 _ => {}
             }
+        }
+        if empty_delta == 0 && party_delta == 0 {
+            continue;
         }
         out.push(
             repo::insert_movement(
@@ -311,8 +367,8 @@ pub async fn apply(
                 NewMovement {
                     operation_id: ctx.operation_id,
                     depot_id: ctx.depot_id,
-                    container_id,
-                    movement_type: ctx.kind.as_str(),
+                    container_id: d.container_id,
+                    movement_type: d.kind.as_str(),
                     empty_delta,
                     party_delta,
                     customer_id,
@@ -327,6 +383,78 @@ pub async fn apply(
         );
     }
     Ok(out)
+}
+
+/// (quantités par emballage, (conditionnement, quantité) à éclater).
+pub type SplitLines = (BTreeMap<Uuid, i64>, Vec<(Uuid, i64)>);
+
+/// Lignes « emballage ou conditionnement » : contrôle de forme, séparation directe / à éclater.
+/// `signed` : quantités signées non nulles admises (ajustement).
+pub fn split_lines(lines: &[ContainerOpLine], signed: bool) -> AppResult<SplitLines> {
+    if lines.len() > MAX_LINES {
+        return Err(AppError::BadRequest(format!(
+            "{MAX_LINES} lignes d'emballages maximum"
+        )));
+    }
+    let mut direct: BTreeMap<Uuid, i64> = BTreeMap::new();
+    let mut packaged = Vec::new();
+    for l in lines {
+        if l.quantity.abs() > MAX_QTY || !(l.quantity > 0 || (signed && l.quantity != 0)) {
+            return Err(AppError::BadRequest(format!(
+                "quantité d'emballages > 0 et ≤ {MAX_QTY} (signée, non nulle, pour adjustment)"
+            )));
+        }
+        match (l.container_id, l.packaging_id) {
+            (Some(c), None) => {
+                let e = direct.entry(c).or_insert(0);
+                *e = e.checked_add(l.quantity).ok_or_else(overflow)?;
+            }
+            (None, Some(p)) => packaged.push((p, l.quantity)),
+            _ => {
+                return Err(AppError::BadRequest(
+                    "chaque ligne d'emballage : container_id ou packaging_id (exclusifs)".into(),
+                ));
+            }
+        }
+    }
+    Ok((direct, packaged))
+}
+
+/// Éclate les conditionnements (400 s'ils n'ont aucun emballage consigné) et agrège.
+pub async fn resolve_lines(
+    conn: &mut PgConnection,
+    mut direct: BTreeMap<Uuid, i64>,
+    packaged: &[(Uuid, i64)],
+) -> AppResult<BTreeMap<Uuid, i64>> {
+    if !packaged.is_empty() {
+        let (expanded, without) = expand(conn, packaged).await?;
+        if let Some(missing) = without.first() {
+            return Err(AppError::BadRequest(format!(
+                "conditionnement sans emballage consigné : {missing}"
+            )));
+        }
+        for (c, n) in expanded {
+            let e = direct.entry(c).or_insert(0);
+            *e = e.checked_add(n).ok_or_else(overflow)?;
+        }
+    }
+    direct.retain(|_, n| *n != 0);
+    Ok(direct)
+}
+
+/// Prix de consigne des emballages (inconnu → 400).
+pub async fn prices(conn: &mut PgConnection, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Decimal>> {
+    let found: HashMap<Uuid, Decimal> = repo::find_many(conn, ids)
+        .await?
+        .into_iter()
+        .map(|c| (c.id, c.deposit_price))
+        .collect();
+    if let Some(missing) = ids.iter().find(|id| !found.contains_key(id)) {
+        return Err(AppError::BadRequest(format!(
+            "emballage inconnu : {missing}"
+        )));
+    }
+    Ok(found)
 }
 
 /// Opération manuelle : sortie/retour client (tout utilisateur du dépôt) ; réception/retour
@@ -370,33 +498,10 @@ pub async fn operate(
         _ => optional_text("reason", req.reason.as_deref(), 255)?,
     };
     let reference = optional_text("reference", req.reference.as_deref(), 100)?;
-    if req.lines.is_empty() || req.lines.len() > MAX_LINES {
-        return Err(AppError::BadRequest(format!(
-            "1 à {MAX_LINES} lignes requises"
-        )));
+    if req.lines.is_empty() {
+        return Err(AppError::BadRequest("au moins une ligne requise".into()));
     }
-    let mut direct: BTreeMap<Uuid, i64> = BTreeMap::new();
-    let mut packaged: Vec<(Uuid, i64)> = Vec::new();
-    for l in &req.lines {
-        let signed_ok = req.movement_type == T::Adjustment && l.quantity != 0;
-        if l.quantity.abs() > MAX_QTY || !(l.quantity > 0 || signed_ok) {
-            return Err(AppError::BadRequest(format!(
-                "quantité > 0 et ≤ {MAX_QTY} (signée, non nulle, pour adjustment)"
-            )));
-        }
-        match (l.container_id, l.packaging_id) {
-            (Some(c), None) => {
-                let e = direct.entry(c).or_insert(0);
-                *e = e.checked_add(l.quantity).ok_or_else(overflow)?;
-            }
-            (None, Some(p)) => packaged.push((p, l.quantity)),
-            _ => {
-                return Err(AppError::BadRequest(
-                    "chaque ligne : container_id ou packaging_id (exclusifs)".into(),
-                ));
-            }
-        }
-    }
+    let (direct, packaged) = split_lines(&req.lines, req.movement_type == T::Adjustment)?;
 
     let request = json!({ "depot_id": depot_id, "body": &req });
     let mut tx = state.db.begin().await?;
@@ -423,19 +528,7 @@ pub async fn operate(
         }
         Party::None => {}
     }
-    if !packaged.is_empty() {
-        let (expanded, without) = expand(&mut tx, &packaged).await?;
-        if let Some(missing) = without.first() {
-            return Err(AppError::BadRequest(format!(
-                "conditionnement sans emballage consigné : {missing}"
-            )));
-        }
-        for (c, n) in expanded {
-            let e = direct.entry(c).or_insert(0);
-            *e = e.checked_add(n).ok_or_else(overflow)?;
-        }
-    }
-    direct.retain(|_, n| *n != 0);
+    let direct = resolve_lines(&mut tx, direct, &packaged).await?;
     if direct.is_empty() {
         return Err(AppError::BadRequest("aucun mouvement d'emballage".into()));
     }
@@ -444,14 +537,13 @@ pub async fn operate(
     let ctx = ApplyCtx {
         operation_id,
         depot_id,
-        kind: req.movement_type,
         party,
         reference_type: reference.as_ref().map(|_| "manual"),
         reference_id: reference.as_deref(),
         user_id: auth.id(),
         reason: reason.as_deref(),
     };
-    let movements = apply(&mut tx, &ctx, &direct).await?;
+    let movements = apply_deltas(&mut tx, &ctx, deltas_for(req.movement_type, &direct)?).await?;
     if req.movement_type == T::Adjustment {
         audit_repo::insert(
             &mut tx,

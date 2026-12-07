@@ -3,7 +3,7 @@ use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::sale::{Sale, SaleLine, SalePayment};
+use crate::models::sale::{Sale, SaleContainer, SaleLine, SalePayment};
 
 /// Prochain numéro (verrouille la ligne compteur jusqu'à la fin de la transaction).
 pub async fn next_number(
@@ -76,13 +76,15 @@ pub struct NewSale<'a> {
     pub stock_operation_id: Uuid,
     pub notes: Option<&'a str>,
     pub customer_id: Option<Uuid>,
+    /// Consigne facturée (hors total) : paid_total = total + deposit_total + change_due.
+    pub deposit_total: Decimal,
 }
 
 pub async fn insert_sale(conn: &mut PgConnection, s: NewSale<'_>) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO sales (depot_id, number, seller_id, price_type, subtotal, discount_total, \
-                total, paid_total, change_due, stock_operation_id, notes, customer_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
+                total, paid_total, change_due, stock_operation_id, notes, customer_id, deposit_total) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
     )
     .bind(s.depot_id)
     .bind(s.number)
@@ -96,7 +98,43 @@ pub async fn insert_sale(conn: &mut PgConnection, s: NewSale<'_>) -> Result<Uuid
     .bind(s.stock_operation_id)
     .bind(s.notes)
     .bind(s.customer_id)
+    .bind(s.deposit_total)
     .fetch_one(conn)
+    .await
+}
+
+pub async fn insert_container(
+    conn: &mut PgConnection,
+    c: &SaleContainer,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO sale_containers (sale_id, container_id, quantity_out, quantity_returned, \
+                deposit_quantity, deposit_price, deposit_amount) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(c.sale_id)
+    .bind(c.container_id)
+    .bind(c.quantity_out)
+    .bind(c.quantity_returned)
+    .bind(c.deposit_quantity)
+    .bind(c.deposit_price)
+    .bind(c.deposit_amount)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub async fn containers(
+    conn: &mut PgConnection,
+    sale_id: Uuid,
+) -> Result<Vec<SaleContainer>, sqlx::Error> {
+    sqlx::query_as::<_, SaleContainer>(
+        "SELECT sale_id, container_id, quantity_out, quantity_returned, deposit_quantity, \
+                deposit_price, deposit_amount \
+         FROM sale_containers WHERE sale_id = $1 ORDER BY container_id",
+    )
+    .bind(sale_id)
+    .fetch_all(conn)
     .await
 }
 
@@ -183,7 +221,7 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sale>, sql
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id, deposit_total \
          FROM sales WHERE id = $1",
     )
     .bind(id)
@@ -258,7 +296,7 @@ pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<Sale>, sqlx::Error> 
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id, deposit_total \
          FROM sales \
          WHERE depot_id = $1 \
            AND ($2::timestamptz IS NULL OR created_at >= $2) \
