@@ -1,0 +1,386 @@
+//! Ventes POS : totaux exacts, sortie de stock + déconditionnement, coût CUMP, paiements,
+//! idempotence, droits.
+mod common;
+
+use axum::http::{Method, StatusCode};
+use common::{Ctx, R, id_of};
+use gstock27_backend::models::user::Role;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+struct Shop {
+    depot: Uuid,
+    bouteille: String,
+    casier: String,
+    livraison: String,
+}
+
+/// Dépôt D1, bière (bouteille 650/600, casier 24 à 14 400 gros), service livraison,
+/// stock initial : 2 casiers achetés 12 000 l'unité (CUMP 500 / bouteille).
+async fn shop(c: &Ctx, admin: &str) -> R<Shop> {
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            admin,
+            Some(json!({"code": "D1", "name": "Central"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+    let (_, p) = c
+        .call(Method::POST, "/products", admin, Some(json!({
+            "sku": "BRA", "name": "Bière",
+            "base_unit": {"name": "bouteille", "price_retail": "650", "price_wholesale": "600"},
+            "packagings": [{"name": "casier", "units_per_package": 24, "price_wholesale": "14400"}]
+        })))
+        .await?;
+    let (_, s) = c
+        .call(
+            Method::POST,
+            "/products",
+            admin,
+            Some(json!({
+                "sku": "LIV", "name": "Livraison", "kind": "service",
+                "base_unit": {"name": "prestation", "price_retail": "1000"}
+            })),
+        )
+        .await?;
+    let id = |v: &Value, i: usize| {
+        v["packagings"][i]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let shop = Shop {
+        depot,
+        bouteille: id(&p, 0),
+        casier: id(&p, 1),
+        livraison: id(&s, 0),
+    };
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/stock/adjustments"),
+            admin,
+            Some(json!({
+                "idempotency_key": "stock-init-01", "reason": "stock initial",
+                "lines": [{"packaging_id": shop.casier, "quantity": 2, "unit_cost": "12000"}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    Ok(shop)
+}
+
+fn sale(key: &str, lines: Value, payments: Value) -> Value {
+    json!({"idempotency_key": key, "lines": lines, "payments": payments})
+}
+
+#[sqlx::test]
+async fn retail_sale_with_unpack_and_change(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (seller_id, seller) = c.user("caissier", Role::Staff).await?;
+    let s = shop(&c, &admin).await?;
+    c.call(
+        Method::PATCH,
+        &format!("/users/{seller_id}"),
+        &admin,
+        Some(json!({"depot_ids": [s.depot]})),
+    )
+    .await?;
+
+    // 3 bouteilles (déconditionne 1 casier) + 1 livraison (service, sans stock).
+    // Total 3×650 + 1000 = 2950 ; payé 2000 mobile money + 1000 espèces → monnaie 50.
+    let (st, v) = c
+        .call(Method::POST, &format!("/depots/{}/sales", s.depot), &seller, Some(sale(
+            "vente-pos-0001",
+            json!([{"packaging_id": s.bouteille, "quantity": 3}, {"packaging_id": s.livraison, "quantity": 1}]),
+            json!([{"method": "mobile_money", "amount": "2000", "reference": "MM123"}, {"method": "cash", "amount": "1000"}]),
+        )))
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert_eq!(
+        v["number"],
+        "D1-V2026-000001".replace("2026", &chrono::Utc::now().format("%Y").to_string())
+    );
+    assert_eq!(
+        (v["subtotal"].as_str(), v["total"].as_str()),
+        (Some("2950"), Some("2950"))
+    );
+    assert_eq!(
+        (v["paid_total"].as_str(), v["change_due"].as_str()),
+        (Some("3000"), Some("50"))
+    );
+    assert_eq!(v["seller_id"], json!(seller_id));
+    // Coût au CUMP (500 / bouteille) : 3 × 500 ; service : 0.
+    assert_eq!(v["cost_total"], "1500");
+    assert_eq!(v["lines"][0]["cost_amount"], "1500");
+    assert_eq!(v["lines"][1]["cost_amount"], "0");
+    assert_eq!(v["payments"].as_array().map(Vec::len), Some(2));
+
+    let (_, stock) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{}/stock", s.depot),
+            &admin,
+            None,
+        )
+        .await?;
+    let balances: Vec<(String, i64)> = stock["items"][0]["balances"]
+        .as_array()
+        .ok_or("balances")?
+        .iter()
+        .map(|b| {
+            (
+                b["name"].as_str().unwrap_or_default().into(),
+                b["quantity"].as_i64().unwrap_or(-1),
+            )
+        })
+        .collect();
+    assert_eq!(balances, [("casier".into(), 1), ("bouteille".into(), 21)]);
+
+    // Mouvements rattachés à la vente.
+    let refs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM stock_movements WHERE reference_type = 'sale' AND reference_id = $1",
+    )
+    .bind(v["id"].as_str().ok_or("id")?)
+    .fetch_one(&c.db)
+    .await?;
+    assert_eq!(refs, 3, "unpack -casier, unpack +24, sale -3");
+
+    // Numérotation séquentielle + lecture.
+    let (_, v2) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/sales", s.depot),
+            &seller,
+            Some(sale(
+                "vente-pos-0002",
+                json!([{"packaging_id": s.bouteille, "quantity": 1}]),
+                json!([{"method": "cash", "amount": "650"}]),
+            )),
+        )
+        .await?;
+    assert!(
+        v2["number"]
+            .as_str()
+            .unwrap_or_default()
+            .ends_with("-000002")
+    );
+    let (st, g) = c
+        .call(
+            Method::GET,
+            &format!("/sales/{}", v2["id"].as_str().unwrap_or_default()),
+            &seller,
+            None,
+        )
+        .await?;
+    assert_eq!((st, g["total"].as_str()), (StatusCode::OK, Some("650")));
+    let (_, l) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{}/sales", s.depot),
+            &seller,
+            None,
+        )
+        .await?;
+    assert_eq!(l["items"].as_array().map(Vec::len), Some(2));
+    Ok(())
+}
+
+#[sqlx::test]
+async fn wholesale_and_discount_rules(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let url = format!("/depots/{}/sales", s.depot);
+
+    // Gros : 1 casier 14 400 − remise 400 = 14 000 (remise autorisée à l'Admin).
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({
+                "idempotency_key": "vente-gros-01", "price_type": "wholesale",
+                "lines": [{"packaging_id": s.casier, "quantity": 1, "discount": "400"}],
+                "payments": [{"method": "bank_transfer", "amount": "14000"}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert_eq!(
+        (
+            v["subtotal"].as_str(),
+            v["discount_total"].as_str(),
+            v["total"].as_str()
+        ),
+        (Some("14400"), Some("400"), Some("14000"))
+    );
+    assert_eq!(v["cost_total"], "12000", "1 casier au CUMP");
+
+    // Casier sans prix détail → 400.
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(sale(
+                "vente-detail-x",
+                json!([{"packaging_id": s.casier, "quantity": 1}]),
+                json!([{"method": "cash", "amount": "99999"}]),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Remise par un Staff → 403.
+    let (staff_id, staff) = c.user("vendeur", Role::Staff).await?;
+    c.call(
+        Method::PATCH,
+        &format!("/users/{staff_id}"),
+        &admin,
+        Some(json!({"depot_ids": [s.depot]})),
+    )
+    .await?;
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &staff,
+            Some(sale(
+                "vente-remise1",
+                json!([{"packaging_id": s.bouteille, "quantity": 1, "discount": "50"}]),
+                json!([{"method": "cash", "amount": "600"}]),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn payment_and_stock_failures_leave_nothing(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let url = format!("/depots/{}/sales", s.depot);
+    let one = json!([{"packaging_id": s.bouteille, "quantity": 1}]);
+
+    for (label, lines, payments, code) in [
+        (
+            "paiement insuffisant",
+            one.clone(),
+            json!([{"method": "cash", "amount": "600"}]),
+            "BAD_REQUEST",
+        ),
+        (
+            "monnaie sur carte",
+            one.clone(),
+            json!([{"method": "card", "amount": "700"}]),
+            "BAD_REQUEST",
+        ),
+        (
+            "montant en nombre JSON",
+            one.clone(),
+            json!([{"method": "cash", "amount": 650}]),
+            "BAD_REQUEST",
+        ),
+        (
+            "montant nul",
+            one.clone(),
+            json!([{"method": "cash", "amount": "0"}, {"method": "cash", "amount": "650"}]),
+            "BAD_REQUEST",
+        ),
+        (
+            "stock insuffisant",
+            json!([{"packaging_id": s.bouteille, "quantity": 49}]),
+            json!([{"method": "cash", "amount": "31850"}]),
+            "INSUFFICIENT_STOCK",
+        ),
+    ] {
+        let (st, e) = c
+            .call(
+                Method::POST,
+                &url,
+                &admin,
+                Some(sale(&format!("ko-{label}"), lines, payments)),
+            )
+            .await?;
+        assert_eq!(
+            (st, e["error"]["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some(code)),
+            "{label}: {e}"
+        );
+    }
+
+    let sales: i64 = sqlx::query_scalar("SELECT count(*) FROM sales")
+        .fetch_one(&c.db)
+        .await?;
+    let counters: i64 = sqlx::query_scalar("SELECT count(*) FROM document_counters")
+        .fetch_one(&c.db)
+        .await?;
+    let (_, stock) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{}/stock", s.depot),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!((sales, counters), (0, 0), "aucune vente ni numéro consommé");
+    assert_eq!(stock["items"][0]["quantity_base"], 48);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn idempotent_sale_and_access(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let url = format!("/depots/{}/sales", s.depot);
+    let body = sale(
+        "offline-sale-77",
+        json!([{"packaging_id": s.bouteille, "quantity": 2}]),
+        json!([{"method": "cash", "amount": "1300"}]),
+    );
+
+    let (s1, v1) = c
+        .call(Method::POST, &url, &admin, Some(body.clone()))
+        .await?;
+    let (s2, v2) = c.call(Method::POST, &url, &admin, Some(body)).await?;
+    assert_eq!((s1, s2), (StatusCode::CREATED, StatusCode::OK));
+    assert_eq!(v1, v2);
+    let sales: i64 = sqlx::query_scalar("SELECT count(*) FROM sales")
+        .fetch_one(&c.db)
+        .await?;
+    assert_eq!(sales, 1);
+
+    // Utilisateur sans accès au dépôt : 403 à la création, 404 en lecture directe.
+    let (_, outsider) = c.user("autre", Role::Staff).await?;
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &outsider,
+            Some(sale(
+                "outsider-001",
+                json!([{"packaging_id": s.bouteille, "quantity": 1}]),
+                json!([{"method": "cash", "amount": "650"}]),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = c
+        .call(
+            Method::GET,
+            &format!("/sales/{}", v1["id"].as_str().unwrap_or_default()),
+            &outsider,
+            None,
+        )
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    Ok(())
+}

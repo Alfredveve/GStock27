@@ -65,7 +65,12 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/depots/{id}/stock/{product_id}/threshold",
             put(handlers::stock::set_threshold),
-        );
+        )
+        .route(
+            "/depots/{id}/sales",
+            get(handlers::sales::list).post(handlers::sales::create),
+        )
+        .route("/sales/{id}", get(handlers::sales::get));
 
     Router::new()
         .nest("/api/v1", v1)

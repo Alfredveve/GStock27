@@ -1,0 +1,85 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PriceType {
+    Retail,
+    Wholesale,
+}
+
+impl PriceType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Retail => "retail",
+            Self::Wholesale => "wholesale",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentMethod {
+    Cash,
+    MobileMoney,
+    Card,
+    BankTransfer,
+}
+
+impl PaymentMethod {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cash => "cash",
+            Self::MobileMoney => "mobile_money",
+            Self::Card => "card",
+            Self::BankTransfer => "bank_transfer",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct Sale {
+    pub id: Uuid,
+    pub depot_id: Uuid,
+    pub number: String,
+    pub seller_id: Uuid,
+    pub price_type: String,
+    pub status: String,
+    pub subtotal: Decimal,
+    pub discount_total: Decimal,
+    pub total: Decimal,
+    pub paid_total: Decimal,
+    pub change_due: Decimal,
+    pub cost_total: Decimal,
+    pub stock_operation_id: Option<Uuid>,
+    pub notes: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SaleLine {
+    pub id: Uuid,
+    pub sale_id: Uuid,
+    pub line_no: i32,
+    pub product_id: Uuid,
+    pub packaging_id: Uuid,
+    pub quantity: i64,
+    pub quantity_base: i64,
+    pub unit_price: Decimal,
+    pub discount: Decimal,
+    pub line_total: Decimal,
+    pub cost_amount: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct SalePayment {
+    pub id: Uuid,
+    pub sale_id: Uuid,
+    pub method: String,
+    pub amount: Decimal,
+    pub reference: Option<String>,
+    pub created_at: DateTime<Utc>,
+}

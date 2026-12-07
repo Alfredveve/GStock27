@@ -1,0 +1,62 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    dto::common::money,
+    models::sale::{PaymentMethod, PriceType, Sale, SaleLine, SalePayment},
+};
+
+/// Vente POS comptant. Idempotente par `idempotency_key` (rejeu offline).
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateSale {
+    pub idempotency_key: String,
+    #[serde(default = "default_price_type")]
+    pub price_type: PriceType,
+    pub lines: Vec<CreateSaleLine>,
+    pub payments: Vec<CreatePayment>,
+    pub notes: Option<String>,
+}
+
+fn default_price_type() -> PriceType {
+    PriceType::Retail
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateSaleLine {
+    pub packaging_id: Uuid,
+    pub quantity: i64,
+    /// Remise en montant sur la ligne (Admin/Superuser uniquement).
+    #[serde(default, deserialize_with = "money::opt")]
+    pub discount: Option<Decimal>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatePayment {
+    pub method: PaymentMethod,
+    #[serde(deserialize_with = "money::req")]
+    pub amount: Decimal,
+    pub reference: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaleListParams {
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+    pub seller_id: Option<Uuid>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SaleResponse {
+    #[serde(flatten)]
+    pub sale: Sale,
+    pub lines: Vec<SaleLine>,
+    pub payments: Vec<SalePayment>,
+}

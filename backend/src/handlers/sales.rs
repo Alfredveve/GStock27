@@ -1,0 +1,55 @@
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+    http::StatusCode,
+};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::{
+    dto::{
+        common::Page,
+        sale::{CreateSale, SaleListParams, SaleResponse},
+    },
+    errors::AppResult,
+    extract::AppJson,
+    middleware::auth::AuthUser,
+    models::sale::Sale,
+    services::sale_service as svc,
+    state::AppState,
+};
+
+/// POST /api/v1/depots/{id}/sales — vente POS. 201 à la création, 200 au rejeu idempotent.
+pub async fn create(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    AppJson(req): AppJson<CreateSale>,
+) -> AppResult<(StatusCode, Json<Value>)> {
+    let (created, body) = svc::create(&state, &auth, depot_id, req).await?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(body)))
+}
+
+/// GET /api/v1/depots/{id}/sales?from&to&seller_id&limit&offset
+pub async fn list(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    Query(p): Query<SaleListParams>,
+) -> AppResult<Json<Page<Sale>>> {
+    svc::list(&state, &auth, depot_id, p).await.map(Json)
+}
+
+/// GET /api/v1/sales/{id}
+pub async fn get(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<SaleResponse>> {
+    svc::get(&state, &auth, id).await.map(Json)
+}

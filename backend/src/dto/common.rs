@@ -76,6 +76,12 @@ pub mod money {
             .transpose()
     }
 
+    /// Montant obligatoire : `"12.5"` uniquement.
+    pub fn req<'de, D: Deserializer<'de>>(d: D) -> Result<Decimal, D::Error> {
+        let s = String::deserialize(d)?;
+        parse(&s)
+    }
+
     /// PATCH : absent → None, `null` → Some(None), `"12.5"` → Some(Some).
     /// À utiliser avec `#[serde(default, deserialize_with = "money::patch")]`.
     pub fn patch<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<Decimal>>, D::Error> {

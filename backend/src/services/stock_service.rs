@@ -286,7 +286,7 @@ async fn view_tx(
     Ok(view(item, balances))
 }
 
-async fn ensure_active_depot(conn: &mut PgConnection, depot_id: Uuid) -> AppResult<()> {
+pub async fn ensure_active_depot(conn: &mut PgConnection, depot_id: Uuid) -> AppResult<()> {
     match repo::depot_is_active(conn, depot_id).await? {
         None => Err(AppError::NotFound("dépôt introuvable".into())),
         Some(false) => Err(AppError::BadRequest("dépôt désactivé".into())),

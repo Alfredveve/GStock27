@@ -1,0 +1,230 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
+
+use crate::models::sale::{Sale, SaleLine, SalePayment};
+
+/// Prochain numéro (verrouille la ligne compteur jusqu'à la fin de la transaction).
+pub async fn next_number(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    doc_type: &str,
+    period: i32,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO document_counters (depot_id, doc_type, period, last_value) VALUES ($1, $2, $3, 1) \
+         ON CONFLICT (depot_id, doc_type, period) \
+         DO UPDATE SET last_value = document_counters.last_value + 1 \
+         RETURNING last_value",
+    )
+    .bind(depot_id)
+    .bind(doc_type)
+    .bind(period)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn depot_code(conn: &mut PgConnection, depot_id: Uuid) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar("SELECT code FROM depots WHERE id = $1")
+        .bind(depot_id)
+        .fetch_one(conn)
+        .await
+}
+
+/// Conditionnement vendable : prix + statut produit.
+#[derive(Debug, sqlx::FromRow)]
+pub struct SellablePackaging {
+    pub packaging_id: Uuid,
+    pub product_id: Uuid,
+    pub name: String,
+    pub units_per_package: i32,
+    pub price_retail: Option<Decimal>,
+    pub price_wholesale: Option<Decimal>,
+    pub is_sellable: bool,
+    pub packaging_active: bool,
+    pub product_active: bool,
+    pub track_stock: bool,
+}
+
+pub async fn sellable_packagings(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<SellablePackaging>, sqlx::Error> {
+    sqlx::query_as::<_, SellablePackaging>(
+        "SELECT pk.id AS packaging_id, pk.product_id, pk.name, pk.units_per_package, \
+                pk.price_retail, pk.price_wholesale, pk.is_sellable, \
+                pk.is_active AS packaging_active, p.is_active AS product_active, p.track_stock \
+         FROM product_packagings pk JOIN products p ON p.id = pk.product_id \
+         WHERE pk.id = ANY($1)",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await
+}
+
+pub struct NewSale<'a> {
+    pub depot_id: Uuid,
+    pub number: &'a str,
+    pub seller_id: Uuid,
+    pub price_type: &'a str,
+    pub subtotal: Decimal,
+    pub discount_total: Decimal,
+    pub total: Decimal,
+    pub paid_total: Decimal,
+    pub change_due: Decimal,
+    pub stock_operation_id: Uuid,
+    pub notes: Option<&'a str>,
+}
+
+pub async fn insert_sale(conn: &mut PgConnection, s: NewSale<'_>) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO sales (depot_id, number, seller_id, price_type, subtotal, discount_total, \
+                total, paid_total, change_due, stock_operation_id, notes) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+    )
+    .bind(s.depot_id)
+    .bind(s.number)
+    .bind(s.seller_id)
+    .bind(s.price_type)
+    .bind(s.subtotal)
+    .bind(s.discount_total)
+    .bind(s.total)
+    .bind(s.paid_total)
+    .bind(s.change_due)
+    .bind(s.stock_operation_id)
+    .bind(s.notes)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn set_cost_total(
+    conn: &mut PgConnection,
+    id: Uuid,
+    cost: Decimal,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sales SET cost_total = $2 WHERE id = $1")
+        .bind(id)
+        .bind(cost)
+        .execute(conn)
+        .await
+        .map(|_| ())
+}
+
+pub struct NewLine {
+    pub sale_id: Uuid,
+    pub line_no: i32,
+    pub product_id: Uuid,
+    pub packaging_id: Uuid,
+    pub quantity: i64,
+    pub quantity_base: i64,
+    pub unit_price: Decimal,
+    pub discount: Decimal,
+    pub line_total: Decimal,
+    pub cost_amount: Decimal,
+}
+
+pub async fn insert_line(conn: &mut PgConnection, l: NewLine) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO sale_lines (sale_id, line_no, product_id, packaging_id, quantity, quantity_base, \
+                unit_price, discount, line_total, cost_amount) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(l.sale_id)
+    .bind(l.line_no)
+    .bind(l.product_id)
+    .bind(l.packaging_id)
+    .bind(l.quantity)
+    .bind(l.quantity_base)
+    .bind(l.unit_price)
+    .bind(l.discount)
+    .bind(l.line_total)
+    .bind(l.cost_amount)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub async fn insert_payment(
+    conn: &mut PgConnection,
+    sale_id: Uuid,
+    method: &str,
+    amount: Decimal,
+    reference: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO sale_payments (sale_id, method, amount, reference) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(sale_id)
+    .bind(method)
+    .bind(amount)
+    .bind(reference)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sale>, sqlx::Error> {
+    sqlx::query_as::<_, Sale>(
+        "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
+                paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at \
+         FROM sales WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+}
+
+pub async fn lines(conn: &mut PgConnection, sale_id: Uuid) -> Result<Vec<SaleLine>, sqlx::Error> {
+    sqlx::query_as::<_, SaleLine>(
+        "SELECT id, sale_id, line_no, product_id, packaging_id, quantity, quantity_base, unit_price, \
+                discount, line_total, cost_amount \
+         FROM sale_lines WHERE sale_id = $1 ORDER BY line_no",
+    )
+    .bind(sale_id)
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn payments(
+    conn: &mut PgConnection,
+    sale_id: Uuid,
+) -> Result<Vec<SalePayment>, sqlx::Error> {
+    sqlx::query_as::<_, SalePayment>(
+        "SELECT id, sale_id, method, amount, reference, created_at \
+         FROM sale_payments WHERE sale_id = $1 ORDER BY created_at, id",
+    )
+    .bind(sale_id)
+    .fetch_all(conn)
+    .await
+}
+
+pub struct SaleFilter {
+    pub depot_id: Uuid,
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
+    pub seller_id: Option<Uuid>,
+    pub limit: i64,
+    pub offset: i64,
+}
+
+pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<Sale>, sqlx::Error> {
+    sqlx::query_as::<_, Sale>(
+        "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
+                paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at \
+         FROM sales \
+         WHERE depot_id = $1 \
+           AND ($2::timestamptz IS NULL OR created_at >= $2) \
+           AND ($3::timestamptz IS NULL OR created_at < $3) \
+           AND ($4::uuid IS NULL OR seller_id = $4) \
+         ORDER BY created_at DESC, id DESC LIMIT $5 OFFSET $6",
+    )
+    .bind(f.depot_id)
+    .bind(f.from)
+    .bind(f.to)
+    .bind(f.seller_id)
+    .bind(f.limit)
+    .bind(f.offset)
+    .fetch_all(db)
+    .await
+}
