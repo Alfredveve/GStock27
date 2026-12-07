@@ -5,6 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 0. Commandes
 - **Base dev :** PostgreSQL 18 installé localement (pas de Docker). Copier `backend/.env.example` en `backend/.env` et ajuster `DATABASE_URL`.
 - **Backend (`cd backend`) :** `cargo run` (port par défaut 8081 ; 8080 est occupé sur ce poste) (applique les migrations `migrations/` au démarrage via `sqlx::migrate!`) · `cargo test` · test unique : `cargo test <nom_du_test>` · `cargo clippy --all-targets -- -D warnings` · `cargo fmt`. Les tests d'intégration (`tests/`) passent le routeur via `tower::ServiceExt::oneshot` avec `routes::router(AppState)`.
+- **Migrations :** `backend/migrations/NNNN_description.sql`, embarquées à la compilation (`build.rs` force la recompilation). Ne jamais modifier une migration appliquée (checksum sqlx) → nouvelle migration. Fins de ligne LF imposées par `.gitattributes` (sinon checksum différent sous Windows).
 - **Frontend (`cd frontend`, non encore créé) :** `npm run dev` · `npm run build` · `npm run lint` · test unique : `npx vitest run <fichier>`.
 
 ## 1. Contexte & Architecture
