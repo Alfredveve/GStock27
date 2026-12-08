@@ -44,6 +44,7 @@ import type {
   ContainerMovementView,
   Inventory,
   Invoice,
+  CreditNote,
   InventoryDetail,
   Transfer,
   TransferDetail,
@@ -481,6 +482,23 @@ export function useIssueInvoice(saleId: string) {
 /** Télécharge le PDF figé d'une facture. */
 export const downloadInvoice = (id: string) => api.download(`/invoices/${id}/pdf`)
 
+/** Avoirs du dépôt (émis automatiquement par les retours sur ventes facturées). */
+export function useCreditNotes(depotId: string | null, q: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ['credit-notes', depotId ?? '', q],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<CreditNote>>(`/depots/${depotId}/credit-notes`, { q: q || undefined, limit: SALES_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    enabled: enabled && !!depotId,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Télécharge le PDF figé d'un avoir. */
+export const downloadCreditNote = (id: string) => api.download(`/credit-notes/${id}/pdf`)
+
 /** Retours d'une vente (plus anciens d'abord). */
 export function useSaleReturns(saleId: string | undefined) {
   return useQuery({
@@ -503,7 +521,7 @@ export function useCreateSaleReturn(saleId: string) {
   return useMutation({
     mutationFn: (body: CreateSaleReturnInput) => api.post<SaleReturn>(`/sales/${saleId}/returns`, body),
     onSuccess: () => {
-      for (const k of [['sale-returns', saleId], salesKeys.detail(saleId), ['sales'], ['stock'], ['stock-movements'], ['customers'], ['dashboard'], ['reports'], ['cash-session'], ['cash-sessions']]) {
+      for (const k of [['sale-returns', saleId], salesKeys.detail(saleId), ['sales'], ['credit-notes'], ['stock'], ['stock-movements'], ['customers'], ['dashboard'], ['reports'], ['cash-session'], ['cash-sessions']]) {
         qc.invalidateQueries({ queryKey: k })
       }
     },

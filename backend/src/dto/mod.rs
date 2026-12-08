@@ -4,6 +4,7 @@ pub mod cash;
 pub mod catalog;
 pub mod common;
 pub mod container;
+pub mod credit_note;
 pub mod customer;
 pub mod depot;
 pub mod inventory;

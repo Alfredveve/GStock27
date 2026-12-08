@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, changes, display } from './audit'
+import { actionLabel, changes, display, entityLink } from './audit'
 
 describe('audit', () => {
   it('libellés et affichage', () => {
     expect(actionLabel('sale.cancel')).toBe('Annulation de vente')
     expect(actionLabel('x.y')).toBe('x.y')
+    // Actions écrites par le backend pour les retours, factures, avoirs et devis.
+    expect(['sale.return', 'invoice.issue', 'credit_note.issue', 'quote.cancel'].map(actionLabel)).toEqual([
+      'Retour de vente',
+      'Émission de facture',
+      "Émission d'avoir",
+      'Annulation de devis',
+    ])
+    expect(entityLink('quote', 'q1')).toBe('/quotes/q1')
+    expect(entityLink('invoice', 'i1')).toBeNull()
     expect([display(null), display('a'), display(2), display(false), display({ a: 1 })]).toEqual(['—', 'a', '2', 'false', '{"a":1}'])
   })
   it('avant/après : clés modifiées seulement', () => {

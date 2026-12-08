@@ -21,6 +21,9 @@ export interface SaleReturn {
   created_at: string
   user_name: string
   sale_number: string
+  /** Avoir émis si la vente était facturée. */
+  credit_note_id: string | null
+  credit_note_number: string | null
   lines: {
     id: string
     sale_line_id: string

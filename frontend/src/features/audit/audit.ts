@@ -1,6 +1,9 @@
 export const CATEGORIES: { id: string; label: string }[] = [
   { id: '', label: 'Tout' },
   { id: 'sale', label: 'Ventes' },
+  { id: 'quote', label: 'Devis' },
+  { id: 'invoice', label: 'Factures' },
+  { id: 'credit_note', label: 'Avoirs' },
   { id: 'cash', label: 'Caisse' },
   { id: 'stock', label: 'Stock' },
   { id: 'inventory', label: 'Inventaires' },
@@ -18,6 +21,10 @@ export const CATEGORIES: { id: string; label: string }[] = [
 export const ACTION_LABEL: Record<string, string> = {
   'sale.create': 'Vente',
   'sale.cancel': 'Annulation de vente',
+  'sale.return': 'Retour de vente',
+  'quote.cancel': 'Annulation de devis',
+  'invoice.issue': 'Émission de facture',
+  'credit_note.issue': "Émission d'avoir",
   'cash.in': 'Apport en caisse',
   'cash.out': 'Retrait de caisse',
   'cash.close': 'Clôture de caisse',
@@ -107,6 +114,7 @@ export function entityLink(type: string, id: string | null): string | null {
   if (!id) return null
   const base: Record<string, string> = {
     sale: '/sales/',
+    quote: '/quotes/',
     purchase: '/purchases/',
     inventory: '/inventories/',
     stock_transfer: '/transfers/',

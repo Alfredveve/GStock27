@@ -3,6 +3,7 @@ pub mod auth_service;
 pub mod cash_service;
 pub mod catalog_service;
 pub mod container_service;
+pub mod credit_note_service;
 pub mod customer_service;
 pub mod depot_service;
 pub mod export_service;

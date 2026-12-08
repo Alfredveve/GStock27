@@ -134,8 +134,10 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<SaleReturn
     sqlx::query_as::<_, SaleReturn>(
         "SELECT r.id, r.sale_id, r.depot_id, r.number, r.user_id, r.reason, r.refund_method, \
                 r.refund_total, r.cost_total, r.stock_operation_id, r.created_at, r.updated_at, \
-                u.full_name AS user_name, s.number AS sale_number \
+                u.full_name AS user_name, s.number AS sale_number, \
+                c.id AS credit_note_id, c.number AS credit_note_number \
          FROM sale_returns r JOIN users u ON u.id = r.user_id JOIN sales s ON s.id = r.sale_id \
+         LEFT JOIN credit_notes c ON c.sale_return_id = r.id \
          WHERE r.id = $1",
     )
     .bind(id)
@@ -150,8 +152,10 @@ pub async fn list_for_sale(
     sqlx::query_as::<_, SaleReturn>(
         "SELECT r.id, r.sale_id, r.depot_id, r.number, r.user_id, r.reason, r.refund_method, \
                 r.refund_total, r.cost_total, r.stock_operation_id, r.created_at, r.updated_at, \
-                u.full_name AS user_name, s.number AS sale_number \
+                u.full_name AS user_name, s.number AS sale_number, \
+                c.id AS credit_note_id, c.number AS credit_note_number \
          FROM sale_returns r JOIN users u ON u.id = r.user_id JOIN sales s ON s.id = r.sale_id \
+         LEFT JOIN credit_notes c ON c.sale_return_id = r.id \
          WHERE r.sale_id = $1 ORDER BY r.created_at, r.id",
     )
     .bind(sale_id)

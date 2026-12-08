@@ -155,6 +155,7 @@ export type StockMovementType =
   | 'receipt'
   | 'sale'
   | 'sale_cancel'
+  | 'sale_return'
   | 'transfer_out'
   | 'transfer_in'
   | 'inventory'
@@ -392,6 +393,27 @@ export interface Invoice {
   /** Part portée au compte client (reste dû à l'émission). */
   credit_total: string
   payments: { method: PaymentMethod; amount: string; reference: string | null }[]
+}
+
+/** Avoir figé émis par un retour sur vente facturée. */
+export interface CreditNote {
+  id: string
+  depot_id: string
+  number: string
+  invoice_id: string
+  sale_return_id: string
+  customer_id: string
+  issued_at: string
+  issued_by_name: string
+  seller: InvoiceParty
+  buyer: InvoiceParty
+  invoice_number: string
+  return_number: string
+  sale_number: string
+  reason: string
+  refund_method: 'cash' | 'credit' | 'other'
+  total: string
+  sale_id: string
 }
 
 export interface CreateSale {

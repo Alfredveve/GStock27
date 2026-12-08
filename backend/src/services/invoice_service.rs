@@ -19,7 +19,7 @@ use crate::{
     },
     repositories::{
         audit_repo::{self, AuditEntry},
-        customer_repo, depot_repo,
+        credit_note_repo, customer_repo, depot_repo,
         invoice_repo::{self as repo, InvoiceFilter, NewInvoice},
         sale_repo, sale_return_repo,
     },
@@ -42,6 +42,7 @@ async fn load(conn: &mut sqlx::PgConnection, id: Uuid) -> AppResult<InvoiceRespo
     let invoice = repo::find(conn, id).await?.ok_or_else(not_found)?;
     Ok(InvoiceResponse {
         lines: repo::lines(conn, id).await?,
+        credit_notes: credit_note_repo::refs_for_invoice(conn, id).await?,
         invoice,
     })
 }
@@ -242,7 +243,7 @@ fn payment_label(method: &str) -> &'static str {
     }
 }
 
-fn party_lines(label: &str, v: &Value) -> Vec<String> {
+pub fn party_lines(label: &str, v: &Value) -> Vec<String> {
     let s = |k: &str| {
         v.get(k)
             .and_then(Value::as_str)
@@ -372,7 +373,7 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
         notes: vec![
             "Montants en FCFA. TVA non applicable.".into(),
             format!(
-                "Facture émise le {} par {}. Document figé : toute correction passe par un retour.",
+                "Facture émise le {} par {}. Document figé : toute correction passe par un retour et son avoir.",
                 i.issued_at.format("%d/%m/%Y %H:%M UTC"),
                 i.issued_by_name
             ),

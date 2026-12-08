@@ -10,6 +10,7 @@ export const MOVEMENT_LABEL: Record<StockMovementType, string> = {
   receipt: 'Réception',
   sale: 'Vente',
   sale_cancel: 'Annulation de vente',
+  sale_return: 'Retour de vente',
   transfer_out: 'Transfert sortant',
   transfer_in: 'Transfert entrant',
   inventory: 'Inventaire',

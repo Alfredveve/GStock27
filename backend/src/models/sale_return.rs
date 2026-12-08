@@ -22,6 +22,9 @@ pub struct SaleReturn {
     pub updated_at: DateTime<Utc>,
     pub user_name: String,
     pub sale_number: String,
+    /// Avoir émis (vente facturée), sinon `null`.
+    pub credit_note_id: Option<Uuid>,
+    pub credit_note_number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]

@@ -1,7 +1,7 @@
 import { ArrowLeft, Ban, Download, FileCheck2, Printer, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { downloadInvoice, useContainers, useSale, useSaleReturns } from '../api/queries'
+import { downloadCreditNote, downloadInvoice, useContainers, useSale, useSaleReturns } from '../api/queries'
 import type { SaleResponse } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
@@ -48,6 +48,15 @@ function Returns({ returns, manager }: { returns: SaleReturn[]; manager: boolean
               ))}
             </ul>
             <p className="text-xs text-slate-600 italic">Motif : {r.reason}</p>
+            {r.credit_note_id && (
+              <button
+                type="button"
+                onClick={() => r.credit_note_id && downloadCreditNote(r.credit_note_id)}
+                className="mt-1 inline-flex min-h-9 items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
+              >
+                <Download className="size-3.5" aria-hidden /> Avoir {r.credit_note_number} (PDF)
+              </button>
+            )}
           </li>
         ))}
       </ul>

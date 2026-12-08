@@ -17,12 +17,14 @@ use crate::{
     repositories::{
         audit_repo::{self, AuditEntry},
         idempotency_repo::{self, Claim},
-        sale_repo,
+        invoice_repo, sale_repo,
         sale_return_repo::{self as repo, NewReturn, NewReturnLine, ReturnableLine},
         stock_repo::PackagingInfo,
     },
     services::{
-        cash_service, customer_service,
+        cash_service,
+        credit_note_service::{self, ReturnInfo, ReturnedLine},
+        customer_service,
         stock_service::{self, MoveCtx, Valuation},
     },
     state::AppState,
@@ -226,6 +228,38 @@ pub async fn create(
         .await?;
     }
 
+    // Vente facturée : avoir figé, numéroté sans trou, dans la même transaction.
+    let credit_note = match invoice_repo::id_for_sale(&mut tx, sale_id).await? {
+        Some(invoice_id) => {
+            let returned: Vec<ReturnedLine> = plan
+                .iter()
+                .map(|p| ReturnedLine {
+                    line_no: p.line.line_no,
+                    quantity: p.quantity,
+                    amount: p.refund,
+                })
+                .collect();
+            Some(
+                credit_note_service::issue_for_return(
+                    &mut tx,
+                    invoice_id,
+                    ReturnInfo {
+                        depot_id,
+                        sale_return_id: return_id,
+                        return_number: &number,
+                        reason: &reason,
+                        refund_method: req.refund_method.as_str(),
+                        total: refund_total,
+                        issued_by: auth.id(),
+                    },
+                    &returned,
+                )
+                .await?,
+            )
+        }
+        None => None,
+    };
+
     // Stock : par produit trié, au coût d'origine exact, dans le conditionnement vendu.
     let ret_ref = return_id.to_string();
     let ctx = MoveCtx {
@@ -297,6 +331,7 @@ pub async fn create(
                 "return_id": return_id, "number": number, "sale_number": sale.number,
                 "refund_method": req.refund_method.as_str(), "refund_total": refund_total,
                 "cost_total": cost_total,
+                "credit_note_number": credit_note.map(|(_, n)| n),
                 "lines": plan.iter().map(|p| json!({
                     "line_no": p.line.line_no, "quantity": p.quantity, "restocked": p.restock,
                     "refund_amount": p.refund,

@@ -241,3 +241,227 @@ async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
     );
     Ok(())
 }
+
+#[sqlx::test]
+async fn returns_on_invoiced_sales_issue_frozen_credit_notes(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, other) = c.user("chef", Role::Superuser).await?;
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            &admin,
+            Some(json!({"code": "D1", "name": "Central"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+    let (_, p) = c
+        .call(Method::POST, "/products", &admin, Some(json!({
+            "sku": "SOD", "name": "Soda", "base_unit": {"name": "bouteille", "price_retail": "1000"}
+        })))
+        .await?;
+    let pk = p["packagings"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/stock/adjustments"),
+        &admin,
+        Some(json!({"idempotency_key": "stock-init-01", "reason": "init",
+                    "lines": [{"packaging_id": pk, "quantity": 100, "unit_cost": "400"}]})),
+    )
+    .await?;
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/cash-sessions"),
+        &admin,
+        Some(json!({"opening_float": "5000"})),
+    )
+    .await?;
+    let (_, cu) = c
+        .call(
+            Method::POST,
+            "/customers",
+            &admin,
+            Some(json!({"code": "C1", "name": "Bar du Port", "credit_limit": "10000"})),
+        )
+        .await?;
+    let customer = id_of(&cu)?.to_string();
+    let sales = format!("/depots/{depot}/sales");
+    let (_, s1) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale(
+                "vente-000001",
+                &pk,
+                3,
+                Some(&customer),
+                "credit",
+                "3000",
+            )),
+        )
+        .await?;
+    let (_, s2) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale("vente-000002", &pk, 1, None, "cash", "1000")),
+        )
+        .await?;
+    let (_, f1) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/invoice", id_of(&s1)?),
+            &admin,
+            Some(json!({})),
+        )
+        .await?;
+    let line = s1["lines"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let ret = |key: &str, line: &str, method: &str| {
+        json!({"idempotency_key": key, "reason": "casse", "refund_method": method,
+               "lines": [{"sale_line_id": line, "quantity": 1}]})
+    };
+    let year = Utc::now().format("%Y");
+
+    // Retour sur vente facturée : avoir émis dans la même transaction.
+    let path = format!("/sales/{}/returns", id_of(&s1)?);
+    let (st, r1) = c
+        .call(
+            Method::POST,
+            &path,
+            &admin,
+            Some(ret("retour-000001", &line, "credit")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{r1}");
+    assert_eq!(
+        r1["credit_note_number"].as_str().map(String::from),
+        Some(format!("D1-AV{year}-000001"))
+    );
+    let av1 = r1["credit_note_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let (_, a) = c
+        .call(Method::GET, &format!("/credit-notes/{av1}"), &admin, None)
+        .await?;
+    assert_eq!(
+        (
+            a["invoice_number"].as_str(),
+            a["buyer"]["name"].as_str(),
+            a["total"].as_str(),
+            a["refund_method"].as_str()
+        ),
+        (
+            f1["number"].as_str(),
+            Some("Bar du Port"),
+            Some("1000"),
+            Some("credit")
+        )
+    );
+    assert_eq!(
+        (
+            a["lines"][0]["product_name"].as_str(),
+            a["lines"][0]["quantity"].as_i64(),
+            a["lines"][0]["unit_price"].as_str(),
+            a["lines"][0]["amount"].as_str()
+        ),
+        (Some("Soda"), Some(1), Some("1000"), Some("1000"))
+    );
+
+    // Rejeu idempotent : pas de second avoir ; second retour → numéro suivant.
+    let (_, again) = c
+        .call(
+            Method::POST,
+            &path,
+            &admin,
+            Some(ret("retour-000001", &line, "credit")),
+        )
+        .await?;
+    assert_eq!(again["credit_note_id"], r1["credit_note_id"]);
+    let (_, r2) = c
+        .call(
+            Method::POST,
+            &path,
+            &admin,
+            Some(ret("retour-000002", &line, "cash")),
+        )
+        .await?;
+    assert_eq!(
+        r2["credit_note_number"].as_str().map(String::from),
+        Some(format!("D1-AV{year}-000002"))
+    );
+
+    // Vente non facturée : pas d'avoir.
+    let line2 = s2["lines"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let (st, r3) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/returns", id_of(&s2)?),
+            &admin,
+            Some(ret("retour-000003", &line2, "cash")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{r3}");
+    assert!(r3["credit_note_id"].is_null());
+
+    // Facture : avoirs liés ; liste, filtre, PDF, immuabilité, droits, audit.
+    let (_, f) = c
+        .call(
+            Method::GET,
+            &format!("/invoices/{}", id_of(&f1)?),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(f["credit_notes"].as_array().map(Vec::len), Some(2));
+    let (_, list) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{depot}/credit-notes?q=AV{year}-000002"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(list["items"].as_array().map(Vec::len), Some(1));
+    let (st, h, body) = c.raw(&format!("/credit-notes/{av1}/pdf"), &admin).await?;
+    assert_eq!(st, StatusCode::OK);
+    assert!(body.starts_with(b"%PDF"));
+    let disp = h
+        .get(header::CONTENT_DISPOSITION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    assert!(
+        disp.contains(&format!("avoir-D1-AV{year}-000001.pdf")),
+        "{disp}"
+    );
+    let blocked = sqlx::query("UPDATE credit_notes SET total = 0 WHERE id = $1::uuid")
+        .bind(&av1)
+        .execute(&c.db)
+        .await;
+    assert!(blocked.is_err(), "avoir immuable");
+    let (st, _) = c
+        .call(Method::GET, &format!("/credit-notes/{av1}"), &other, None)
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert_eq!(
+        c.audit_actions()
+            .await?
+            .iter()
+            .filter(|a| *a == "credit_note.issue")
+            .count(),
+        2
+    );
+    Ok(())
+}
