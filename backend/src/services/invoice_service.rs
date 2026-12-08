@@ -24,7 +24,7 @@ use crate::{
         sale_repo, sale_return_repo,
     },
     services::{
-        export_service::{self, Cell, Column, ExportFormat, Table},
+        export_service::{self, Cell, Column, DocHeader, ExportFormat, Party, Table},
         report_export_service::{ExportFile, safe},
     },
     state::AppState,
@@ -243,22 +243,36 @@ fn payment_label(method: &str) -> &'static str {
     }
 }
 
-pub fn party_lines(label: &str, v: &Value) -> Vec<String> {
+/// Partie figée (JSONB `seller`/`buyer`) → bloc d'en-tête du document.
+pub fn doc_party(label: &'static str, v: &Value) -> Party {
     let s = |k: &str| {
         v.get(k)
             .and_then(Value::as_str)
             .unwrap_or_default()
+            .trim()
             .to_string()
     };
-    let mut out = vec![format!("{label} : {} - {}", s("code"), s("name"))];
-    let contact: Vec<String> = [s("address"), s("phone")]
-        .into_iter()
-        .filter(|x| !x.is_empty())
-        .collect();
-    if !contact.is_empty() {
-        out.push(format!("    {}", contact.join(" - ")));
+    let lines = [
+        if s("code").is_empty() {
+            String::new()
+        } else {
+            format!("Code {}", s("code"))
+        },
+        s("address"),
+        if s("phone").is_empty() {
+            String::new()
+        } else {
+            format!("Tél. {}", s("phone"))
+        },
+    ]
+    .into_iter()
+    .filter(|x| !x.is_empty())
+    .collect();
+    Party {
+        label,
+        name: s("name"),
+        lines,
     }
-    out
 }
 
 fn money_row(label: String, amount: Decimal) -> Vec<Cell> {
@@ -274,19 +288,28 @@ fn money_row(label: String, amount: Decimal) -> Vec<Cell> {
 /// Tableau du document (PDF A4 portrait), identique à l'instantané figé.
 pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
     let i = &r.invoice;
-    let mut subtitle = party_lines("Émetteur", &i.seller);
-    subtitle.extend(party_lines("Client", &i.buyer));
-    subtitle.push(format!(
-        "Date : {} - Vente {} du {} - Prix {}",
-        i.issued_at.format("%d/%m/%Y"),
-        i.sale_number,
-        i.sale_date.format("%d/%m/%Y"),
-        if i.price_type == "wholesale" {
-            "gros"
-        } else {
-            "détail"
-        }
-    ));
+    let header = DocHeader {
+        kind: "Facture",
+        number: i.number.clone(),
+        meta: vec![
+            ("Date", i.issued_at.format("%d/%m/%Y").to_string()),
+            (
+                "Vente",
+                format!("{} du {}", i.sale_number, i.sale_date.format("%d/%m/%Y")),
+            ),
+            (
+                "Tarif",
+                if i.price_type == "wholesale" {
+                    "Gros"
+                } else {
+                    "Détail"
+                }
+                .to_string(),
+            ),
+        ],
+        seller: doc_party("Émetteur", &i.seller),
+        buyer: doc_party("Facturé à", &i.buyer),
+    };
     let rows = r
         .lines
         .iter()
@@ -325,7 +348,7 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
         let label = if method == PaymentMethod::Credit.as_str() {
             "Reste dû (compte client)".to_string()
         } else {
-            format!("Payé - {}", payment_label(method))
+            format!("Payé ({})", payment_label(method).to_lowercase())
         };
         summary.push(money_row(label, amount));
     }
@@ -334,7 +357,7 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
     }
     Ok(Table {
         title: format!("Facture {}", i.number),
-        subtitle,
+        subtitle: Vec::new(),
         columns: vec![
             Column {
                 header: "Article",
@@ -379,6 +402,7 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
             ),
         ],
         portrait: true,
+        header: Some(header),
     })
 }
 

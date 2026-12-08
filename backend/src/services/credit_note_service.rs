@@ -21,8 +21,8 @@ use crate::{
         invoice_repo, sale_repo,
     },
     services::{
-        export_service::{self, Cell, Column, ExportFormat, Table},
-        invoice_service::party_lines,
+        export_service::{self, Cell, Column, DocHeader, ExportFormat, Table},
+        invoice_service::doc_party,
         report_export_service::{ExportFile, safe},
     },
     state::AppState,
@@ -181,16 +181,18 @@ fn refund_label(method: &str) -> &'static str {
 /// Tableau du document (PDF A4 portrait), identique à l'instantané figé.
 pub fn document(r: &CreditNoteResponse) -> Table {
     let c = &r.credit_note;
-    let mut subtitle = party_lines("Émetteur", &c.seller);
-    subtitle.extend(party_lines("Client", &c.buyer));
-    subtitle.push(format!(
-        "Date : {} - Facture {} - Vente {} - Retour {}",
-        c.issued_at.format("%d/%m/%Y"),
-        c.invoice_number,
-        c.sale_number,
-        c.return_number
-    ));
-    subtitle.push(format!("Motif : {}", c.reason));
+    let header = DocHeader {
+        kind: "Avoir",
+        number: c.number.clone(),
+        meta: vec![
+            ("Date", c.issued_at.format("%d/%m/%Y").to_string()),
+            ("Facture", c.invoice_number.clone()),
+            ("Vente", c.sale_number.clone()),
+            ("Retour", c.return_number.clone()),
+        ],
+        seller: doc_party("Émetteur", &c.seller),
+        buyer: doc_party("Client", &c.buyer),
+    };
     let rows = r
         .lines
         .iter()
@@ -205,7 +207,7 @@ pub fn document(r: &CreditNoteResponse) -> Table {
         .collect();
     Table {
         title: format!("Avoir {}", c.number),
-        subtitle,
+        subtitle: Vec::new(),
         columns: vec![
             Column {
                 header: "Article",
@@ -238,6 +240,7 @@ pub fn document(r: &CreditNoteResponse) -> Table {
             Cell::Money(c.total),
         ]],
         notes: vec![
+            format!("Motif du retour : {}", c.reason),
             "Montants en FCFA. TVA non applicable. Montants remises déduites, au prorata de la \
              facture."
                 .into(),
@@ -249,6 +252,7 @@ pub fn document(r: &CreditNoteResponse) -> Table {
             ),
         ],
         portrait: true,
+        header: Some(header),
     }
 }
 

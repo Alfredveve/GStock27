@@ -1,10 +1,11 @@
-import { ArrowLeft, Ban, Download, FileCheck2, Printer, Undo2 } from 'lucide-react'
+import { ArrowLeft, Ban, Download, FileCheck2, Printer, ReceiptText, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { downloadCreditNote, downloadInvoice, useContainers, useSale, useSaleReturns } from '../api/queries'
 import type { SaleResponse } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { ReceiptDialog } from '../features/pos/ReceiptDialog'
 import { isZero } from '../features/pos/totals'
 import { IssueInvoiceForm } from '../features/invoices/IssueInvoiceForm'
 import { CancelForm } from '../features/sales/CancelForm'
@@ -71,6 +72,7 @@ function SaleView({ sale }: { sale: SaleResponse }) {
   const [cancelling, setCancelling] = useState(false)
   const [returning, setReturning] = useState(false)
   const [invoicing, setInvoicing] = useState(false)
+  const [receipt, setReceipt] = useState(false)
   const cancelled = sale.status === 'cancelled'
   const returns = useSaleReturns(sale.id)
   const hasReturns = sale.lines.some((l) => l.returned_quantity > 0)
@@ -89,6 +91,9 @@ function SaleView({ sale }: { sale: SaleResponse }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
+          <Button variant="secondary" onClick={() => setReceipt(true)}>
+            <ReceiptText className="size-4" aria-hidden /> Reçu
+          </Button>
           <Button variant="secondary" onClick={() => window.print()}>
             <Printer className="size-4" aria-hidden /> Imprimer
           </Button>
@@ -215,6 +220,7 @@ function SaleView({ sale }: { sale: SaleResponse }) {
       <Sheet open={cancelling} onOpenChange={setCancelling} title={`Annuler ${sale.number}`}>
         <CancelForm sale={sale} onDone={() => setCancelling(false)} />
       </Sheet>
+      <ReceiptDialog sale={receipt ? sale : null} mode="duplicate" onClose={() => setReceipt(false)} />
     </>
   )
 }

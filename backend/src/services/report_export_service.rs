@@ -163,6 +163,7 @@ pub async fn sales(
         summary: vec![],
         notes: vec![],
         portrait: false,
+        header: None,
     };
     let stem = format!("ventes-{code}-{slug}-{}", period.from.format("%Y%m%d"));
     file(&table, format, stem)
@@ -234,6 +235,7 @@ pub async fn stock(
         summary: vec![],
         notes: vec![],
         portrait: false,
+        header: None,
     };
     file(
         &table,

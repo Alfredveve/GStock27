@@ -55,6 +55,37 @@
     color: var(--color-brand-950);
   }
 
+  /* Reçu de caisse ouvert : seul le ticket est imprimé (imprimante 80 mm ou A4). */
+  @media print {
+    body:has([data-receipt-dialog]) #root,
+    body:has([data-receipt-dialog]) [data-print-hide] {
+      display: none !important;
+    }
+    body:has([data-receipt-dialog]) {
+      background: white !important;
+    }
+    [data-receipt-dialog] {
+      position: static !important;
+      transform: none !important;
+      translate: none !important;
+      width: 76mm !important;
+      max-height: none !important;
+      box-shadow: none !important;
+      background: white !important;
+    }
+    [data-receipt-dialog] > div {
+      padding: 0 !important;
+      overflow: visible !important;
+    }
+    [data-receipt-dialog] [data-receipt] {
+      max-width: none;
+      padding: 0;
+    }
+    [data-receipt-dialog] > div > div {
+      box-shadow: none !important;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
