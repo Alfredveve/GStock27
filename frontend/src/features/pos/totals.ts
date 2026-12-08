@@ -1,5 +1,5 @@
 import type { CompositionItem, Container, PaymentMethod, PriceType } from '../../api/types'
-import { addDecimal, compareDecimal, isValidAmount, mulDecimalInt, subtractDecimal } from '../../lib/money'
+import { addDecimal, compareDecimal, isValidAmount, mulDecimalInt, parseAmountInput, subtractDecimal } from '../../lib/money'
 import { type CartLine, unitPrice } from './cart'
 
 export interface ContainerFlow {
@@ -57,6 +57,19 @@ export interface PaymentEntry {
 export type SettleResult =
   | { ok: true; paid: string; change: string; credit: string; remaining: '0' }
   | { ok: false; reason: 'invalid' | 'insufficient' | 'change_not_cash' | 'credit_without_customer'; paid: string; remaining: string }
+
+/**
+ * Lignes de paiement saisies → paiements envoyés. Une ligne vide ou à 0 n'est pas un
+ * paiement : elle est ignorée (le serveur refuse les montants nuls). Une saisie illisible
+ * reste `null` pour être signalée par `settle`.
+ */
+export function paymentEntries(rows: { method: PaymentMethod; input: string }[]): PaymentEntry[] {
+  return rows.flatMap((r) => {
+    if (r.input.trim() === '') return []
+    const amount = parseAmountInput(r.input)
+    return amount !== null && isZero(amount) ? [] : [{ method: r.method, amount }]
+  })
+}
 
 /**
  * Même contrôle que le serveur (`sale_service::settle`) : Σ paiements ≥ dû, monnaie rendue

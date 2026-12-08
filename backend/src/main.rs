@@ -1,7 +1,7 @@
 use gstock27_backend::{
     config::Config,
     routes,
-    services::{auth_service, jwt::JwtKeys},
+    services::{auth_service, jwt::JwtKeys, report_service},
     state::AppState,
 };
 use sqlx::postgres::PgPoolOptions;
@@ -36,7 +36,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let jwt = Arc::new(JwtKeys::new(&config.jwt_secret, config.jwt_ttl_minutes)?);
-    let app = routes::router(AppState { db, jwt });
+    let state = AppState { db, jwt };
+    // Préchargement des fuseaux horaires en tâche de fond (rapports / tableau de bord).
+    let warm = state.clone();
+    tokio::spawn(async move {
+        if let Err(e) = report_service::warm_timezones(&warm).await {
+            tracing::warn!(error = %e, "préchargement des fuseaux horaires impossible");
+        }
+    });
+    let app = routes::router(state);
     let addr = format!("{}:{}", config.host, config.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("GStock27 API en écoute sur http://{addr}");

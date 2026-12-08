@@ -9,7 +9,7 @@ import { errorMessage } from '../../lib/api'
 import { addDecimal, compareDecimal, formatMoney, parseAmountInput } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
 import { useCart } from './cart'
-import { isZero, type PaymentEntry, settle } from './totals'
+import { isZero, paymentEntries, settle } from './totals'
 import { useCartSummary } from './useCartSummary'
 
 /** Limite serveur (`MAX_PAYMENTS`). */
@@ -68,7 +68,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
   const [rows, setRows] = useState<Row[]>([{ id: 1, method: 'cash', input: due }])
   const nextId = Math.max(0, ...rows.map((r) => r.id)) + 1
 
-  const entries: PaymentEntry[] = rows.map((r) => ({ method: r.method, amount: parseAmountInput(r.input) }))
+  const entries = paymentEntries(rows)
   const result = settle(due, entries, cart.customer !== null)
   const creditPart = result.ok ? result.credit : '0'
   const creditAfter = cart.customer ? addDecimal(cart.customer.balance, creditPart) : null
@@ -145,7 +145,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
         {rows.map((r) => {
           const meta = METHODS.find((m) => m.id === r.method) ?? METHODS[0]
           const Icon = meta.icon
-          const invalid = parseAmountInput(r.input) === null
+          const invalid = r.input.trim() !== '' && parseAmountInput(r.input) === null
           return (
             <li key={r.id} className="flex items-center gap-2">
               <span className="flex w-36 shrink-0 items-center gap-2 text-sm">

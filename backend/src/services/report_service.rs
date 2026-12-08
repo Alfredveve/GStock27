@@ -2,7 +2,8 @@
 //! Montants exacts (aucune division ni arrondi : taux et moyennes calculés à l'affichage).
 use chrono::{DateTime, Duration, Utc};
 use rust_decimal::Decimal;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use tokio::sync::OnceCell;
 use uuid::Uuid;
 
 use crate::{
@@ -36,9 +37,29 @@ fn count_value(c: CountAmount) -> CountValue {
     }
 }
 
+/// Fuseaux de `pg_timezone_names`, chargés une fois par processus : la vue relit les
+/// fichiers tz du serveur à chaque requête (~0,7 à 1,9 s), et la liste ne change pas
+/// sans mise à jour de PostgreSQL. Un échec de chargement n'est pas mis en cache.
+static TIMEZONES: OnceCell<HashSet<String>> = OnceCell::const_new();
+
+async fn timezones(state: &AppState) -> AppResult<&'static HashSet<String>> {
+    Ok(TIMEZONES
+        .get_or_try_init(|| async {
+            repo::timezone_names(&state.db)
+                .await
+                .map(|names| names.into_iter().collect())
+        })
+        .await?)
+}
+
+/// Préchargement au démarrage (facultatif) : la première requête de rapport n'attend pas.
+pub async fn warm_timezones(state: &AppState) -> AppResult<()> {
+    timezones(state).await.map(|_| ())
+}
+
 async fn timezone(state: &AppState, tz: Option<&str>) -> AppResult<String> {
     let tz = tz.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("UTC");
-    if tz.len() > 64 || !repo::timezone_exists(&state.db, tz).await? {
+    if tz.len() > 64 || !timezones(state).await?.contains(tz) {
         return Err(AppError::BadRequest(format!(
             "fuseau horaire inconnu : {tz}"
         )));

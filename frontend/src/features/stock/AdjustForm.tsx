@@ -64,6 +64,7 @@ export function AdjustForm({ onDone }: { onDone: () => void }) {
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
+        if (!depotId) return
         const r = adjustPayload(lines, reason)
         if (!r.ok) return setErrors(r.errors)
         setErrors({})
@@ -209,8 +210,14 @@ export function AdjustForm({ onDone }: { onDone: () => void }) {
         {errors.reason && <p className="mt-1 text-xs text-red-600">{errors.reason}</p>}
       </div>
 
+      {!depotId && <ErrorBox message="Sélectionnez d'abord un dépôt." />}
       {adjust.isError && <ErrorBox message={errorMessage(adjust.error)} />}
-      <Button type="submit" loading={adjust.isPending} disabled={lines.length === 0} className="min-h-12 w-full">
+      <Button
+        type="submit"
+        loading={adjust.isPending}
+        disabled={!depotId || lines.length === 0}
+        className="min-h-12 w-full"
+      >
         Enregistrer l'ajustement
       </Button>
     </form>

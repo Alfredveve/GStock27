@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CartLine } from './cart'
-import { cartTotal, containerFlows, depositTotal, discountValid, returnedExceedsOut, settle } from './totals'
+import { cartTotal, containerFlows, depositTotal, discountValid, paymentEntries, returnedExceedsOut, settle } from './totals'
 
 const line = (packagingId: string, unitPrice: string, quantity: number): CartLine => ({
   productId: 'p',
@@ -86,5 +86,16 @@ describe('règlement mixte (règles serveur)', () => {
     expect(anon.ok === false && anon.reason).toBe('credit_without_customer')
     const bad = settle('100', [{ method: 'cash', amount: null }], false)
     expect(bad.ok === false && bad.reason).toBe('invalid')
+  })
+  it('lignes vides ou à 0 ignorées, saisie illisible signalée', () => {
+    const rows = [
+      { method: 'cash' as const, input: '0' },
+      { method: 'card' as const, input: '  ' },
+      { method: 'mobile_money' as const, input: '145 000' },
+    ]
+    expect(paymentEntries(rows)).toEqual([{ method: 'mobile_money', amount: '145000' }])
+    expect(settle('145000', paymentEntries(rows), false).ok).toBe(true)
+    expect(paymentEntries([{ method: 'cash', input: 'abc' }])).toEqual([{ method: 'cash', amount: null }])
+    expect(settle('100', paymentEntries([{ method: 'cash', input: '' }]), false)).toMatchObject({ ok: false, reason: 'insufficient' })
   })
 })

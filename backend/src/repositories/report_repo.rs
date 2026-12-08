@@ -7,10 +7,11 @@ use crate::models::report::{
     CountAmount, MethodTotal, ReportRow, ReturnTotals, SalesTotals, StockTotals, TopProduct,
 };
 
-pub async fn timezone_exists(db: &PgPool, tz: &str) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)")
-        .bind(tz)
-        .fetch_one(db)
+/// Noms des fuseaux connus du serveur. Coûteux (lecture de la base tz à chaque appel) :
+/// à mettre en cache côté service.
+pub async fn timezone_names(db: &PgPool) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT name FROM pg_timezone_names")
+        .fetch_all(db)
         .await
 }
 
