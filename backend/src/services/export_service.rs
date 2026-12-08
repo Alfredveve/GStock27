@@ -402,8 +402,20 @@ fn hline(ops: &mut Vec<Op>, x0: f32, x1: f32, y: f32, color: (f32, f32, f32), pt
     ]);
 }
 
+/// Largeurs de colonnes (mm), réduites proportionnellement si le tableau dépasse les marges.
+fn col_widths(t: &Table) -> Vec<f32> {
+    let declared: f32 = t.columns.iter().map(|c| c.width_mm).sum();
+    let avail = page_size(t).0 - 2.0 * MARGIN;
+    let scale = if declared > avail && declared > 0.0 {
+        avail / declared
+    } else {
+        1.0
+    };
+    t.columns.iter().map(|c| c.width_mm * scale).collect()
+}
+
 fn table_width(t: &Table) -> f32 {
-    t.columns.iter().map(|c| c.width_mm).sum()
+    col_widths(t).iter().sum()
 }
 
 /// Ligne du tableau : `y` = ligne de base du texte ; la bande éventuelle couvre la ligne.
@@ -431,8 +443,8 @@ fn draw_row(ops: &mut Vec<Op>, t: &Table, y: f32, cells: &[Cell], kind: RowKind,
         RowKind::Body => BODY,
     };
     let mut x = MARGIN;
-    for (col, cell) in t.columns.iter().zip(cells) {
-        let s = fit(&cell_text(cell), col.width_mm - 4.0, FONT_SIZE);
+    for (w, cell) in col_widths(t).into_iter().zip(cells) {
+        let s = fit(&cell_text(cell), w - 4.0, FONT_SIZE);
         let numeric = matches!(cell, Cell::Int(_) | Cell::Money(_));
         // Récapitulatif : montants en encre, libellés en gris.
         let st = if kind == RowKind::Summary && numeric {
@@ -441,11 +453,11 @@ fn draw_row(ops: &mut Vec<Op>, t: &Table, y: f32, cells: &[Cell], kind: RowKind,
             st
         };
         if numeric {
-            text_right(ops, x + col.width_mm - 2.0, y, s, st);
+            text_right(ops, x + w - 2.0, y, s, st);
         } else {
             text(ops, x + 2.0, y, s, st);
         }
-        x += col.width_mm;
+        x += w;
     }
 }
 
@@ -467,14 +479,14 @@ fn draw_header(ops: &mut Vec<Op>, t: &Table, y: f32) {
     rect(ops, MARGIN, y - 2.1, table_width(t), ROW_H, TINT);
     let st = Style { size: 8.5, ..BOLD };
     let mut x = MARGIN;
-    for (i, col) in t.columns.iter().enumerate() {
-        let s = fit(col.header, col.width_mm - 4.0, st.size);
+    for (i, (col, w)) in t.columns.iter().zip(col_widths(t)).enumerate() {
+        let s = fit(col.header, w - 4.0, st.size);
         if numeric_column(t, i) {
-            text_right(ops, x + col.width_mm - 2.0, y, s, st);
+            text_right(ops, x + w - 2.0, y, s, st);
         } else {
             text(ops, x + 2.0, y, s, st);
         }
-        x += col.width_mm;
+        x += w;
     }
 }
 
@@ -801,6 +813,17 @@ mod tests {
         assert!(render(&t, ExportFormat::Pdf)?.starts_with(b"%PDF"));
         assert!(render(&t, ExportFormat::Xlsx)?.starts_with(b"PK"));
         Ok(())
+    }
+
+    #[test]
+    fn columns_fit_between_margins() {
+        let mut t = table(1);
+        t.portrait = true;
+        t.columns[0].width_mm = 200.0;
+        let avail = page_size(&t).0 - 2.0 * MARGIN;
+        assert!((table_width(&t) - avail).abs() < 0.01);
+        // Tableau étroit : largeurs inchangées.
+        assert!((table_width(&table(1)) - 150.0).abs() < 0.01);
     }
 
     #[test]
