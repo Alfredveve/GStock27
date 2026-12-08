@@ -26,6 +26,12 @@ pub enum AppError {
     InvalidCredentials,
     #[error("accès refusé")]
     Forbidden,
+    /// Inscription non encore activée par un Admin (mot de passe correct) : HTTP 403.
+    #[error("compte en attente d'activation par un administrateur")]
+    AccountPending,
+    /// Mot de passe temporaire : seul son changement est autorisé : HTTP 403.
+    #[error("changez votre mot de passe temporaire pour continuer")]
+    PasswordChangeRequired,
     #[error("{0}")]
     NotFound(String),
     #[error("{0}")]
@@ -68,6 +74,8 @@ impl AppError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
             Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "FORBIDDEN"),
+            Self::AccountPending => (StatusCode::FORBIDDEN, "ACCOUNT_PENDING"),
+            Self::PasswordChangeRequired => (StatusCode::FORBIDDEN, "PASSWORD_CHANGE_REQUIRED"),
             Self::NotFound(_) | Self::Database(sqlx::Error::RowNotFound) => {
                 (StatusCode::NOT_FOUND, "NOT_FOUND")
             }

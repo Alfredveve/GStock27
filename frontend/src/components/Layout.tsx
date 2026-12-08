@@ -23,7 +23,7 @@ import {
 import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { useDepots, useMe } from '../api/queries'
+import { useDepots, useMe, useResetRequests, useUsers } from '../api/queries'
 import { useCart } from '../features/pos/cart'
 import { isAdmin, isManager, useAuth } from '../stores/auth'
 
@@ -36,12 +36,24 @@ const GROUPS: { id: Group; label: string }[] = [
   { id: 'manage', label: 'Pilotage' },
 ]
 
-type NavItem = { to: string; label: string; short?: string; icon: typeof Wallet; end: boolean; group: Group }
+type NavItem = {
+  to: string
+  label: string
+  short?: string
+  icon: typeof Wallet
+  end: boolean
+  group: Group
+  /** Éléments en attente (inscriptions, demandes de mot de passe). */
+  badge?: number
+}
 
 /** Ordre = priorité sur mobile (les 4 premières entrées restent visibles). */
 function useNav(): NavItem[] {
   const user = useAuth((s) => s.user)
   const manager = isManager(user)
+  const admin = isAdmin(user)
+  const pending = useUsers(admin).data?.filter((u) => u.pending_approval).length ?? 0
+  const requests = useResetRequests(admin).data?.length ?? 0
   return [
     ...(manager
       ? [{ to: '/', label: 'Tableau de bord', short: 'Accueil', icon: LayoutDashboard, end: true, group: 'manage' as const }]
@@ -60,8 +72,8 @@ function useNav(): NavItem[] {
           { to: '/audit', label: "Journal d'audit", icon: ScrollText, end: false, group: 'manage' },
         ] as NavItem[])
       : []),
-    ...(isAdmin(user)
-      ? [{ to: '/admin', label: 'Administration', icon: Settings, end: false, group: 'manage' as const }]
+    ...(admin
+      ? [{ to: '/admin', label: 'Administration', icon: Settings, end: false, group: 'manage' as const, badge: pending + requests }]
       : []),
   ]
 }
@@ -327,12 +339,20 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
                 {g.label}
               </div>
               <div className="flex flex-col gap-0.5">
-                {items.map(({ to, label, icon: Icon, end }) => (
+                {items.map(({ to, label, icon: Icon, end, badge }) => (
                   <NavLink key={to} to={to} end={end} className={link}>
                     {({ isActive }) => (
                       <>
                         <Icon className={clsx('size-4', isActive ? 'text-brand-600' : 'opacity-80')} aria-hidden />
                         {label}
+                        {!!badge && (
+                          <span
+                            className="ml-auto min-w-5 rounded-full bg-amber-300 px-1.5 text-center text-xs leading-5 font-bold text-brand-950"
+                            aria-label={`${badge} en attente`}
+                          >
+                            {badge}
+                          </span>
+                        )}
                       </>
                     )}
                   </NavLink>

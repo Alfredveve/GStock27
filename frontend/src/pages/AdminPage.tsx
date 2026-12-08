@@ -6,6 +6,7 @@ import { useAllDepots, useUsers } from '../api/queries'
 import type { AdminUser, DepotDetail } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
+import { AccountRequests } from '../features/admin/AccountRequests'
 import { ROLE_LABEL } from '../features/admin/admin'
 import { DepotForm } from '../features/admin/DepotForm'
 import { UserForm } from '../features/admin/UserForm'
@@ -13,6 +14,9 @@ import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
 
 const Inactive = () => <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
+const Temporary = () => (
+  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-900">Mot de passe temporaire</span>
+)
 const row = 'flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50'
 const list = 'divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white'
 
@@ -31,13 +35,15 @@ function Users() {
       ) : users.isError ? (
         <ErrorBox message={errorMessage(users.error)} />
       ) : (
+        <>
+        <AccountRequests users={users.data} />
         <ul className={list}>
-          {users.data.map((u) => (
+          {users.data.filter((u) => !u.pending_approval).map((u) => (
             <li key={u.id}>
               <button type="button" className={row} onClick={() => setEdit(u)}>
                 <div className="min-w-0 flex-1">
                   <p className={clsx('flex flex-wrap items-center gap-2 font-medium', !u.is_active && 'text-slate-500')}>
-                    {u.full_name} {!u.is_active && <Inactive />}
+                    {u.full_name} {!u.is_active && <Inactive />} {u.must_change_password && <Temporary />}
                   </p>
                   <p className="truncate text-xs text-slate-500">
                     {u.username} · {ROLE_LABEL[u.role]} ·{' '}
@@ -52,6 +58,7 @@ function Users() {
             </li>
           ))}
         </ul>
+        </>
       )}
       <Sheet open={edit !== null} onOpenChange={(o) => !o && setEdit(null)} title={edit === 'new' ? 'Nouvel utilisateur' : "Modifier l'utilisateur"}>
         {edit !== null && <UserForm user={edit === 'new' ? undefined : edit} onDone={() => setEdit(null)} />}

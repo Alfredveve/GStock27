@@ -38,6 +38,7 @@ import type {
   SalesReport,
   StockMovement,
   AdminUser,
+  PasswordResetRequest,
   AuditLog,
   DepotDetail,
   ContainerMovementType,
@@ -1185,11 +1186,12 @@ export function useContainerOperation(depotId: string | null) {
 
 // ------------------------------------ Administration (Admin) ------------------------------------
 
-export function useUsers() {
+export function useUsers(enabled = true) {
   return useQuery({
     queryKey: ['users', 'list'],
     queryFn: () => api.get<Page<AdminUser>>('/users', { limit: 200 }),
     select: (p) => p.items,
+    enabled,
   })
 }
 
@@ -1205,16 +1207,68 @@ export function useSaveUser(id?: string) {
   })
 }
 
+/** Réinitialisation par l'Admin : mot de passe temporaire, demande ouverte résolue. */
 export function useResetPassword(id: string) {
+  const qc = useQueryClient()
   return useMutation({
     mutationFn: (new_password: string) => api.put<unknown>(`/users/${id}/password`, { new_password }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['reset-requests'] })
+    },
   })
 }
 
-/** Changement de son propre mot de passe (tout utilisateur). */
+/** Changement de son propre mot de passe (tout utilisateur, y compris le temporaire). */
 export function useChangePassword() {
   return useMutation({
     mutationFn: (body: { current_password: string; new_password: string }) => api.post<unknown>('/auth/password', body),
+    onSuccess: () => {
+      const { user, setUser } = useAuth.getState()
+      if (user?.must_change_password) setUser({ ...user, must_change_password: false })
+    },
+  })
+}
+
+/** Inscription publique : compte en attente d'activation par un Admin. */
+export function useRegister() {
+  return useMutation({
+    mutationFn: (body: { username: string; full_name: string; password: string }) =>
+      api.post<{ username: string; pending_approval: boolean }>('/auth/register', body),
+  })
+}
+
+/** Demande publique de réinitialisation (réponse identique, compte connu ou non). */
+export function useRequestPasswordReset() {
+  return useMutation({
+    mutationFn: (body: { username: string; message?: string }) =>
+      api.post<unknown>('/auth/password-reset-requests', body),
+  })
+}
+
+export function useResetRequests(enabled = true) {
+  return useQuery({
+    queryKey: ['reset-requests'],
+    queryFn: () => api.get<PasswordResetRequest[]>('/password-reset-requests'),
+    enabled,
+    refetchInterval: 60_000,
+  })
+}
+
+export function useDismissResetRequest() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.post<unknown>(`/password-reset-requests/${id}/dismiss`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['reset-requests'] }),
+  })
+}
+
+/** Refus d'une inscription en attente (le compte est supprimé). */
+export function useRejectRegistration() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.delete<unknown>(`/users/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   })
 }
 

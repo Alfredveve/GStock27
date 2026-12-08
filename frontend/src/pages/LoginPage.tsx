@@ -1,9 +1,12 @@
 import { type FormEvent, useState } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { useLogin } from '../api/queries'
+import { AuthField, AuthHeading, AuthShell } from '../components/AuthShell'
 import { Button, ErrorBox } from '../components/ui'
-import { errorMessage } from '../lib/api'
+import { ApiError, errorMessage } from '../lib/api'
 import { isAuthenticated, isManager, useAuth } from '../stores/auth'
+
+const link = 'font-semibold text-brand-700 underline-offset-2 hover:underline'
 
 export function LoginPage() {
   const [username, setUsername] = useState('')
@@ -19,80 +22,51 @@ export function LoginPage() {
     e.preventDefault()
     login.mutate({ username: username.trim(), password })
   }
-
-  const field =
-    'min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-[0.9375rem] shadow-xs outline-brand-500 transition-colors hover:border-slate-400'
+  const pending = login.error instanceof ApiError && login.error.code === 'ACCOUNT_PENDING'
 
   return (
-    <div className="grid min-h-full lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      <aside className="relative hidden overflow-hidden bg-brand-950 p-12 text-white lg:flex lg:flex-col">
-        <span className="inline-flex items-center gap-2 text-xl font-extrabold tracking-tight">
-          <svg viewBox="0 0 24 24" className="size-7" aria-hidden>
-            <rect x="2" y="12" width="20" height="10" rx="2.5" fill="currentColor" opacity="0.28" />
-            <path
-              d="M10 2h4v4.2c1.8.9 3 2.7 3 4.8v9.5a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 20.5V11c0-2.1 1.2-3.9 3-4.8V2Z"
-              fill="currentColor"
-            />
-          </svg>
-          GStock27
-        </span>
-        <div className="mt-auto max-w-md">
-          <p className="text-4xl leading-tight font-extrabold tracking-tight text-balance">
-            Ventes, stock et caisse de vos dépôts de boissons.
-          </p>
-          <p className="mt-4 text-brand-200">
-            Cartons, casiers et bouteilles consignées suivis en temps réel, dépôt par dépôt.
+    <AuthShell>
+      <form onSubmit={submit} className="space-y-5">
+        <AuthHeading title="Connexion">Saisissez votre identifiant et votre mot de passe.</AuthHeading>
+        {pending ? (
+          <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+            Votre compte attend son activation par un administrateur. Réessayez une fois qu'il vous l'a confirmée.
+          </div>
+        ) : (
+          login.isError && <ErrorBox message={errorMessage(login.error)} />
+        )}
+        <AuthField
+          label="Identifiant"
+          autoComplete="username"
+          required
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+        <div className="space-y-1.5">
+          <AuthField
+            label="Mot de passe"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <p className="text-right text-sm">
+            <Link to="/forgot-password" state={{ username: username.trim() }} className={link}>
+              Mot de passe oublié ?
+            </Link>
           </p>
         </div>
-        {/* Rangées de casiers en filigrane. */}
-        <svg
-          className="pointer-events-none absolute -top-10 -right-24 h-[34rem] text-white/[0.035]"
-          viewBox="0 0 200 200"
-          aria-hidden
-        >
-          {Array.from({ length: 5 }, (_, r) =>
-            Array.from({ length: 5 }, (_, c) => (
-              <circle key={`${r}-${c}`} cx={20 + c * 40} cy={20 + r * 40} r="15" fill="none" stroke="currentColor" strokeWidth="5" />
-            )),
-          )}
-        </svg>
-      </aside>
-      <main className="flex items-center justify-center p-6">
-        <form onSubmit={submit} className="w-full max-w-sm space-y-5">
-          <div className="space-y-1">
-            <span className="mb-6 inline-flex items-center gap-2 text-lg font-extrabold tracking-tight text-brand-800 lg:hidden">
-              GStock27
-            </span>
-            <h1 className="text-2xl font-extrabold">Connexion</h1>
-            <p className="text-sm text-slate-500">Saisissez l'identifiant et le mot de passe fournis par votre administrateur.</p>
-          </div>
-          {login.isError && <ErrorBox message={errorMessage(login.error)} />}
-          <label className="block space-y-1.5">
-            <span className="text-sm font-semibold text-slate-700">Identifiant</span>
-            <input
-              autoComplete="username"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className={field}
-            />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-sm font-semibold text-slate-700">Mot de passe</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={field}
-            />
-          </label>
-          <Button type="submit" loading={login.isPending} className="min-h-11 w-full">
-            Se connecter
-          </Button>
-        </form>
-      </main>
-    </div>
+        <Button type="submit" loading={login.isPending} className="min-h-11 w-full">
+          Se connecter
+        </Button>
+        <p className="border-t border-slate-200 pt-5 text-center text-sm text-slate-600">
+          Nouveau dans l'équipe ?{' '}
+          <Link to="/register" className={link}>
+            Créer un compte
+          </Link>
+        </p>
+      </form>
+    </AuthShell>
   )
 }

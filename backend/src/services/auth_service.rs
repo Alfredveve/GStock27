@@ -25,8 +25,10 @@ pub async fn login(state: &AppState, req: LoginRequest) -> AppResult<LoginRespon
         password::verify(req.password, user.as_ref().map(|u| u.password_hash.clone())).await?;
 
     // Même réponse pour : compte inconnu, mauvais mot de passe, compte désactivé.
+    // Inscription en attente : signalée seulement si le mot de passe est correct.
     let user = match user {
         Some(u) if valid && u.is_active => u,
+        Some(u) if valid && u.pending_approval => return Err(AppError::AccountPending),
         _ => {
             tracing::warn!(username, "échec de connexion");
             return Err(AppError::InvalidCredentials);
@@ -55,6 +57,7 @@ pub async fn me(db: &PgPool, user: &User) -> AppResult<MeResponse> {
             Role::Admin => Vec::new(),
             _ => user_repo::depot_ids(db, user.id).await?,
         },
+        must_change_password: user.must_change_password,
     })
 }
 

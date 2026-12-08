@@ -7,7 +7,7 @@ use crate::models::user::{Role, User};
 // sqlx 0.9 n'accepte que des SQL `&'static str` (anti-injection) : colonnes listées en littéral.
 pub async fn find_by_username(db: &PgPool, username: &str) -> Result<Option<User>, sqlx::Error> {
     sqlx::query_as::<_, User>(
-        "SELECT id, username, full_name, password_hash, role, is_active, last_login_at, \
+        "SELECT id, username, full_name, password_hash, role, is_active, pending_approval, must_change_password, last_login_at, \
          created_at, updated_at FROM users WHERE lower(username) = lower($1)",
     )
     .bind(username)
@@ -17,7 +17,7 @@ pub async fn find_by_username(db: &PgPool, username: &str) -> Result<Option<User
 
 pub async fn find_by_id(db: &PgPool, id: Uuid) -> Result<Option<User>, sqlx::Error> {
     sqlx::query_as::<_, User>(
-        "SELECT id, username, full_name, password_hash, role, is_active, last_login_at, \
+        "SELECT id, username, full_name, password_hash, role, is_active, pending_approval, must_change_password, last_login_at, \
          created_at, updated_at FROM users WHERE id = $1",
     )
     .bind(id)
@@ -57,7 +57,7 @@ pub async fn list(
     offset: i64,
 ) -> Result<Vec<User>, sqlx::Error> {
     sqlx::query_as::<_, User>(
-        "SELECT id, username, full_name, password_hash, role, is_active, last_login_at, \
+        "SELECT id, username, full_name, password_hash, role, is_active, pending_approval, must_change_password, last_login_at, \
          created_at, updated_at FROM users \
          WHERE ($1::timestamptz IS NULL OR updated_at > $1) \
          ORDER BY updated_at, id LIMIT $2 OFFSET $3",
@@ -87,7 +87,7 @@ pub async fn find_for_update(
     id: Uuid,
 ) -> Result<Option<User>, sqlx::Error> {
     sqlx::query_as::<_, User>(
-        "SELECT id, username, full_name, password_hash, role, is_active, last_login_at, \
+        "SELECT id, username, full_name, password_hash, role, is_active, pending_approval, must_change_password, last_login_at, \
          created_at, updated_at FROM users WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
@@ -113,8 +113,8 @@ pub async fn update_profile(
     is_active: bool,
 ) -> Result<User, sqlx::Error> {
     sqlx::query_as::<_, User>(
-        "UPDATE users SET full_name = $2, role = $3, is_active = $4 WHERE id = $1 \
-         RETURNING id, username, full_name, password_hash, role, is_active, last_login_at, \
+        "UPDATE users SET full_name = $2, role = $3, is_active = $4, \n         pending_approval = pending_approval AND NOT $4 WHERE id = $1 \
+         RETURNING id, username, full_name, password_hash, role, is_active, pending_approval, must_change_password, last_login_at, \
          created_at, updated_at",
     )
     .bind(id)
@@ -125,14 +125,17 @@ pub async fn update_profile(
     .await
 }
 
+/// `must_change` : mot de passe temporaire, à changer à la prochaine connexion.
 pub async fn set_password(
     conn: &mut PgConnection,
     id: Uuid,
     hash: &str,
+    must_change: bool,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+    sqlx::query("UPDATE users SET password_hash = $2, must_change_password = $3 WHERE id = $1")
         .bind(id)
         .bind(hash)
+        .bind(must_change)
         .execute(conn)
         .await
         .map(|_| ())
@@ -192,4 +195,39 @@ pub async fn insert(
     .bind(role.as_str())
     .fetch_one(conn)
     .await
+}
+
+/// Inscription en libre-service : compte Vendeur inactif, en attente d'activation.
+pub async fn insert_pending(
+    conn: &mut PgConnection,
+    username: &str,
+    full_name: &str,
+    password_hash: &str,
+) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO users (username, full_name, password_hash, role, is_active, pending_approval)          VALUES ($1, $2, $3, 'staff', FALSE, TRUE) RETURNING id",
+    )
+    .bind(username)
+    .bind(full_name)
+    .bind(password_hash)
+    .fetch_one(conn)
+    .await
+}
+
+/// Comptes en attente, verrou consultatif inclus (sérialise les inscriptions pour le plafond).
+pub async fn lock_and_count_pending(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('gstock27.signup'))")
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query_scalar("SELECT count(*) FROM users WHERE pending_approval")
+        .fetch_one(conn)
+        .await
+}
+
+pub async fn delete(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(id)
+        .execute(conn)
+        .await
+        .map(|_| ())
 }

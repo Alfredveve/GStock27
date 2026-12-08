@@ -2,12 +2,14 @@ import type { AdminUser, DepotDetail, Role } from '../../api/types'
 
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', superuser: 'Superuser', staff: 'Vendeur' }
 export const PASSWORD_MIN = 8
+export const PASSWORD_MAX = 128
 
 type Result = { ok: true; value: Record<string, unknown> } | { ok: false; errors: Record<string, string> }
 
 /** Mot de passe : longueur minimale du serveur et confirmation identique. */
 export function passwordError(pw: string, confirm: string): string | null {
   if ([...pw].length < PASSWORD_MIN) return `${PASSWORD_MIN} caractères minimum.`
+  if ([...pw].length > PASSWORD_MAX) return `${PASSWORD_MAX} caractères maximum.`
   if (pw !== confirm) return 'Les deux saisies diffèrent.'
   return null
 }
@@ -83,4 +85,14 @@ export function depotPayload(f: DepotForm, orig?: DepotDetail): Result {
   if (phone !== (orig.phone ?? '')) out.phone = phone
   if (f.isActive !== orig.is_active) out.is_active = f.isActive
   return { ok: true, value: out }
+}
+
+/** Sans caractères ambigus (0/O, 1/l/I) : se dicte et se recopie sans erreur. */
+const TEMP_ALPHABET = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+/** Mot de passe temporaire aléatoire (crypto), à communiquer à l'utilisateur. */
+export function generateTemporaryPassword(length = 10): string {
+  const bytes = new Uint32Array(length)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => TEMP_ALPHABET[b % TEMP_ALPHABET.length]).join('')
 }

@@ -45,6 +45,10 @@ pub struct UserResponse {
     pub full_name: String,
     pub role: String,
     pub is_active: bool,
+    /// Inscription en libre-service non encore activée.
+    pub pending_approval: bool,
+    /// Mot de passe temporaire à changer à la prochaine connexion.
+    pub must_change_password: bool,
     pub depot_ids: Vec<Uuid>,
     pub last_login_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -59,10 +63,47 @@ impl UserResponse {
             full_name: u.full_name,
             role: u.role,
             is_active: u.is_active,
+            pending_approval: u.pending_approval,
+            must_change_password: u.must_change_password,
             depot_ids,
             last_login_at: u.last_login_at,
             created_at: u.created_at,
             updated_at: u.updated_at,
         }
     }
+}
+
+/// Inscription en libre-service (POST /auth/register).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub full_name: String,
+    pub password: String,
+}
+
+#[derive(Serialize)]
+pub struct RegisterResponse {
+    pub username: String,
+    pub pending_approval: bool,
+}
+
+/// Demande de réinitialisation (POST /auth/password-reset-requests), sans authentification.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PasswordResetRequestCreate {
+    pub username: String,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// Demande ouverte, vue Admin.
+#[derive(Debug, Serialize, sqlx::FromRow)]
+pub struct PasswordResetRequestView {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub username: String,
+    pub full_name: String,
+    pub message: Option<String>,
+    pub created_at: DateTime<Utc>,
 }

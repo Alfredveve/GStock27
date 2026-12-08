@@ -3,9 +3,10 @@ import { useAllDepots, useResetPassword, useSaveUser } from '../../api/queries'
 import type { AdminUser, Role } from '../../api/types'
 import { Button, ErrorBox } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
+import { dateTime } from '../../lib/format'
 import { useAuth } from '../../stores/auth'
 import { Check, Field } from '../catalog/fields'
-import { passwordError, ROLE_LABEL, userPayload, type UserForm as Form } from './admin'
+import { generateTemporaryPassword, passwordError, ROLE_LABEL, userPayload, type UserForm as Form } from './admin'
 
 const ROLE_HINT: Record<Role, string> = {
   admin: 'Tous les dépôts, utilisateurs et dépôts.',
@@ -13,36 +14,85 @@ const ROLE_HINT: Record<Role, string> = {
   staff: 'Ventes, caisse, clients et comptages sur ses dépôts.',
 }
 
-function ResetPassword({ user }: { user: AdminUser }) {
+/** Réinitialisation par l'Admin : le mot de passe saisi est temporaire (à changer à la connexion). */
+export function ResetPassword({ user, bare }: { user: AdminUser; bare?: boolean }) {
   const reset = useResetPassword(user.id)
   const [pw, setPw] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [shown, setShown] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const edit = (fn: (v: string) => void) => (e: { target: { value: string } }) => {
+    fn(e.target.value)
+    setShown(false)
+    reset.reset()
+  }
+  if (done) {
+    return (
+      <div className={bare ? 'space-y-3' : 'space-y-3 border-t border-slate-200 pt-4'} role="status">
+        <p className="text-sm font-medium text-emerald-800">Mot de passe temporaire enregistré (journalisé).</p>
+        <p className="text-sm text-slate-600">
+          Communiquez-le à {user.full_name} : il devra le remplacer à sa prochaine connexion.
+        </p>
+        <p className="rounded-lg bg-slate-100 px-3 py-2 text-center text-lg font-bold tracking-wider text-slate-900 select-all">
+          {done}
+        </p>
+        <Button variant="secondary" className="w-full" onClick={() => setDone(null)}>
+          Nouvelle réinitialisation
+        </Button>
+      </div>
+    )
+  }
   return (
     <form
-      className="space-y-3 border-t border-slate-200 pt-4"
+      className={bare ? 'space-y-3' : 'space-y-3 border-t border-slate-200 pt-4'}
       onSubmit={(e) => {
         e.preventDefault()
         const err = passwordError(pw, confirm)
         setError(err)
-        if (!err) reset.mutate(pw, { onSuccess: () => { setPw(''); setConfirm('') } })
+        if (!err)
+          reset.mutate(pw, {
+            onSuccess: () => {
+              setDone(pw)
+              setPw('')
+              setConfirm('')
+              setShown(false)
+            },
+          })
       }}
     >
-      <p className="text-sm font-medium">Réinitialiser le mot de passe</p>
+      {!bare && <p className="text-sm font-medium">Réinitialiser le mot de passe</p>}
+      <p className="text-xs text-slate-500">
+        Mot de passe temporaire : l'utilisateur devra en choisir un nouveau à sa connexion.
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nouveau" type="password" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); reset.reset() }} error={error ?? undefined} />
-        <Field label="Confirmation" type="password" autoComplete="new-password" value={confirm} onChange={(e) => { setConfirm(e.target.value); reset.reset() }} />
+        <Field label="Temporaire" type={shown ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={edit(setPw)} error={error ?? undefined} />
+        <Field label="Confirmation" type={shown ? 'text' : 'password'} autoComplete="new-password" value={confirm} onChange={edit(setConfirm)} />
       </div>
+      <Button
+        variant="ghost"
+        className="w-full"
+        onClick={() => {
+          const g = generateTemporaryPassword()
+          setPw(g)
+          setConfirm(g)
+          setShown(true)
+          setError(null)
+          reset.reset()
+        }}
+      >
+        Générer un mot de passe
+      </Button>
       {reset.isError && <ErrorBox message={errorMessage(reset.error)} />}
-      {reset.isSuccess && <p className="text-sm text-emerald-700">Mot de passe réinitialisé (journalisé). Communiquez-le à l'utilisateur.</p>}
-      <Button type="submit" variant="secondary" className="w-full" loading={reset.isPending}>
+      <Button type="submit" variant={bare ? 'primary' : 'secondary'} className="w-full" loading={reset.isPending}>
         Réinitialiser
       </Button>
     </form>
   )
 }
 
-export function UserForm({ user, onDone }: { user?: AdminUser; onDone: () => void }) {
+/** `approve` : activation d'une inscription en attente (rôle et dépôts choisis ici). */
+export function UserForm({ user, approve, onDone }: { user?: AdminUser; approve?: boolean; onDone: () => void }) {
   const me = useAuth((s) => s.user)
   const self = !!user && user.id === me?.id
   const depots = useAllDepots()
@@ -53,7 +103,7 @@ export function UserForm({ user, onDone }: { user?: AdminUser; onDone: () => voi
     password: '',
     confirm: '',
     role: user?.role ?? 'staff',
-    isActive: user?.is_active ?? true,
+    isActive: approve || (user?.is_active ?? true),
     depotIds: user?.depot_ids ?? [],
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -63,6 +113,7 @@ export function UserForm({ user, onDone }: { user?: AdminUser; onDone: () => voi
   }
   const r = userPayload(f, user)
   const unchanged = !!user && r.ok && Object.keys(r.value).length === 0
+  const pending = !!user?.pending_approval
 
   return (
     <div className="space-y-4">
@@ -72,14 +123,22 @@ export function UserForm({ user, onDone }: { user?: AdminUser; onDone: () => voi
           e.preventDefault()
           if (!r.ok) return setErrors(r.errors)
           setErrors({})
-          if (unchanged) return onDone()
+          if (unchanged && !approve) return onDone()
           save.mutate(r.value, { onSuccess: onDone })
         }}
       >
         {user ? (
-          <p className="text-sm text-slate-600">
-            Identifiant : <strong>{user.username}</strong>
-          </p>
+          <>
+            <p className="text-sm text-slate-600">
+              Identifiant : <strong>{user.username}</strong>
+            </p>
+            {pending && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Inscription du {dateTime(user.created_at)}. Vérifiez l'identité de la personne, choisissez son rôle et
+                ses dépôts, puis activez le compte.
+              </p>
+            )}
+          </>
         ) : (
           <Field label="Identifiant" autoComplete="off" value={f.username} onChange={(e) => set({ username: e.target.value })} error={errors.username} />
         )}
@@ -122,9 +181,9 @@ export function UserForm({ user, onDone }: { user?: AdminUser; onDone: () => voi
             {errors.depots && <p className="text-xs text-red-600">{errors.depots}</p>}
           </fieldset>
         )}
-        {user && (
+        {user && !approve && (
           <Check
-            label="Compte actif"
+            label={pending ? 'Activer le compte' : 'Compte actif'}
             checked={f.isActive}
             disabled={self}
             onChange={(v) => set({ isActive: v })}
@@ -133,11 +192,11 @@ export function UserForm({ user, onDone }: { user?: AdminUser; onDone: () => voi
         )}
         {self && <p className="text-xs text-slate-500">Votre rôle Admin et votre activation ne sont pas modifiables ici.</p>}
         {save.isError && <ErrorBox message={errorMessage(save.error)} />}
-        <Button type="submit" loading={save.isPending} disabled={unchanged} className="min-h-12 w-full">
-          {user ? 'Enregistrer' : "Créer l'utilisateur"}
+        <Button type="submit" loading={save.isPending} disabled={unchanged && !approve} className="min-h-12 w-full">
+          {approve ? 'Activer le compte' : user ? 'Enregistrer' : "Créer l'utilisateur"}
         </Button>
       </form>
-      {user && !self && <ResetPassword user={user} />}
+      {user && !self && !pending && <ResetPassword user={user} />}
     </div>
   )
 }

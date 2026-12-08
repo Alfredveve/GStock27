@@ -10,6 +10,19 @@ pub fn router(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/health", get(handlers::health::health))
         .route("/auth/login", post(handlers::auth::login))
+        .route("/auth/register", post(handlers::account::register))
+        .route(
+            "/auth/password-reset-requests",
+            post(handlers::account::request_password_reset),
+        )
+        .route(
+            "/password-reset-requests",
+            get(handlers::account::list_reset_requests),
+        )
+        .route(
+            "/password-reset-requests/{id}/dismiss",
+            post(handlers::account::dismiss_reset_request),
+        )
         .route("/audit-logs", get(handlers::audit::list))
         .route("/auth/me", get(handlers::auth::me))
         .route("/auth/password", post(handlers::auth::change_password))
@@ -27,7 +40,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/users/{id}",
-            get(handlers::users::get).patch(handlers::users::update),
+            get(handlers::users::get)
+                .patch(handlers::users::update)
+                .delete(handlers::account::reject_registration),
         )
         .route("/users/{id}/password", put(handlers::users::reset_password))
         .route(

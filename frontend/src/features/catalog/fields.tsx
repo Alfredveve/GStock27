@@ -14,7 +14,7 @@ export function Field({
       <input
         {...props}
         aria-invalid={!!error}
-        className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-brand-500 aria-invalid:border-red-400"
+        className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-normal outline-brand-500 aria-invalid:border-red-400"
       />
       {error && <span className="mt-1 block text-xs font-normal text-red-600">{error}</span>}
     </label>
