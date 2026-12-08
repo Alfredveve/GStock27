@@ -12,15 +12,15 @@ use crate::{
     models::user::Role,
     repositories::{
         audit_repo::{self, AuditEntry},
-        user_repo,
+        password_reset_repo, user_repo,
     },
     services::password,
     state::AppState,
 };
 
-const FULL_NAME_MAX: usize = 120;
+pub const FULL_NAME_MAX: usize = 120;
 
-fn validate_username(raw: &str) -> AppResult<String> {
+pub fn validate_username(raw: &str) -> AppResult<String> {
     let u = raw.trim();
     let ok_len = (3..=50).contains(&u.chars().count());
     let ok_chars = u
@@ -162,17 +162,26 @@ pub async fn update(
         ));
     }
 
-    let saved = user_repo::update_profile(&mut tx, id, &full_name, role, is_active).await?;
     let new_depots = match (role, req.depot_ids) {
         (Role::Admin, _) => Vec::new(),
         (_, Some(ids)) => ids,
         (_, None) => old_depots.clone(),
     };
+    // Activation d'une inscription : rôle et dépôts choisis par l'Admin à ce moment.
+    let approves = old.pending_approval && is_active;
+    if approves && role != Role::Admin && new_depots.is_empty() {
+        return Err(AppError::BadRequest(
+            "activation : choisissez au moins un dépôt autorisé".into(),
+        ));
+    }
+    let saved = user_repo::update_profile(&mut tx, id, &full_name, role, is_active).await?;
     if new_depots != old_depots {
         user_repo::set_depots(&mut tx, id, &new_depots).await?;
     }
 
-    let action = if old.is_active && !is_active {
+    let action = if approves {
+        "user.approve"
+    } else if old.is_active && !is_active {
         "user.deactivate"
     } else if old_role != role {
         "user.role_change"
@@ -218,8 +227,20 @@ pub async fn reset_password(
     user_repo::find_for_update(&mut tx, id)
         .await?
         .ok_or_else(|| AppError::NotFound("utilisateur introuvable".into()))?;
-    user_repo::set_password(&mut tx, id, &hash).await?;
-    audit_repo::insert(&mut tx, audit(auth, "user.password_reset", id, None, None)).await?;
+    // Mot de passe connu de l'Admin : temporaire, sauf s'il réinitialise le sien.
+    user_repo::set_password(&mut tx, id, &hash, id != auth.id()).await?;
+    let request_id = password_reset_repo::resolve_for_user(&mut tx, id, auth.id()).await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "user.password_reset",
+            id,
+            None,
+            Some(json!({ "temporary": id != auth.id(), "request_id": request_id })),
+        ),
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -230,15 +251,24 @@ pub async fn change_password(
     auth: &AuthUser,
     req: ChangePassword,
 ) -> AppResult<()> {
-    let ok = password::verify(req.current_password, Some(auth.user.password_hash.clone())).await?;
+    let ok = password::verify(
+        req.current_password.clone(),
+        Some(auth.user.password_hash.clone()),
+    )
+    .await?;
     if !ok {
         return Err(AppError::BadRequest("mot de passe actuel incorrect".into()));
     }
     password::validate_policy(&req.new_password)?;
+    if req.new_password == req.current_password {
+        return Err(AppError::BadRequest(
+            "le nouveau mot de passe doit différer de l'actuel".into(),
+        ));
+    }
     let hash = password::hash(req.new_password).await?;
 
     let mut tx = state.db.begin().await?;
-    user_repo::set_password(&mut tx, auth.id(), &hash).await?;
+    user_repo::set_password(&mut tx, auth.id(), &hash, false).await?;
     audit_repo::insert(
         &mut tx,
         audit(auth, "user.password_change", auth.id(), None, None),

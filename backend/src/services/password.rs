@@ -4,6 +4,8 @@ use std::sync::LazyLock;
 use crate::errors::{AppError, AppResult};
 
 pub const MIN_PASSWORD_LEN: usize = 8;
+/// Borne haute : Argon2 est coûteux, et l'inscription est publique.
+pub const MAX_PASSWORD_LEN: usize = 128;
 
 /// Hash factice : vérifié quand l'utilisateur n'existe pas, pour un temps de réponse
 /// identique (évite l'énumération des comptes par mesure de temps).
@@ -27,6 +29,11 @@ pub fn validate_policy(password: &str) -> AppResult<()> {
     if password.chars().count() < MIN_PASSWORD_LEN {
         return Err(AppError::BadRequest(format!(
             "le mot de passe doit contenir au moins {MIN_PASSWORD_LEN} caractères"
+        )));
+    }
+    if password.chars().count() > MAX_PASSWORD_LEN {
+        return Err(AppError::BadRequest(format!(
+            "le mot de passe doit contenir au plus {MAX_PASSWORD_LEN} caractères"
         )));
     }
     Ok(())

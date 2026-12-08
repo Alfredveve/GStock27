@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminUser, DepotDetail } from '../../api/types'
-import { depotPayload, passwordError, userPayload, type UserForm } from './admin'
+import { depotPayload, generateTemporaryPassword, passwordError, userPayload, type UserForm } from './admin'
 
 const form = (o: Partial<UserForm>): UserForm => ({
   username: 'awa.k', fullName: ' Awa Koné ', password: 'secret-123', confirm: 'secret-123', role: 'staff', isActive: true, depotIds: ['d2', 'd1'], ...o,
 })
 const user: AdminUser = {
-  id: 'u', username: 'awa.k', full_name: 'Awa Koné', role: 'staff', is_active: true, depot_ids: ['d1', 'd2'],
+  id: 'u', username: 'awa.k', full_name: 'Awa Koné', role: 'staff', is_active: true, pending_approval: false, must_change_password: false, depot_ids: ['d1', 'd2'],
   last_login_at: null, created_at: '', updated_at: '',
 }
 
@@ -49,5 +49,16 @@ describe('depotPayload', () => {
     expect(depotPayload({ code: 'D1', name: 'Central', kind: 'depot', address: '', phone: '', isActive: false }, d)).toEqual({ ok: true, value: { address: '', is_active: false } })
     const ko = depotPayload({ code: '', name: '', kind: 'depot', address: '', phone: '', isActive: true })
     expect(!ko.ok && Object.keys(ko.errors).sort()).toEqual(['code', 'name'])
+  })
+})
+
+describe('generateTemporaryPassword', () => {
+  it('respecte la politique et évite les caractères ambigus', () => {
+    for (let i = 0; i < 50; i++) {
+      const pw = generateTemporaryPassword()
+      expect(pw).toHaveLength(10)
+      expect(passwordError(pw, pw)).toBeNull()
+      expect(pw).not.toMatch(/[0O1lI]/)
+    }
   })
 })

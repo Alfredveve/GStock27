@@ -25,4 +25,6 @@ pub struct MeResponse {
     pub role: Role,
     /// Dépôts autorisés. Vide pour un Admin (accès à tous les dépôts).
     pub depot_ids: Vec<Uuid>,
+    /// Mot de passe temporaire : seul le changement de mot de passe est autorisé.
+    pub must_change_password: bool,
 }

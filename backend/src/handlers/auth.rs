@@ -7,7 +7,7 @@ use crate::{
     },
     errors::AppResult,
     extract::AppJson,
-    middleware::auth::AuthUser,
+    middleware::auth::SessionUser,
     services::{auth_service, user_service},
     state::AppState,
 };
@@ -20,10 +20,10 @@ pub async fn login(
     auth_service::login(&state, req).await.map(Json)
 }
 
-/// POST /api/v1/auth/password — changer son propre mot de passe.
+/// POST /api/v1/auth/password — changer son propre mot de passe (aussi le temporaire).
 pub async fn change_password(
     State(state): State<AppState>,
-    auth: AuthUser,
+    SessionUser(auth): SessionUser,
     AppJson(req): AppJson<ChangePassword>,
 ) -> AppResult<StatusCode> {
     user_service::change_password(&state, &auth, req).await?;
@@ -31,6 +31,9 @@ pub async fn change_password(
 }
 
 /// GET /api/v1/auth/me
-pub async fn me(State(state): State<AppState>, auth: AuthUser) -> AppResult<Json<MeResponse>> {
+pub async fn me(
+    State(state): State<AppState>,
+    SessionUser(auth): SessionUser,
+) -> AppResult<Json<MeResponse>> {
     auth_service::me(&state.db, &auth.user).await.map(Json)
 }

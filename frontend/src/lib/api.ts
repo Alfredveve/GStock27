@@ -54,13 +54,23 @@ async function send(method: string, path: string, opts: { query?: Query; body?: 
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   })
   if (res.status === 401 && token) useAuth.getState().logout()
-  if (!res.ok) throw await toError(res)
+  if (!res.ok) {
+    const err = await toError(res)
+    // Mot de passe réinitialisé par un Admin pendant la session : écran de changement.
+    if (err.code === 'PASSWORD_CHANGE_REQUIRED') {
+      const { user, setUser } = useAuth.getState()
+      if (user && !user.must_change_password) setUser({ ...user, must_change_password: true })
+    }
+    throw err
+  }
   return res
 }
 
-/** Corps JSON, ou `undefined` pour une réponse sans contenu (204). */
+/** Corps JSON, ou `undefined` pour une réponse sans contenu (204, 202 vide…). */
 async function json<T>(res: Response): Promise<T> {
-  return (res.status === 204 ? undefined : await res.json()) as T
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  return (text ? JSON.parse(text) : undefined) as T
 }
 
 export const api = {
@@ -75,6 +85,9 @@ export const api = {
   },
   async put<T>(path: string, body?: unknown): Promise<T> {
     return json<T>(await send('PUT', path, { body }))
+  },
+  async delete<T>(path: string): Promise<T> {
+    return json<T>(await send('DELETE', path))
   },
   /** Téléchargement d'un export (PDF/Excel) avec le jeton, nom issu de Content-Disposition. */
   async download(path: string, query?: Query): Promise<void> {

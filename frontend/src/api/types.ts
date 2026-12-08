@@ -7,6 +7,8 @@ export interface Me {
   role: Role
   /** Vide pour un Admin (accès à tous les dépôts). */
   depot_ids: string[]
+  /** Mot de passe temporaire (réinitialisé par un Admin) : à changer avant tout. */
+  must_change_password: boolean
 }
 
 export interface LoginResponse {
@@ -618,6 +620,9 @@ export interface AdminUser {
   full_name: string
   role: Role
   is_active: boolean
+  /** Inscription en libre-service non encore activée. */
+  pending_approval: boolean
+  must_change_password: boolean
   /** Vide pour un Admin (tous les dépôts). */
   depot_ids: string[]
   last_login_at: string | null
@@ -645,5 +650,15 @@ export interface AuditLog {
   new_values: unknown
   reason: string | null
   ip_address: string | null
+  created_at: string
+}
+
+/** Demande de réinitialisation de mot de passe ouverte (vue Admin). */
+export interface PasswordResetRequest {
+  id: string
+  user_id: string
+  username: string
+  full_name: string
+  message: string | null
   created_at: string
 }
