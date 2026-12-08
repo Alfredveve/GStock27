@@ -149,11 +149,11 @@ export function InvoicesPage() {
       >
         <ArrowLeft className="size-4" aria-hidden /> Ventes
       </Link>
-      <h1 className="text-xl font-semibold">Factures et avoirs</h1>
+      <h1 className="text-2xl font-extrabold">Factures et avoirs</h1>
       <div
         role="tablist"
         aria-label="Documents"
-        className="grid grid-cols-2 rounded-lg bg-slate-100 p-1"
+        className="grid grid-cols-2 rounded-lg bg-slate-200/70 p-1"
       >
         {TABS.map((t) => (
           <button

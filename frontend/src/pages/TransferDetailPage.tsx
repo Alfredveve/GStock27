@@ -23,7 +23,7 @@ export function TransferDetailPage() {
       ) : (
         <>
           <header>
-            <h1 className="text-xl font-semibold">{q.data.number}</h1>
+            <h1 className="text-2xl font-extrabold">{q.data.number}</h1>
             <p className="flex flex-wrap items-center gap-1 text-sm text-slate-700">
               {label(q.data.source_depot_id)}
               <ArrowRight className="size-4 text-slate-400" aria-label="vers" />

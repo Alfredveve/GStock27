@@ -109,7 +109,7 @@ export function AuditPage() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-semibold">Journal d'audit</h1>
+      <h1 className="text-2xl font-extrabold">Journal d'audit</h1>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <label className="block text-sm font-medium">
           Catégorie

@@ -98,7 +98,7 @@ function CustomerView({ customer }: { customer: Customer }) {
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
             {customer.name}
             {!customer.is_active && (
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
@@ -122,17 +122,17 @@ function CustomerView({ customer }: { customer: Customer }) {
       <Card>
         <dl className="grid grid-cols-3 gap-3 text-center">
           <div>
-            <dt className="text-xs text-slate-500 uppercase">{isZero(s.advance) ? 'Dû' : 'Avoir'}</dt>
+            <dt className="text-[0.8125rem] font-semibold text-slate-500">{isZero(s.advance) ? 'Dû' : 'Avoir'}</dt>
             <dd className={isZero(s.due) ? 'text-xl font-bold tabular-nums' : 'text-xl font-bold tabular-nums text-red-700'}>
               {formatMoney(isZero(s.advance) ? s.due : s.advance)}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500 uppercase">Plafond</dt>
+            <dt className="text-[0.8125rem] font-semibold text-slate-500">Plafond</dt>
             <dd className="text-xl font-bold tabular-nums">{formatMoney(customer.credit_limit)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500 uppercase">Disponible</dt>
+            <dt className="text-[0.8125rem] font-semibold text-slate-500">Disponible</dt>
             <dd className="text-xl font-bold tabular-nums">{formatMoney(s.available)}</dd>
           </div>
         </dl>

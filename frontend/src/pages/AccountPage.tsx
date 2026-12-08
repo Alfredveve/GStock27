@@ -16,7 +16,7 @@ export function AccountPage() {
   if (!user) return null
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-semibold">Mon compte</h1>
+      <h1 className="text-2xl font-extrabold">Mon compte</h1>
       <Card>
         <p className="font-medium">{user.full_name}</p>
         <p className="text-sm text-slate-500">

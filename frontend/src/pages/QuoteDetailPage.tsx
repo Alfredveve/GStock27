@@ -77,7 +77,7 @@ function QuoteView({ quote }: { quote: QuoteResponse }) {
           <p className="hidden text-sm print:block">
             {depot ? `${depot.code} — ${depot.name}` : ''}
           </p>
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
             Devis {quote.number} <QuoteBadge quote={quote} />
           </h1>
           <p className="text-sm text-slate-500">

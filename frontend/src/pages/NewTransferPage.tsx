@@ -71,7 +71,7 @@ export function NewTransferPage() {
       <Link to="/transfers" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-brand-700">
         <ArrowLeft className="size-4" aria-hidden /> Transferts
       </Link>
-      <h1 className="text-xl font-semibold">Nouveau transfert</h1>
+      <h1 className="text-2xl font-extrabold">Nouveau transfert</h1>
       <Card>
         <p className="text-sm text-slate-600">
           Depuis <strong>{depotId ? label(depotId) : '—'}</strong>

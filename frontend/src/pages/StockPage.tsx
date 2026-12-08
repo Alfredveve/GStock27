@@ -94,7 +94,7 @@ export function StockPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Stock</h1>
+        <h1 className="text-2xl font-extrabold">Stock</h1>
         {manager && (
           <Button onClick={() => setAdjusting(true)}>
             <SlidersHorizontal className="size-4" aria-hidden /> Ajustement
@@ -114,7 +114,7 @@ export function StockPage() {
           </Link>
         )}
       </div>
-      <div role="tablist" aria-label="Vue" className="grid grid-cols-2 rounded-lg bg-slate-100 p-1">
+      <div role="tablist" aria-label="Vue" className="grid grid-cols-2 rounded-lg bg-slate-200/70 p-1">
         {TABS.map((t) => (
           <button
             key={t.id}

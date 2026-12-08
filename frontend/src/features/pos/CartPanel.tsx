@@ -169,7 +169,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
 
       {!isQuote && sum.flows.length > 0 && (
         <section className="rounded-lg border border-slate-200 bg-white p-2">
-          <h3 className="mb-2 flex items-center gap-1 text-xs font-semibold text-slate-600 uppercase">
+          <h3 className="mb-2 flex items-center gap-1 text-[0.8125rem] font-bold text-slate-700">
             <Package className="size-3.5" aria-hidden /> Emballages — vides rendus
           </h3>
           <ul className="space-y-2">

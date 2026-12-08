@@ -88,7 +88,7 @@ export function NewPurchasePage() {
       <Link to="/purchases" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-brand-700">
         <ArrowLeft className="size-4" aria-hidden /> Achats
       </Link>
-      <h1 className="text-xl font-semibold">Nouvel achat</h1>
+      <h1 className="text-2xl font-extrabold">Nouvel achat</h1>
 
       <Card>
         <div className="grid gap-3 sm:grid-cols-2">

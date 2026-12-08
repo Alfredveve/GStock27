@@ -110,8 +110,8 @@ export function AdminPage() {
   const tab = params.get('tab') === 'depots' ? 'depots' : 'users'
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-semibold">Administration</h1>
-      <div role="tablist" className="flex gap-1 rounded-lg bg-slate-100 p-1">
+      <h1 className="text-2xl font-extrabold">Administration</h1>
+      <div role="tablist" className="flex gap-1 rounded-lg bg-slate-200/70 p-1">
         {TABS.map((t) => (
           <button
             key={t.id}

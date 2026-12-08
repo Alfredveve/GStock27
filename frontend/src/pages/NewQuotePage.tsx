@@ -35,11 +35,11 @@ export function NewQuotePage() {
       <Link to="/quotes" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-brand-700">
         <ArrowLeft className="size-4" aria-hidden /> Devis
       </Link>
-      <h1 className="text-xl font-semibold">Nouveau devis</h1>
+      <h1 className="text-2xl font-extrabold">Nouveau devis</h1>
       <div className="lg:grid lg:grid-cols-[1fr_24rem] lg:gap-4">
         <ProductGrid />
         {desktop && (
-          <aside className="sticky top-0 h-[calc(100vh-10rem)] rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <aside className="sticky top-0 h-[calc(100dvh-6.5rem)] rounded-xl border border-slate-200 bg-white p-3">
             <CartPanel mode="quote" onCheckout={start} />
           </aside>
         )}

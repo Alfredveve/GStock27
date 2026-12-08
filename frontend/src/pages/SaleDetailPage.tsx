@@ -80,7 +80,7 @@ function SaleView({ sale }: { sale: SaleResponse }) {
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
             {sale.number} <StatusBadge status={sale.status} />
           </h1>
           <p className="text-sm text-slate-500">{dateTime(sale.created_at)}</p>

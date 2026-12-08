@@ -217,7 +217,7 @@ export function InventoryPage() {
       ) : (
         <>
           <header>
-            <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold">
               Inventaire {q.data.number} <InventoryStatusBadge status={q.data.status} />
             </h1>
             <p className="text-xs text-slate-500">
@@ -229,7 +229,7 @@ export function InventoryPage() {
           </header>
           {q.data.status === 'validated' && manager && q.data.value_delta != null && (
             <Card>
-              <p className="text-xs text-slate-500 uppercase">Écart de valeur</p>
+              <p className="text-[0.8125rem] font-semibold text-slate-500">Écart de valeur</p>
               <p className="text-2xl font-bold tabular-nums">{formatMoney(q.data.value_delta)}</p>
             </Card>
           )}

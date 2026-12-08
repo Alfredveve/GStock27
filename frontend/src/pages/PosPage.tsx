@@ -38,7 +38,7 @@ export function PosPage() {
       <div className="lg:grid lg:grid-cols-[1fr_24rem] lg:gap-4">
         <ProductGrid />
         {desktop && (
-          <aside className="sticky top-0 h-[calc(100vh-7rem)] rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <aside className="sticky top-0 h-[calc(100dvh-3.5rem)] rounded-xl border border-slate-200 bg-white p-3">
             <CartPanel onCheckout={startCheckout} />
           </aside>
         )}

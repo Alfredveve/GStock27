@@ -23,7 +23,7 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold">
+          <h1 className="text-2xl font-extrabold">
             {open ? 'Caisse ouverte' : 'Rapport de clôture'}
             {owner && <span className="font-normal text-slate-500"> · {owner}</span>}
           </h1>
@@ -54,21 +54,21 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
       <div className="grid gap-3 sm:grid-cols-3">
         {open ? (
           <Card className="sm:col-span-3">
-            <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Espèces attendues</p>
+            <p className="text-[0.8125rem] font-semibold text-slate-500">Espèces attendues</p>
             <p className="mt-1 text-3xl font-semibold tabular-nums">{formatMoney(session.current_cash)}</p>
           </Card>
         ) : (
           <>
             <Card>
-              <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Attendu</p>
+              <p className="text-[0.8125rem] font-semibold text-slate-500">Attendu</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.expected_cash)}</p>
             </Card>
             <Card>
-              <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Compté</p>
+              <p className="text-[0.8125rem] font-semibold text-slate-500">Compté</p>
               <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.counted_cash)}</p>
             </Card>
             <Card>
-              <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">Écart</p>
+              <p className="text-[0.8125rem] font-semibold text-slate-500">Écart</p>
               <p className="mt-2">{session.difference !== null && <DifferenceBadge difference={session.difference} />}</p>
               {session.closing_note && <p className="mt-2 text-sm text-slate-600">{session.closing_note}</p>}
             </Card>

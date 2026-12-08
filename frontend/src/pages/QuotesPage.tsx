@@ -29,7 +29,7 @@ export function QuotesPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Devis</h1>
+        <h1 className="text-2xl font-extrabold">Devis</h1>
         <Link
           to="/quotes/new"
           className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700"

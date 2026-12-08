@@ -23,7 +23,7 @@ export function CustomersPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Clients</h1>
+        <h1 className="text-2xl font-extrabold">Clients</h1>
         <Button onClick={() => setCreating(true)}>
           <Plus className="size-4" aria-hidden /> Client
         </Button>

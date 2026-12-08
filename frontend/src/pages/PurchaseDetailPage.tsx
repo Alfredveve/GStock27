@@ -16,7 +16,7 @@ function Detail({ p }: { p: PurchaseDetail }) {
   return (
     <>
       <header>
-        <h1 className="text-xl font-semibold">{p.number}</h1>
+        <h1 className="text-2xl font-extrabold">{p.number}</h1>
         <p className="text-sm text-slate-600">
           <Link to={`/suppliers/${p.supplier_id}`} className="text-brand-700 underline">
             {p.supplier_name}

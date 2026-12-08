@@ -119,7 +119,7 @@ export function ContainersPage() {
         <ArrowLeft className="size-4" aria-hidden /> Stock
       </Link>
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Emballages</h1>
+        <h1 className="text-2xl font-extrabold">Emballages</h1>
         <Button
           onClick={() => {
             setDone(null)

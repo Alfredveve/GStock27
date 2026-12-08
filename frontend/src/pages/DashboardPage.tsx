@@ -10,7 +10,7 @@ import { api, errorMessage } from '../lib/api'
 import { chartNumber, formatInt, formatMoney, subtractDecimal } from '../lib/money'
 import { useAuth } from '../stores/auth'
 
-const BAR_COLOR = '#2f6bd8' // validé (bande de luminance, chroma, contraste sur blanc)
+const BAR_COLOR = '#1d6676' // pétrole de la marque (brand-600 éclairci), contraste ≥ 3:1 sur blanc
 
 type Preset = 'today' | '7d' | '30d'
 const PRESETS: { id: Preset; label: string }[] = [
@@ -47,9 +47,9 @@ function rate(part: string, whole: string): string | null {
 function Kpi({ label, value, hint }: { label: string; value: string; hint?: string | null }) {
   return (
     <Card>
-      <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+      <p className="text-[0.8125rem] font-semibold text-slate-500">{label}</p>
+      <p className="mt-1.5 text-[1.75rem] leading-none font-extrabold tracking-tight text-brand-950 tabular-nums">{value}</p>
+      {hint && <p className="mt-2 text-xs text-slate-500">{hint}</p>}
     </Card>
   )
 }
@@ -289,7 +289,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Tableau de bord</h1>
+        <h1 className="text-2xl font-extrabold">Tableau de bord</h1>
         <div role="group" aria-label="Période" className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
           {PRESETS.map((p) => (
             <button

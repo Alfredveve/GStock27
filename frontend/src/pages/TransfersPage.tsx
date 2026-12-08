@@ -25,7 +25,7 @@ export function TransfersPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Transferts</h1>
+        <h1 className="text-2xl font-extrabold">Transferts</h1>
         <Link
           to="/transfers/new"
           className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
@@ -33,7 +33,7 @@ export function TransfersPage() {
           <Plus className="size-4" aria-hidden /> Transfert
         </Link>
       </div>
-      <div role="tablist" aria-label="Sens" className="grid grid-cols-3 rounded-lg bg-slate-100 p-1">
+      <div role="tablist" aria-label="Sens" className="grid grid-cols-3 rounded-lg bg-slate-200/70 p-1">
         {TABS.map((t) => (
           <button
             key={t.label}

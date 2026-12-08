@@ -61,17 +61,17 @@ export function ProductStock({ productId }: { productId: string }) {
     <div className="space-y-4">
       <dl className="grid grid-cols-2 gap-3 text-sm">
         <div className="col-span-2">
-          <dt className="text-xs text-slate-500 uppercase">Stock physique</dt>
+          <dt className="text-[0.8125rem] font-semibold text-slate-500">Stock physique</dt>
           <dd className="font-semibold">{s ? breakdown(s.balances) : 'Jamais stocké'}</dd>
         </div>
         <div>
-          <dt className="text-xs text-slate-500 uppercase">Total</dt>
+          <dt className="text-[0.8125rem] font-semibold text-slate-500">Total</dt>
           <dd className="tabular-nums">
             {formatInt(s?.quantity_base ?? 0)} {unit}s
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-slate-500 uppercase">Seuil</dt>
+          <dt className="text-[0.8125rem] font-semibold text-slate-500">Seuil</dt>
           <dd className={s?.is_low ? 'font-semibold text-amber-700 tabular-nums' : 'tabular-nums'}>
             {s?.min_quantity_base == null ? 'Aucun' : `${formatInt(s.min_quantity_base)} ${unit}s`}
           </dd>
@@ -79,11 +79,11 @@ export function ProductStock({ productId }: { productId: string }) {
         {manager && s && (
           <>
             <div>
-              <dt className="text-xs text-slate-500 uppercase">Valeur</dt>
+              <dt className="text-[0.8125rem] font-semibold text-slate-500">Valeur</dt>
               <dd className="tabular-nums">{formatMoney(s.stock_value)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-500 uppercase">CUMP / {unit}</dt>
+              <dt className="text-[0.8125rem] font-semibold text-slate-500">CUMP / {unit}</dt>
               <dd className="tabular-nums">{formatMoney(s.avg_cost)}</dd>
             </div>
           </>

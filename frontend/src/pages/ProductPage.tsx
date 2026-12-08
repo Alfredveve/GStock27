@@ -100,7 +100,7 @@ function ProductView({ product }: { product: Product }) {
   const service = product.kind === 'service'
   return (
     <>
-      <h1 className="text-xl font-semibold">{product.name}</h1>
+      <h1 className="text-2xl font-extrabold">{product.name}</h1>
       <ProductDetails key={product.id} product={product} />
       <Card
         title={service ? 'Tarif' : 'Conditionnements et prix'}

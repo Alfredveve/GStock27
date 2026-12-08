@@ -17,7 +17,7 @@ export function PurchasesPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Achats</h1>
+        <h1 className="text-2xl font-extrabold">Achats</h1>
         <Link
           to="/purchases/new"
           className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
