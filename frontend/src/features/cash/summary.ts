@@ -9,6 +9,7 @@ export const MOVEMENT_LABEL: Record<CashMovementType, string> = {
   refund: 'Remboursements de ventes',
   deposit_refund: 'Remboursements de consigne',
   supplier_payment: 'Paiements fournisseurs',
+  commission_payout: 'Commissions vendeurs',
   cash_out: 'Retraits',
 }
 

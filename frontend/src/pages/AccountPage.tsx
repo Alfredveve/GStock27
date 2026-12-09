@@ -1,6 +1,7 @@
 import { Card } from '../components/ui'
 import { ROLE_LABEL } from '../features/admin/admin'
 import { PasswordForm } from '../features/account/PasswordForm'
+import { MyCommissions } from '../features/commissions/MyCommissions'
 import { useAuth } from '../stores/auth'
 
 export function AccountPage() {
@@ -14,6 +15,9 @@ export function AccountPage() {
         <p className="text-sm text-slate-500">
           {user.username} · {ROLE_LABEL[user.role]}
         </p>
+      </Card>
+      <Card title="Mes commissions">
+        <MyCommissions />
       </Card>
       <Card title="Changer mon mot de passe">
         <PasswordForm />

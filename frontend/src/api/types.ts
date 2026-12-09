@@ -201,6 +201,7 @@ export type CashMovementType =
   | 'customer_payment'
   | 'supplier_payment'
   | 'deposit_refund'
+  | 'commission_payout'
 
 export interface CashMovement {
   id: number
@@ -710,3 +711,65 @@ export interface PasswordResetRequest {
   message: string | null
   created_at: string
 }
+
+// ------------------------------------ Commissions ------------------------------------
+
+export interface CommissionRate {
+  id: string
+  user_id: string
+  rate: string
+  effective_from: string
+  set_by: string
+  set_by_name: string
+  created_at: string
+}
+
+export interface CommissionPayout {
+  id: string
+  depot_id: string
+  seller_id: string
+  period: string
+  amount: string
+  due_before: string
+  user_id: string
+  user_name: string
+  notes: string | null
+  created_at: string
+}
+
+export interface CommissionRow {
+  seller_id: string
+  seller_name: string
+  current_rate: string
+  margin: string
+  commission: string
+  due: string
+  amount_payable: string
+  payable: boolean
+  superseded: boolean
+  payout: CommissionPayout | null
+}
+
+export interface CommissionEvent {
+  kind: 'sale' | 'cancel' | 'return'
+  at: string
+  sale_id: string
+  sale_number: string
+  document_number: string
+  margin: string
+  rate: string
+  commission: string
+}
+
+interface CommissionPeriod {
+  depot_id: string
+  month: string
+  period_start: string
+  period_end: string
+}
+
+export interface CommissionList extends CommissionPeriod {
+  items: CommissionRow[]
+}
+
+export type CommissionStatement = CommissionPeriod & CommissionRow & { events: CommissionEvent[] }

@@ -12,6 +12,7 @@ import {
   LogOut,
   Package,
   ReceiptText,
+  HandCoins,
   ScrollText,
   Settings,
   ShoppingCart,
@@ -69,6 +70,7 @@ function useNav(): NavItem[] {
           { to: '/purchases', label: 'Achats', icon: Truck, end: false, group: 'stock' },
           { to: '/suppliers', label: 'Fournisseurs', icon: Factory, end: false, group: 'stock' },
           { to: '/catalog', label: 'Catalogue', icon: Package, end: false, group: 'stock' },
+          { to: '/commissions', label: 'Commissions', icon: HandCoins, end: false, group: 'manage' },
           { to: '/audit', label: "Journal d'audit", icon: ScrollText, end: false, group: 'manage' },
         ] as NavItem[])
       : []),

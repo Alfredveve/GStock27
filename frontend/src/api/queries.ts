@@ -13,6 +13,9 @@ import type { RefundMethod, SaleReturn } from '../features/sales/returns'
 import type {
   CashSession,
   CashSessionRow,
+  CommissionList,
+  CommissionRate,
+  CommissionStatement,
   Category,
   CompositionItem,
   Container,
@@ -1408,5 +1411,62 @@ export function useAuditLogs(f: AuditFilter, enabled = true) {
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     enabled,
+  })
+}
+
+// ------------------------------------ Commissions ------------------------------------
+
+const commissionKeys = {
+  rates: (userId: string) => ['commission-rates', userId] as const,
+  list: (depotId: string, month: string) => ['commissions', depotId, 'list', month] as const,
+  statement: (depotId: string, sellerId: string, month: string) => ['commissions', depotId, sellerId, month] as const,
+}
+
+export function useCommissionRates(userId: string | undefined) {
+  return useQuery({
+    queryKey: commissionKeys.rates(userId ?? ''),
+    queryFn: () => api.get<CommissionRate[]>(`/users/${userId}/commission-rates`),
+    enabled: !!userId,
+  })
+}
+
+export function useSetCommissionRate(userId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { rate: string; effective_from?: string }) =>
+      api.put<CommissionRate>(`/users/${userId}/commission-rate`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: commissionKeys.rates(userId) })
+      qc.invalidateQueries({ queryKey: ['commissions'] })
+    },
+  })
+}
+
+export function useCommissions(depotId: string | null, month: string) {
+  return useQuery({
+    queryKey: commissionKeys.list(depotId ?? '', month),
+    queryFn: () => api.get<CommissionList>(`/depots/${depotId}/commissions?month=${month}`),
+    enabled: !!depotId,
+  })
+}
+
+export function useCommissionStatement(depotId: string | null, sellerId: string | undefined, month: string) {
+  return useQuery({
+    queryKey: commissionKeys.statement(depotId ?? '', sellerId ?? '', month),
+    queryFn: () => api.get<CommissionStatement>(`/depots/${depotId}/commissions/${sellerId}?month=${month}`),
+    enabled: !!depotId && !!sellerId,
+  })
+}
+
+export function usePayCommission(depotId: string | null, sellerId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { idempotency_key: string; month: string; expected_amount: string; notes?: string }) =>
+      api.post<CommissionStatement>(`/depots/${depotId}/commissions/${sellerId}/payouts`, body),
+    onSuccess: () => {
+      for (const k of [['commissions'], ['cash-session'], ['cash-sessions']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
   })
 }

@@ -41,6 +41,8 @@ export const ACTION_LABEL: Record<string, string> = {
   'container.operation': "Opération d'emballages",
   'container.deposit_price': 'Prix de consigne',
   'container.deposit_refund': 'Remboursement de consigne',
+  'commission.rate': 'Taux de commission',
+  'commission.payout': 'Versement de commission',
   'product.create': 'Création de produit',
   'product.update': 'Modification de produit',
   'packaging.create': 'Création de conditionnement',
