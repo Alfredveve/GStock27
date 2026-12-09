@@ -490,6 +490,8 @@ export interface PurchaseSummary {
   created_at: string
   supplier_name: string
   user_name: string
+  purchase_order_id: string | null
+  purchase_order_number: string | null
 }
 
 export interface PurchaseLine {
@@ -509,6 +511,51 @@ export interface PurchaseDetail extends PurchaseSummary {
   lines: PurchaseLine[]
   ledger: SupplierLedgerEntry[]
   containers: { id: number; container_id: string; movement_type: string; empty_delta: number; party_delta: number }[]
+}
+
+// ------------------------------------ Commandes fournisseurs ------------------------------------
+
+export type PurchaseOrderStatus = 'open' | 'partially_received' | 'received' | 'closed' | 'cancelled'
+
+export interface PurchaseOrderSummary {
+  id: string
+  depot_id: string
+  number: string
+  supplier_id: string
+  status: PurchaseOrderStatus
+  expected_date: string | null
+  /** Total estimatif (coûts prévus). */
+  total: string
+  notes: string | null
+  user_id: string
+  closed_at: string | null
+  close_reason: string | null
+  created_at: string
+  supplier_name: string
+  user_name: string
+  closed_by_name: string | null
+  /** Lignes avec un reste à livrer. */
+  remaining_lines: number
+}
+
+export interface PurchaseOrderLine {
+  id: string
+  line_no: number
+  product_id: string
+  packaging_id: string
+  quantity: number
+  received_quantity: number
+  remaining_quantity: number
+  unit_cost: string
+  line_total: string
+  product_name: string
+  packaging_name: string
+  units_per_package: number
+}
+
+export interface PurchaseOrderDetail extends PurchaseOrderSummary {
+  lines: PurchaseOrderLine[]
+  receipts: { id: string; number: string; supplier_reference: string | null; total: string; user_name: string; created_at: string }[]
 }
 
 // ------------------------------------ Transferts / inventaires ------------------------------------
