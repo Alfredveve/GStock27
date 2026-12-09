@@ -773,3 +773,69 @@ export interface CommissionList extends CommissionPeriod {
 }
 
 export type CommissionStatement = CommissionPeriod & CommissionRow & { events: CommissionEvent[] }
+
+// ------------------------------------ Trésorerie ------------------------------------
+
+export interface TreasuryAccount {
+  id: string
+  kind: 'safe' | 'bank'
+  depot_id: string | null
+  depot_code: string | null
+  name: string
+  bank_name: string | null
+  account_number: string | null
+  balance: string
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface TreasuryMovement {
+  id: number
+  account_id: string
+  movement_type: string
+  amount: string
+  balance_after: string
+  reference_type: string | null
+  reference_id: string | null
+  transfer_id: string | null
+  user_id: string
+  user_name: string
+  reason: string | null
+  created_at: string
+}
+
+export interface ExpenseCategory {
+  id: string
+  name: string
+  is_active: boolean
+}
+
+export interface Expense {
+  id: string
+  number: string
+  depot_id: string
+  account_id: string
+  account_name: string
+  category_id: string
+  category_name: string
+  amount: string
+  payee: string
+  reason: string
+  receipt_ref: string | null
+  user_id: string
+  user_name: string
+  status: 'active' | 'cancelled'
+  cancelled_at: string | null
+  cancelled_by: string | null
+  cancelled_by_name: string | null
+  cancel_reason: string | null
+  created_at: string
+}
+
+export interface ExpenseSummary {
+  from: string
+  to: string
+  total: string
+  categories: { category_id: string; category_name: string; count: number; total: string }[]
+}

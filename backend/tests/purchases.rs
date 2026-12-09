@@ -173,6 +173,7 @@ async fn purchase_receipt_debt_and_payments(db: PgPool) -> R {
         (st, e["error"]["code"].as_str()),
         (StatusCode::BAD_REQUEST, Some("CASH_SESSION_REQUIRED"))
     );
+    c.fund_safe(depot, "1000000").await?;
     let (_, session) = c
         .call(
             Method::POST,

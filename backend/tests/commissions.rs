@@ -125,6 +125,7 @@ async fn shop(c: &Ctx, admin: &str) -> R<(Uuid, String, Uuid, String)> {
         )
         .await?;
     assert_eq!(st, StatusCode::OK);
+    c.fund_safe(depot, "1000000").await?;
     for (t, float) in [(&token, "0"), (&admin.to_string(), "5000")] {
         let (st, s) = c
             .call(

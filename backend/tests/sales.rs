@@ -76,6 +76,7 @@ async fn shop(c: &Ctx, admin: &str) -> R<Shop> {
 
 /// Ouvre la session de caisse de l'utilisateur (requise pour encaisser des espèces).
 async fn open_cash(c: &Ctx, token: &str, depot: Uuid, float: &str) -> R<Value> {
+    c.fund_safe(depot, float).await?;
     let (st, s) = c
         .call(
             Method::POST,
