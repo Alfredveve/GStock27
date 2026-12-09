@@ -10,15 +10,15 @@ use crate::{
     dto::{
         common::Page,
         purchase_order::{
-            CreatePurchaseOrder, PurchaseOrderListParams, PurchaseOrderResponse,
-            ReceivePurchaseOrder,
+            ClosePurchaseOrder, CreatePurchaseOrder, PurchaseOrderListParams,
+            PurchaseOrderResponse, ReceivePurchaseOrder,
         },
     },
     errors::AppResult,
     extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
     models::purchase_order::PurchaseOrder,
-    services::purchase_order_service as svc,
+    services::purchase_order_service::{self as svc, Finish},
     state::AppState,
 };
 
@@ -70,4 +70,28 @@ pub async fn receive(
 ) -> AppResult<(StatusCode, Json<Value>)> {
     let (created, body) = svc::receive(&state, &auth, id, req).await?;
     Ok(created_or_replayed(created, body))
+}
+
+/// POST /api/v1/purchase-orders/{id}/close — solde (reliquat abandonné), motif, audité.
+pub async fn close(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    AppJson(req): AppJson<ClosePurchaseOrder>,
+) -> AppResult<Json<PurchaseOrderResponse>> {
+    svc::finish(&state, &auth, id, req, Finish::Close)
+        .await
+        .map(Json)
+}
+
+/// POST /api/v1/purchase-orders/{id}/cancel — annulation (rien reçu), motif, auditée.
+pub async fn cancel(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    AppJson(req): AppJson<ClosePurchaseOrder>,
+) -> AppResult<Json<PurchaseOrderResponse>> {
+    svc::finish(&state, &auth, id, req, Finish::Cancel)
+        .await
+        .map(Json)
 }

@@ -10,11 +10,11 @@ use uuid::Uuid;
 
 use crate::{
     dto::{
-        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, optional_text},
+        common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, optional_text, required_text},
         purchase::{CreatePurchase, CreatePurchaseLine},
         purchase_order::{
-            CreatePurchaseOrder, PurchaseOrderListParams, PurchaseOrderResponse,
-            ReceivePurchaseOrder,
+            ClosePurchaseOrder, CreatePurchaseOrder, PurchaseOrderListParams,
+            PurchaseOrderResponse, ReceivePurchaseOrder,
         },
     },
     errors::{AppError, AppResult},
@@ -352,4 +352,71 @@ pub(crate) async fn record_receipt(
     }
     repo::refresh_status(conn, r.order_id).await?;
     Ok(())
+}
+
+/// Fin anticipée d'une commande : solde (reliquat abandonné, après une réception) ou annulation
+/// (rien reçu). Admin/Superuser, motif obligatoire, auditée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finish {
+    Close,
+    Cancel,
+}
+
+pub async fn finish(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    req: ClosePurchaseOrder,
+    action: Finish,
+) -> AppResult<PurchaseOrderResponse> {
+    auth.require_role(MANAGERS)?;
+    let reason = required_text("reason", &req.reason, 500)?;
+    let mut tx = state.db.begin().await?;
+    let o = repo::lock(&mut tx, id).await?.ok_or_else(not_found)?;
+    auth.ensure_depot_access(state, o.depot_id)
+        .await
+        .map_err(|_| not_found())?;
+    let (allowed, status, audit_action, refusal) = match action {
+        Finish::Close => (
+            "partially_received",
+            "closed",
+            "purchase_order.close",
+            "seule une commande partiellement reçue peut être soldée (annulez-la si rien n'est reçu)",
+        ),
+        Finish::Cancel => (
+            "open",
+            "cancelled",
+            "purchase_order.cancel",
+            "seule une commande sans réception peut être annulée (soldez-la sinon)",
+        ),
+    };
+    if o.status != allowed {
+        let msg = terminal(&o.status).unwrap_or(refusal);
+        return Err(AppError::Conflict(format!("{} : {msg}", o.number)));
+    }
+    repo::mark_closed(&mut tx, id, status, auth.id(), &reason).await?;
+    let resp = load(&mut tx, id).await?;
+    audit_repo::insert(
+        &mut tx,
+        AuditEntry {
+            user_id: Some(auth.id()),
+            depot_id: Some(o.depot_id),
+            action: audit_action,
+            entity_type: "purchase_order",
+            entity_id: Some(id.to_string()),
+            old_values: Some(json!({ "status": o.status, "number": o.number })),
+            new_values: Some(json!({
+                "status": status,
+                "remaining": resp.lines.iter()
+                    .filter(|l| l.remaining_quantity > 0)
+                    .map(|l| json!({ "line_no": l.line_no, "remaining_quantity": l.remaining_quantity }))
+                    .collect::<Vec<_>>(),
+            })),
+            reason: Some(&reason),
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(resp)
 }

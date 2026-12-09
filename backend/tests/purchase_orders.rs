@@ -312,3 +312,99 @@ async fn order_partial_receipts(db: PgPool) -> R {
     assert_eq!(got["purchase_order_number"], o["number"]);
     Ok(())
 }
+
+#[sqlx::test]
+async fn order_close_and_cancel(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, staff) = c.user("caissier", Role::Staff).await?;
+    let (_, outsider) = c.user("chef", Role::Superuser).await?;
+    let s = setup(&c, &admin).await?;
+    let reason = |r: &str| Some(json!({ "reason": r }));
+
+    // Annulation d'une commande ouverte.
+    let a = create_order(&c, &admin, &s, "cmd-000020").await?;
+    let cancel = format!("/purchase-orders/{}/cancel", id_of(&a)?);
+    let (st, _) = c.call(Method::POST, &cancel, &staff, reason("x")).await?;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = c
+        .call(Method::POST, &cancel, &outsider, reason("x"))
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = c.call(Method::POST, &cancel, &admin, reason("  ")).await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "motif requis");
+    let close_a = format!("/purchase-orders/{}/close", id_of(&a)?);
+    let (st, _) = c.call(Method::POST, &close_a, &admin, reason("x")).await?;
+    assert_eq!(st, StatusCode::CONFLICT, "rien reçu : annuler, pas solder");
+    let (st, v) = c
+        .call(Method::POST, &cancel, &admin, reason("erreur de saisie"))
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(
+        (v["status"].as_str(), v["close_reason"].as_str()),
+        (Some("cancelled"), Some("erreur de saisie"))
+    );
+    let (st, _) = c.call(Method::POST, &cancel, &admin, reason("x")).await?;
+    assert_eq!(st, StatusCode::CONFLICT, "déjà annulée");
+
+    // Solde après une réception partielle.
+    let b = create_order(&c, &admin, &s, "cmd-000021").await?;
+    let b_id = id_of(&b)?;
+    let line = b["lines"][0]["id"].as_str().unwrap_or_default().to_string();
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/purchase-orders/{b_id}/receive"),
+            &admin,
+            Some(receive(
+                "recv-000020",
+                json!([{"order_line_id": line, "quantity": 3, "unit_cost": "400"}]),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/purchase-orders/{b_id}/cancel"),
+            &admin,
+            reason("x"),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT, "déjà en partie reçue");
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &format!("/purchase-orders/{b_id}/close"),
+            &admin,
+            reason("rupture fournisseur"),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["status"].as_str(), Some("closed"));
+    assert_eq!(v["closed_by_name"].as_str(), Some("admin"));
+    assert_eq!(v["lines"][0]["remaining_quantity"].as_i64(), Some(7));
+
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/purchase-orders/{b_id}/receive"),
+            &admin,
+            Some(receive(
+                "recv-000021",
+                json!([{"order_line_id": line, "quantity": 1, "unit_cost": "400"}]),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT, "commande soldée");
+
+    let actions = c.audit_actions().await?;
+    for a in [
+        "purchase_order.create",
+        "purchase_order.cancel",
+        "purchase_order.close",
+    ] {
+        assert!(actions.iter().any(|x| x == a), "{a} absent de {actions:?}");
+    }
+    Ok(())
+}
