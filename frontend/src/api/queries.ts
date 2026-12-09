@@ -16,6 +16,11 @@ import type {
   CommissionList,
   CommissionRate,
   CommissionStatement,
+  Expense,
+  ExpenseCategory,
+  ExpenseSummary,
+  TreasuryAccount,
+  TreasuryMovement,
   Category,
   CompositionItem,
   Container,
@@ -1468,5 +1473,136 @@ export function usePayCommission(depotId: string | null, sellerId: string) {
         qc.invalidateQueries({ queryKey: k })
       }
     },
+  })
+}
+
+// ------------------------------------ Trésorerie ------------------------------------
+
+const treasuryKeys = {
+  accounts: ['treasury', 'accounts'] as const,
+  movements: (id: string) => ['treasury', 'movements', id] as const,
+}
+
+/** Après toute écriture touchant un coffre ou une banque. */
+function invalidateTreasury(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of [['treasury'], ['expenses'], ['cash-session'], ['cash-sessions']]) qc.invalidateQueries({ queryKey: k })
+}
+
+export function useTreasuryAccounts(enabled = true) {
+  return useQuery({
+    queryKey: treasuryKeys.accounts,
+    queryFn: () => api.get<TreasuryAccount[]>('/treasury/accounts'),
+    enabled,
+  })
+}
+
+export function useTreasuryMovements(accountId: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: treasuryKeys.movements(accountId ?? ''),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<TreasuryMovement>>(`/treasury/accounts/${accountId}/movements?limit=50&offset=${pageParam}`),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.items.length < last.limit ? undefined : last.offset + last.limit),
+    enabled: !!accountId,
+  })
+}
+
+export function useSaveBankAccount(id?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      id ? api.patch<TreasuryAccount>(`/treasury/accounts/${id}`, body) : api.post<TreasuryAccount>('/treasury/accounts', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['treasury'] }),
+  })
+}
+
+export function useTreasuryEntry(accountId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { idempotency_key: string; kind: string; amount: string; reason: string }) =>
+      api.post<TreasuryAccount>(`/treasury/accounts/${accountId}/entries`, body),
+    onSuccess: () => invalidateTreasury(qc),
+  })
+}
+
+export function useTreasuryTransfer() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Record<string, string>) =>
+      api.post<{ transfer_id: string; from: TreasuryAccount; to: TreasuryAccount }>('/treasury/transfers', body),
+    onSuccess: () => invalidateTreasury(qc),
+  })
+}
+
+export function useExpenseCategories(enabled = true) {
+  return useQuery({
+    queryKey: ['expense-categories'],
+    queryFn: () => api.get<ExpenseCategory[]>('/expense-categories'),
+    enabled,
+  })
+}
+
+export function useSaveExpenseCategory(id?: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name?: string; is_active?: boolean }) =>
+      id
+        ? api.patch<ExpenseCategory>(`/expense-categories/${id}`, body)
+        : api.post<ExpenseCategory>('/expense-categories', body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['expense-categories'] }),
+  })
+}
+
+export interface ExpenseFilters {
+  categoryId?: string
+  status?: 'active' | 'cancelled'
+  q?: string
+}
+
+export function useExpenses(depotId: string | null, f: ExpenseFilters) {
+  return useInfiniteQuery({
+    queryKey: ['expenses', depotId, 'list', f],
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ limit: '50', offset: String(pageParam) })
+      if (f.categoryId) p.set('category_id', f.categoryId)
+      if (f.status) p.set('status', f.status)
+      if (f.q?.trim()) p.set('q', f.q.trim())
+      return api.get<Page<Expense>>(`/depots/${depotId}/expenses?${p}`)
+    },
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.items.length < last.limit ? undefined : last.offset + last.limit),
+    enabled: !!depotId,
+  })
+}
+
+export function useExpense(id: string | undefined) {
+  return useQuery({
+    queryKey: ['expenses', 'detail', id],
+    queryFn: () => api.get<Expense>(`/expenses/${id}`),
+    enabled: !!id,
+  })
+}
+
+export function useCreateExpense(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Record<string, string>) => api.post<Expense>(`/depots/${depotId}/expenses`, body),
+    onSuccess: () => invalidateTreasury(qc),
+  })
+}
+
+export function useCancelExpense(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) => api.post<Expense>(`/expenses/${id}/cancel`, { reason }),
+    onSuccess: () => invalidateTreasury(qc),
+  })
+}
+
+export function useExpenseSummary(depotId: string | null) {
+  return useQuery({
+    queryKey: ['expenses', depotId, 'summary'],
+    queryFn: () => api.get<ExpenseSummary>(`/depots/${depotId}/expenses/summary`),
+    enabled: !!depotId,
   })
 }
