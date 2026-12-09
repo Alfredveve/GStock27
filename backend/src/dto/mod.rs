@@ -10,6 +10,7 @@ pub mod depot;
 pub mod inventory;
 pub mod invoice;
 pub mod purchase;
+pub mod purchase_order;
 pub mod quote;
 pub mod report;
 pub mod sale;

@@ -9,6 +9,7 @@ pub mod idempotency_repo;
 pub mod inventory_repo;
 pub mod invoice_repo;
 pub mod password_reset_repo;
+pub mod purchase_order_repo;
 pub mod purchase_repo;
 pub mod quote_repo;
 pub mod report_repo;

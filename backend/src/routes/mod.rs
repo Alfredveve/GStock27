@@ -146,6 +146,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/purchases/{id}", get(handlers::purchases::get))
         .route(
+            "/depots/{id}/purchase-orders",
+            get(handlers::purchase_orders::list).post(handlers::purchase_orders::create),
+        )
+        .route("/purchase-orders/{id}", get(handlers::purchase_orders::get))
+        .route(
             "/depots/{id}/transfers",
             get(handlers::transfers::list).post(handlers::transfers::create),
         )
