@@ -531,6 +531,7 @@ export interface PurchaseOrderSummary {
   closed_at: string | null
   close_reason: string | null
   created_at: string
+  updated_at: string
   supplier_name: string
   user_name: string
   closed_by_name: string | null

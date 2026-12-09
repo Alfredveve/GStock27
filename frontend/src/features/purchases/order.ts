@@ -1,4 +1,4 @@
-import type { CreatePurchaseOrderInput, ReceivePurchaseOrderInput } from '../../api/queries'
+import type { CreatePurchaseOrderInput, PurchaseOrderFilter, ReceivePurchaseOrderInput } from '../../api/queries'
 import type { PurchaseOrderDetail, PurchaseOrderStatus } from '../../api/types'
 import { addDecimal, parseAmountInput } from '../../lib/money'
 import { parseCount } from '../stock/stock'
@@ -22,6 +22,17 @@ export const ORDER_STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
 }
 
 export const isPending = (s: PurchaseOrderStatus) => s === 'open' || s === 'partially_received'
+
+export const ORDER_FILTERS: { id: PurchaseOrderFilter; label: string }[] = [
+  { id: 'pending', label: 'En cours' },
+  { id: 'received', label: 'Reçues' },
+  { id: 'closed', label: 'Soldées' },
+  { id: 'cancelled', label: 'Annulées' },
+  { id: 'all', label: 'Toutes' },
+]
+
+/** Date ISO AAAA-MM-JJ → JJ/MM/AAAA. */
+export const day = (d: string) => d.split('-').reverse().join('/')
 
 // ------------------------------------ Création ------------------------------------
 
