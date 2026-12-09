@@ -17,13 +17,14 @@ use crate::{
     middleware::auth::AuthUser,
     models::{
         cash::{CashMovementType, CashSession},
+        treasury::MovementType,
         user::Role,
     },
     repositories::{
         audit_repo::{self, AuditEntry},
         cash_repo::{self as repo, NewCashMovement},
     },
-    services::stock_service,
+    services::{stock_service, treasury_service},
     state::AppState,
 };
 
@@ -268,6 +269,23 @@ async fn record_outflow(conn: &mut PgConnection, o: Outflow<'_>) -> AppResult<Uu
     Ok(s.id)
 }
 
+fn safe_entry(
+    kind: MovementType,
+    amount: Decimal,
+    session_id: Uuid,
+    user_id: Uuid,
+    reason: Option<&str>,
+) -> treasury_service::Entry<'_> {
+    treasury_service::Entry {
+        kind,
+        amount,
+        reference: Some(("cash_session", session_id.to_string())),
+        transfer_id: None,
+        user_id,
+        reason,
+    }
+}
+
 // ------------------------------------ Cas d'usage HTTP ------------------------------------
 
 pub async fn open(
@@ -307,6 +325,13 @@ pub async fn open(
                 user_id: auth.id(),
                 reason: None,
             },
+        )
+        .await?;
+        // Le fond de caisse sort du coffre du dépôt.
+        treasury_service::post_safe(
+            &mut tx,
+            depot_id,
+            safe_entry(MovementType::SessionOpen, -float, id, auth.id(), None),
         )
         .await?;
     }
@@ -386,17 +411,34 @@ pub async fn add_movement(
     if s.status != "open" {
         return Err(AppError::Conflict("session de caisse clôturée".into()));
     }
-    let (kind, signed, action) = match req.kind {
-        ManualKind::CashIn => (CashMovementType::CashIn, amount, "cash.in"),
+    let (kind, signed, action, safe_kind) = match req.kind {
+        ManualKind::CashIn => (
+            CashMovementType::CashIn,
+            amount,
+            "cash.in",
+            MovementType::CashIn,
+        ),
         ManualKind::CashOut => {
             if repo::balance(&mut tx, id).await? < amount {
                 return Err(AppError::BadRequest(
                     "retrait supérieur aux espèces en caisse".into(),
                 ));
             }
-            (CashMovementType::CashOut, -amount, "cash.out")
+            (
+                CashMovementType::CashOut,
+                -amount,
+                "cash.out",
+                MovementType::CashOut,
+            )
         }
     };
+    // Apport : sort du coffre ; retrait : y retourne.
+    treasury_service::post_safe(
+        &mut tx,
+        s.depot_id,
+        safe_entry(safe_kind, -signed, id, auth.id(), Some(&reason)),
+    )
+    .await?;
     repo::insert_movement(
         &mut tx,
         NewCashMovement {
@@ -448,6 +490,15 @@ pub async fn close(
     let expected = repo::balance(&mut tx, id).await?;
     repo::close(&mut tx, id, auth.id(), expected, counted, note.as_deref()).await?;
     let difference = counted - expected;
+    // Les espèces comptées retournent au coffre (l'écart reste porté par la caisse).
+    if !counted.is_zero() {
+        treasury_service::post_safe(
+            &mut tx,
+            s.depot_id,
+            safe_entry(MovementType::SessionClose, counted, id, auth.id(), None),
+        )
+        .await?;
+    }
     audit_repo::insert(
         &mut tx,
         audit(

@@ -104,6 +104,9 @@ impl Ctx {
 impl Ctx {
     /// Alimente le coffre d'un dépôt (ajustement direct en base, hors API).
     pub async fn fund_safe(&self, depot: Uuid, amount: &str) -> R {
+        if amount.trim_start_matches('0').is_empty() {
+            return Ok(());
+        }
         let admin: Uuid = sqlx::query_scalar("SELECT id FROM users ORDER BY created_at LIMIT 1")
             .fetch_one(&self.db)
             .await?;

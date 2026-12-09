@@ -76,6 +76,7 @@ async fn session_lifecycle(db: PgPool) -> R {
     .await?;
 
     // Ouverture avec fond de caisse ; une seule session ouverte par utilisateur.
+    c.fund_safe(depot, "1000000").await?;
     let url = format!("/depots/{depot}/cash-sessions");
     let (st, s) = c
         .call(
@@ -286,6 +287,7 @@ async fn cancel_refunds_from_canceller_session(db: PgPool) -> R {
         (st, e["error"]["code"].as_str()),
         (StatusCode::BAD_REQUEST, Some("CASH_SESSION_REQUIRED"))
     );
+    c.fund_safe(depot, "1000000").await?;
     let (_, admin_s) = c
         .call(
             Method::POST,
@@ -369,6 +371,7 @@ async fn session_visibility(db: PgPool) -> R {
         .await?;
         tokens.push(t);
     }
+    c.fund_safe(depot, "1000000").await?;
     let url = format!("/depots/{depot}/cash-sessions");
     let (_, s1) = c
         .call(

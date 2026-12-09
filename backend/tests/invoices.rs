@@ -273,6 +273,7 @@ async fn returns_on_invoiced_sales_issue_frozen_credit_notes(db: PgPool) -> R {
                     "lines": [{"packaging_id": pk, "quantity": 100, "unit_cost": "400"}]})),
     )
     .await?;
+    c.fund_safe(depot, "1000000").await?;
     c.call(
         Method::POST,
         &format!("/depots/{depot}/cash-sessions"),

@@ -38,6 +38,10 @@ async fn safe_of(c: &Ctx, admin: &str, depot: Uuid) -> R<Value> {
         .ok_or_else(|| "coffre introuvable".into())
 }
 
+async fn bal(c: &Ctx, admin: &str, depot: Uuid) -> R<Value> {
+    Ok(safe_of(c, admin, depot).await?["balance"].clone())
+}
+
 fn entry(key: &str, kind: &str, amount: &str, reason: &str) -> Value {
     json!({"idempotency_key": key, "kind": kind, "amount": amount, "reason": reason})
 }
@@ -195,6 +199,122 @@ async fn treasury_accounts(db: PgPool) -> R {
             .execute(&c.db)
             .await
             .is_err()
+    );
+    Ok(())
+}
+
+#[sqlx::test]
+async fn treasury_cash_flow(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let d1 = depot(&c, &admin, "D1").await?;
+    c.fund_safe(d1, "10000").await?;
+    let open = format!("/depots/{d1}/cash-sessions");
+
+    let (st, e) = c
+        .call(
+            Method::POST,
+            &open,
+            &admin,
+            Some(json!({"opening_float": "12000"})),
+        )
+        .await?;
+    assert_eq!(
+        (st, code(&e)),
+        (StatusCode::BAD_REQUEST, Some("SAFE_INSUFFICIENT"))
+    );
+    let (st, _) = c
+        .call(Method::GET, "/cash-sessions/current", &admin, None)
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND, "aucune session créée");
+
+    let (st, s) = c
+        .call(
+            Method::POST,
+            &open,
+            &admin,
+            Some(json!({"opening_float": "3000"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{s}");
+    assert_eq!(bal(&c, &admin, d1).await?, json!("7000"));
+    let sid = s["id"].as_str().unwrap_or_default().to_string();
+    let mv = format!("/cash-sessions/{sid}/movements");
+    let manual =
+        |kind: &str, amount: &str| json!({"kind": kind, "amount": amount, "reason": "appoint"});
+
+    let (st, _) = c
+        .call(Method::POST, &mv, &admin, Some(manual("cash_in", "1000")))
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(bal(&c, &admin, d1).await?, json!("6000"));
+    let (st, e) = c
+        .call(Method::POST, &mv, &admin, Some(manual("cash_in", "7000")))
+        .await?;
+    assert_eq!(
+        (st, code(&e)),
+        (StatusCode::BAD_REQUEST, Some("SAFE_INSUFFICIENT"))
+    );
+    let (st, _) = c
+        .call(Method::POST, &mv, &admin, Some(manual("cash_out", "500")))
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(bal(&c, &admin, d1).await?, json!("6500"));
+
+    // Attendu 3 500, compté 3 400 : le coffre reçoit le compté.
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/cash-sessions/{sid}/close"),
+            &admin,
+            Some(json!({"counted_cash": "3400", "note": "écart"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(bal(&c, &admin, d1).await?, json!("9900"));
+
+    // Coffre vidé : fond 0 toujours possible.
+    let id = id_of(&safe_of(&c, &admin, d1).await?)?;
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/treasury/accounts/{id}/entries"),
+            &admin,
+            Some(entry("ajust-vider-1", "adjustment", "-9900", "test")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &open,
+            &admin,
+            Some(json!({"opening_float": "0"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED);
+    let (_, m) = c
+        .call(
+            Method::GET,
+            &format!("/treasury/accounts/{id}/movements"),
+            &admin,
+            None,
+        )
+        .await?;
+    let kinds: Vec<_> = m["items"]
+        .as_array()
+        .map(|v| v.iter().map(|x| x["movement_type"].clone()).collect())
+        .unwrap_or_default();
+    assert_eq!(
+        kinds,
+        vec![
+            json!("adjustment"),
+            json!("session_close"),
+            json!("cash_out"),
+            json!("cash_in"),
+            json!("session_open"),
+            json!("adjustment")
+        ]
     );
     Ok(())
 }
