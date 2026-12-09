@@ -72,6 +72,24 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/treasury/transfers", post(handlers::treasury::transfer))
         .route(
+            "/expense-categories",
+            get(handlers::expenses::categories).post(handlers::expenses::create_category),
+        )
+        .route(
+            "/expense-categories/{id}",
+            patch(handlers::expenses::update_category),
+        )
+        .route(
+            "/depots/{id}/expenses",
+            get(handlers::expenses::list).post(handlers::expenses::create),
+        )
+        .route(
+            "/depots/{id}/expenses/summary",
+            get(handlers::expenses::summary),
+        )
+        .route("/expenses/{id}", get(handlers::expenses::get))
+        .route("/expenses/{id}/cancel", post(handlers::expenses::cancel))
+        .route(
             "/depots/{id}/commissions/{seller_id}",
             get(handlers::commissions::statement),
         )

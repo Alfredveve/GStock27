@@ -8,6 +8,7 @@ pub mod containers;
 pub mod credit_notes;
 pub mod customers;
 pub mod depots;
+pub mod expenses;
 pub mod health;
 pub mod inventories;
 pub mod invoices;

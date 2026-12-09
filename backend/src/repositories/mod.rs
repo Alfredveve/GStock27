@@ -6,6 +6,7 @@ pub mod container_repo;
 pub mod credit_note_repo;
 pub mod customer_repo;
 pub mod depot_repo;
+pub mod expense_repo;
 pub mod idempotency_repo;
 pub mod inventory_repo;
 pub mod invoice_repo;

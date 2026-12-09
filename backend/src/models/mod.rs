@@ -6,6 +6,7 @@ pub mod container;
 pub mod credit_note;
 pub mod customer;
 pub mod depot;
+pub mod expense;
 pub mod inventory;
 pub mod invoice;
 pub mod purchase;

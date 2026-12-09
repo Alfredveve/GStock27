@@ -8,6 +8,7 @@ pub mod container_service;
 pub mod credit_note_service;
 pub mod customer_service;
 pub mod depot_service;
+pub mod expense_service;
 pub mod export_service;
 pub mod inventory_service;
 pub mod invoice_service;
