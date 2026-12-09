@@ -12,6 +12,7 @@ use crate::{
     repositories::{
         audit_repo::{self, AuditEntry},
         depot_repo::{self, NewDepot},
+        treasury_repo,
     },
     state::AppState,
 };
@@ -74,6 +75,8 @@ pub async fn create(
         },
     )
     .await?;
+    // Chaque dépôt a son coffre (trésorerie), créé dans la même transaction.
+    treasury_repo::insert_safe(&mut tx, depot.id, &depot.code).await?;
     audit_repo::insert(
         &mut tx,
         AuditEntry {

@@ -22,5 +22,6 @@ pub mod sale_return_service;
 pub mod sale_service;
 pub mod stock_service;
 pub mod transfer_service;
+pub mod treasury_service;
 pub mod unpack;
 pub mod user_service;

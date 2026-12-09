@@ -18,4 +18,5 @@ pub mod sale_repo;
 pub mod sale_return_repo;
 pub mod stock_repo;
 pub mod transfer_repo;
+pub mod treasury_repo;
 pub mod user_repo;

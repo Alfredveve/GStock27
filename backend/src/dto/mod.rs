@@ -18,4 +18,5 @@ pub mod sale;
 pub mod sale_return;
 pub mod stock;
 pub mod transfer;
+pub mod treasury;
 pub mod user;

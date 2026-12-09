@@ -55,6 +55,23 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/depots/{id}/commissions", get(handlers::commissions::list))
         .route(
+            "/treasury/accounts",
+            get(handlers::treasury::list_accounts).post(handlers::treasury::create_bank),
+        )
+        .route(
+            "/treasury/accounts/{id}",
+            patch(handlers::treasury::update_account),
+        )
+        .route(
+            "/treasury/accounts/{id}/movements",
+            get(handlers::treasury::movements),
+        )
+        .route(
+            "/treasury/accounts/{id}/entries",
+            post(handlers::treasury::manual_entry),
+        )
+        .route("/treasury/transfers", post(handlers::treasury::transfer))
+        .route(
             "/depots/{id}/commissions/{seller_id}",
             get(handlers::commissions::statement),
         )

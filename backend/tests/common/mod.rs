@@ -101,6 +101,24 @@ impl Ctx {
     }
 }
 
+impl Ctx {
+    /// Alimente le coffre d'un dépôt (ajustement direct en base, hors API).
+    pub async fn fund_safe(&self, depot: Uuid, amount: &str) -> R {
+        let admin: Uuid = sqlx::query_scalar("SELECT id FROM users ORDER BY created_at LIMIT 1")
+            .fetch_one(&self.db)
+            .await?;
+        sqlx::query(
+            "WITH a AS (UPDATE treasury_accounts SET balance = balance + $2::numeric                         WHERE kind = 'safe' AND depot_id = $1 RETURNING id, balance)              INSERT INTO treasury_movements (account_id, movement_type, amount, balance_after, user_id, reason)              SELECT id, 'adjustment', $2::numeric, balance, $3, 'test' FROM a",
+        )
+        .bind(depot)
+        .bind(amount)
+        .bind(admin)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+}
+
 pub fn id_of(v: &Value) -> R<Uuid> {
     Ok(v["id"].as_str().ok_or("id manquant")?.parse()?)
 }
