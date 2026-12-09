@@ -17,6 +17,8 @@ import { CustomerPage } from './pages/CustomerPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { NewPurchasePage } from './pages/NewPurchasePage'
 import { PurchaseDetailPage } from './pages/PurchaseDetailPage'
+import { NewPurchaseOrderPage } from './pages/NewPurchaseOrderPage'
+import { PurchaseOrderPage } from './pages/PurchaseOrderPage'
 import { PurchasesPage } from './pages/PurchasesPage'
 import { ContainersPage } from './pages/ContainersPage'
 import { InventoriesPage } from './pages/InventoriesPage'
@@ -97,6 +99,8 @@ const router = createBrowserRouter([
           { path: 'purchases', element: <ManagerOnly><PurchasesPage /></ManagerOnly> },
           { path: 'purchases/new', element: <ManagerOnly><NewPurchasePage /></ManagerOnly> },
           { path: 'purchases/:id', element: <ManagerOnly><PurchaseDetailPage /></ManagerOnly> },
+          { path: 'purchase-orders/new', element: <ManagerOnly><NewPurchaseOrderPage /></ManagerOnly> },
+          { path: 'purchase-orders/:id', element: <ManagerOnly><PurchaseOrderPage /></ManagerOnly> },
           { path: 'suppliers', element: <ManagerOnly><SuppliersPage /></ManagerOnly> },
           { path: 'suppliers/:id', element: <ManagerOnly><SupplierPage /></ManagerOnly> },
           { path: 'catalog', element: <ManagerOnly><CatalogPage /></ManagerOnly> },

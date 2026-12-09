@@ -23,6 +23,14 @@ function Detail({ p }: { p: PurchaseDetail }) {
           </Link>
           {p.supplier_reference && ` · réf. ${p.supplier_reference}`}
         </p>
+        {p.purchase_order_id && (
+          <p className="text-sm text-slate-600">
+            Réception de la commande{' '}
+            <Link to={`/purchase-orders/${p.purchase_order_id}`} className="text-brand-700 underline">
+              {p.purchase_order_number}
+            </Link>
+          </p>
+        )}
         <p className="text-xs text-slate-500">
           {dateTime(p.created_at)} · {p.user_name}
         </p>

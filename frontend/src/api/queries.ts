@@ -50,6 +50,9 @@ import type {
   Transfer,
   TransferDetail,
   PurchaseDetail,
+  PurchaseOrderDetail,
+  PurchaseOrderStatus,
+  PurchaseOrderSummary,
   PurchaseSummary,
   Supplier,
   SupplierLedgerEntry,
@@ -1005,6 +1008,98 @@ export function useCreatePurchase(depotId: string | null) {
       for (const k of [['purchases'], ['suppliers'], ['stock'], ['stock-movements'], ['cash-session'], ['cash-sessions'], ['dashboard'], ['reports']]) {
         qc.invalidateQueries({ queryKey: k })
       }
+    },
+  })
+}
+
+// ------------------------------------ Commandes fournisseurs ------------------------------------
+
+/** `pending` = ouvertes ou partiellement reçues. */
+export type PurchaseOrderFilter = 'pending' | PurchaseOrderStatus | 'all'
+
+export const purchaseOrderKeys = {
+  list: (depotId: string, status: PurchaseOrderFilter, q: string) =>
+    ['purchase-orders', 'list', depotId, status, q] as const,
+  detail: (id: string) => ['purchase-orders', 'detail', id] as const,
+}
+
+export function usePurchaseOrders(depotId: string | null, status: PurchaseOrderFilter, q: string) {
+  return useInfiniteQuery({
+    queryKey: purchaseOrderKeys.list(depotId ?? '', status, q),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<PurchaseOrderSummary>>(`/depots/${depotId}/purchase-orders`, {
+        status: status === 'all' ? undefined : status,
+        q: q || undefined,
+        limit: 30,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    placeholderData: keepPreviousData,
+    enabled: !!depotId,
+  })
+}
+
+export function usePurchaseOrder(id: string | undefined) {
+  return useQuery({
+    queryKey: purchaseOrderKeys.detail(id ?? ''),
+    queryFn: () => api.get<PurchaseOrderDetail>(`/purchase-orders/${id}`),
+    enabled: !!id,
+  })
+}
+
+export interface CreatePurchaseOrderInput {
+  idempotency_key: string
+  supplier_id: string
+  expected_date?: string
+  notes?: string
+  lines: { packaging_id: string; quantity: number; unit_cost: string }[]
+}
+
+export function useCreatePurchaseOrder(depotId: string | null) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: CreatePurchaseOrderInput) =>
+      api.post<PurchaseOrderDetail>(`/depots/${depotId}/purchase-orders`, body),
+    onSuccess: (o) => {
+      qc.setQueryData(purchaseOrderKeys.detail(o.id), o)
+      qc.invalidateQueries({ queryKey: ['purchase-orders', 'list'] })
+    },
+  })
+}
+
+export interface ReceivePurchaseOrderInput {
+  idempotency_key: string
+  supplier_reference?: string
+  notes?: string
+  lines: { order_line_id: string; quantity: number; unit_cost: string }[]
+  payments: CreatePurchaseInput['payments']
+  containers_returned: CreatePurchaseInput['containers_returned']
+}
+
+/** Réception : achat lié (stock, dette, espèces, emballages) ; reliquat mis à jour. */
+export function useReceivePurchaseOrder(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ReceivePurchaseOrderInput) =>
+      api.post<PurchaseDetail>(`/purchase-orders/${id}/receive`, body),
+    onSuccess: (p) => {
+      qc.setQueryData(purchaseKeys.detail(p.id), p)
+      for (const k of [['purchase-orders'], ['purchases'], ['suppliers'], ['stock'], ['stock-movements'], ['cash-session'], ['cash-sessions'], ['dashboard'], ['reports']]) {
+        qc.invalidateQueries({ queryKey: k })
+      }
+    },
+  })
+}
+
+/** Solder (reliquat abandonné) ou annuler (rien reçu), motif obligatoire. */
+export function useClosePurchaseOrder(id: string, action: 'close' | 'cancel') {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (reason: string) => api.post<PurchaseOrderDetail>(`/purchase-orders/${id}/${action}`, { reason }),
+    onSuccess: (o) => {
+      qc.setQueryData(purchaseOrderKeys.detail(o.id), o)
+      qc.invalidateQueries({ queryKey: ['purchase-orders', 'list'] })
     },
   })
 }

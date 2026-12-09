@@ -48,6 +48,8 @@ pub struct Purchase {
     pub user_id: Uuid,
     pub stock_operation_id: Uuid,
     pub notes: Option<String>,
+    /// Commande fournisseur réceptionnée par cet achat.
+    pub purchase_order_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -63,6 +65,7 @@ pub struct PurchaseLine {
     pub quantity_base: i64,
     pub unit_cost: Decimal,
     pub line_total: Decimal,
+    pub purchase_order_line_id: Option<Uuid>,
     pub product_name: String,
     pub packaging_name: String,
 }
@@ -75,4 +78,5 @@ pub struct PurchaseSummary {
     pub purchase: Purchase,
     pub supplier_name: String,
     pub user_name: String,
+    pub purchase_order_number: Option<String>,
 }

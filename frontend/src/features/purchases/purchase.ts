@@ -61,6 +61,13 @@ export function totals(f: Pick<PurchaseForm, 'lines' | 'payments'>): PurchaseTot
   return { total, paid, due: subtractDecimal(total, paid) ?? '0' }
 }
 
+/** Espèces sortant de la caisse (paiements `cash`). */
+export function cashOutOf(payments: PaymentForm[]): string {
+  return payments
+    .filter((p) => p.method === 'cash')
+    .reduce((s, p) => addDecimal(s, parseAmountInput(p.amount) ?? '0'), '0')
+}
+
 export type PurchaseResult =
   | { ok: true; value: Omit<CreatePurchaseInput, 'idempotency_key'>; totals: PurchaseTotals }
   | { ok: false; errors: Record<string, string>; totals: PurchaseTotals }
