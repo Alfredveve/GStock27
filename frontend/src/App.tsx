@@ -10,6 +10,8 @@ import { RegisterPage } from './pages/RegisterPage'
 import { AccountPage } from './pages/AccountPage'
 import { AdminPage } from './pages/AdminPage'
 import { AuditPage } from './pages/AuditPage'
+import { CommissionsPage } from './pages/CommissionsPage'
+import { CommissionStatementPage } from './pages/CommissionStatementPage'
 import { CashPage } from './pages/CashPage'
 import { CashSessionPage } from './pages/CashSessionPage'
 import { CatalogPage } from './pages/CatalogPage'
@@ -107,6 +109,8 @@ const router = createBrowserRouter([
           { path: 'catalog/:id', element: <ManagerOnly><ProductPage /></ManagerOnly> },
           { path: 'account', element: <AccountPage /> },
           { path: 'audit', element: <ManagerOnly><AuditPage /></ManagerOnly> },
+          { path: 'commissions', element: <ManagerOnly><CommissionsPage /></ManagerOnly> },
+          { path: 'commissions/:sellerId', element: <ManagerOnly><CommissionStatementPage /></ManagerOnly> },
           { path: 'admin', element: <AdminOnly><AdminPage /></AdminOnly> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],

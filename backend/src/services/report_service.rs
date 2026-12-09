@@ -57,6 +57,11 @@ pub async fn warm_timezones(state: &AppState) -> AppResult<()> {
     timezones(state).await.map(|_| ())
 }
 
+/// Fuseau connu de PostgreSQL (configuration au démarrage).
+pub async fn is_known_timezone(db: &sqlx::PgPool, tz: &str) -> AppResult<bool> {
+    Ok(repo::timezone_names(db).await?.iter().any(|n| n == tz))
+}
+
 async fn timezone(state: &AppState, tz: Option<&str>) -> AppResult<String> {
     let tz = tz.map(str::trim).filter(|t| !t.is_empty()).unwrap_or("UTC");
     if tz.len() > 64 || !timezones(state).await?.contains(tz) {

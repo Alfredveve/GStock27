@@ -10,6 +10,7 @@ import { AccountRequests } from '../features/admin/AccountRequests'
 import { ROLE_LABEL } from '../features/admin/admin'
 import { DepotForm } from '../features/admin/DepotForm'
 import { UserForm } from '../features/admin/UserForm'
+import { RateForm } from '../features/commissions/RateForm'
 import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
 
@@ -62,6 +63,7 @@ function Users() {
       )}
       <Sheet open={edit !== null} onOpenChange={(o) => !o && setEdit(null)} title={edit === 'new' ? 'Nouvel utilisateur' : "Modifier l'utilisateur"}>
         {edit !== null && <UserForm user={edit === 'new' ? undefined : edit} onDone={() => setEdit(null)} />}
+        {edit !== null && edit !== 'new' && !edit.pending_approval && <RateForm userId={edit.id} />}
       </Sheet>
     </>
   )

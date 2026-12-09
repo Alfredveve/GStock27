@@ -33,6 +33,7 @@ impl Ctx {
         let app = routes::router(AppState {
             db: db.clone(),
             jwt: jwt.clone(),
+            business_tz: "UTC".into(),
         });
         Ok(Self { app, jwt, db })
     }

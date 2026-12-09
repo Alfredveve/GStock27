@@ -3,6 +3,7 @@ pub mod audit;
 pub mod auth;
 pub mod cash;
 pub mod catalog;
+pub mod commissions;
 pub mod containers;
 pub mod credit_notes;
 pub mod customers;
