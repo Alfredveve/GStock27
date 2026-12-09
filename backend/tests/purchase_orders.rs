@@ -197,3 +197,118 @@ async fn order_create_list_get(db: PgPool) -> R {
     assert_eq!(stock_base(&c, &admin, &s).await?, 0, "aucun effet stock");
     Ok(())
 }
+
+fn receive(key: &str, lines: Value) -> Value {
+    json!({"idempotency_key": key, "supplier_reference": "BL-1", "lines": lines})
+}
+
+#[sqlx::test]
+async fn order_partial_receipts(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = setup(&c, &admin).await?;
+    let o = create_order(&c, &admin, &s, "cmd-000010").await?;
+    let order_id = id_of(&o)?;
+    let bottles = o["lines"][0]["id"].as_str().unwrap_or_default().to_string();
+    let crates = o["lines"][1]["id"].as_str().unwrap_or_default().to_string();
+    let url = format!("/purchase-orders/{order_id}/receive");
+    let detail = format!("/purchase-orders/{order_id}");
+
+    // 4 bouteilles à 450 (coût réel ≠ coût prévu) → achat lié, dette 1800.
+    let first = receive(
+        "recv-000001",
+        json!([{"order_line_id": bottles, "quantity": 4, "unit_cost": "450"}]),
+    );
+    let (st, p) = c
+        .call(Method::POST, &url, &admin, Some(first.clone()))
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{p}");
+    assert!(p["number"].as_str().unwrap_or_default().starts_with("D1-A"));
+    assert_eq!(p["purchase_order_id"].as_str(), o["id"].as_str());
+    assert_eq!(p["purchase_order_number"].as_str(), o["number"].as_str());
+    assert_eq!(p["total"].as_str(), Some("1800"));
+    assert_eq!(p["supplier_reference"].as_str(), Some("BL-1"));
+    assert_eq!(stock_base(&c, &admin, &s).await?, 4);
+    let (_, sup) = c
+        .call(
+            Method::GET,
+            &format!("/suppliers/{}", s.supplier),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(sup["balance"].as_str(), Some("1800"));
+
+    let (_, d) = c.call(Method::GET, &detail, &admin, None).await?;
+    assert_eq!(d["status"].as_str(), Some("partially_received"));
+    assert_eq!(d["lines"][0]["remaining_quantity"].as_i64(), Some(6));
+    assert_eq!(d["lines"][0]["received_quantity"].as_i64(), Some(4));
+
+    // Rejeu : même achat, reçu non doublé.
+    let (st, again) = c.call(Method::POST, &url, &admin, Some(first)).await?;
+    assert_eq!((st, again["id"].clone()), (StatusCode::OK, p["id"].clone()));
+    let (_, d) = c.call(Method::GET, &detail, &admin, None).await?;
+    assert_eq!(d["lines"][0]["remaining_quantity"].as_i64(), Some(6));
+
+    // Au-delà du reliquat, ligne en double, ligne inconnue → 400 ; rien n'est reçu.
+    for (key, lines) in [
+        (
+            "recv-000002",
+            json!([{"order_line_id": bottles, "quantity": 7, "unit_cost": "450"}]),
+        ),
+        (
+            "recv-000003",
+            json!([
+                {"order_line_id": bottles, "quantity": 1, "unit_cost": "450"},
+                {"order_line_id": bottles, "quantity": 1, "unit_cost": "450"}
+            ]),
+        ),
+        (
+            "recv-000004",
+            json!([{"order_line_id": Uuid::new_v4(), "quantity": 1, "unit_cost": "1"}]),
+        ),
+        ("recv-000005", json!([])),
+    ] {
+        let (st, e) = c
+            .call(Method::POST, &url, &admin, Some(receive(key, lines)))
+            .await?;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{key} {e}");
+    }
+    assert_eq!(stock_base(&c, &admin, &s).await?, 4);
+
+    // Solde des deux lignes → commande reçue.
+    let rest = receive(
+        "recv-000006",
+        json!([
+            {"order_line_id": bottles, "quantity": 6, "unit_cost": "400"},
+            {"order_line_id": crates, "quantity": 5, "unit_cost": "1000"}
+        ]),
+    );
+    let (st, p2) = c.call(Method::POST, &url, &admin, Some(rest)).await?;
+    assert_eq!(st, StatusCode::CREATED, "{p2}");
+    assert_eq!(stock_base(&c, &admin, &s).await?, 4 + 6 + 5 * 24);
+    let (_, d) = c.call(Method::GET, &detail, &admin, None).await?;
+    assert_eq!(d["status"].as_str(), Some("received"));
+    assert_eq!(d["remaining_lines"].as_i64(), Some(0));
+    assert_eq!(d["receipts"].as_array().map(Vec::len), Some(2));
+    assert_eq!(d["receipts"][0]["number"], p["number"]);
+
+    let late = receive(
+        "recv-000007",
+        json!([{"order_line_id": bottles, "quantity": 1, "unit_cost": "400"}]),
+    );
+    let (st, _) = c.call(Method::POST, &url, &admin, Some(late)).await?;
+    assert_eq!(st, StatusCode::CONFLICT, "commande déjà reçue");
+
+    // L'achat lié reste lisible avec sa commande.
+    let (_, got) = c
+        .call(
+            Method::GET,
+            &format!("/purchases/{}", id_of(&p)?),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(got["purchase_order_number"], o["number"]);
+    Ok(())
+}

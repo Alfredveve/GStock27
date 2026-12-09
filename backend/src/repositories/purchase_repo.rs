@@ -193,6 +193,7 @@ pub struct NewPurchase<'a> {
     pub user_id: Uuid,
     pub stock_operation_id: Uuid,
     pub notes: Option<&'a str>,
+    pub purchase_order_id: Option<Uuid>,
 }
 
 pub async fn insert_purchase(
@@ -201,8 +202,8 @@ pub async fn insert_purchase(
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO purchases (depot_id, number, supplier_id, supplier_reference, total, paid_total, \
-                user_id, stock_operation_id, notes) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+                user_id, stock_operation_id, notes, purchase_order_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
     )
     .bind(p.depot_id)
     .bind(p.number)
@@ -213,6 +214,7 @@ pub async fn insert_purchase(
     .bind(p.user_id)
     .bind(p.stock_operation_id)
     .bind(p.notes)
+    .bind(p.purchase_order_id)
     .fetch_one(conn)
     .await
 }
@@ -226,13 +228,14 @@ pub struct NewLine {
     pub quantity_base: i64,
     pub unit_cost: Decimal,
     pub line_total: Decimal,
+    pub purchase_order_line_id: Option<Uuid>,
 }
 
 pub async fn insert_line(conn: &mut PgConnection, l: NewLine) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO purchase_lines (purchase_id, line_no, product_id, packaging_id, quantity, \
-                quantity_base, unit_cost, line_total) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                quantity_base, unit_cost, line_total, purchase_order_line_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(l.purchase_id)
     .bind(l.line_no)
@@ -242,6 +245,7 @@ pub async fn insert_line(conn: &mut PgConnection, l: NewLine) -> Result<(), sqlx
     .bind(l.quantity_base)
     .bind(l.unit_cost)
     .bind(l.line_total)
+    .bind(l.purchase_order_line_id)
     .execute(conn)
     .await
     .map(|_| ())
@@ -253,9 +257,11 @@ pub async fn find_purchase(
 ) -> Result<Option<PurchaseSummary>, sqlx::Error> {
     sqlx::query_as::<_, PurchaseSummary>(
         "SELECT p.id, p.depot_id, p.number, p.supplier_id, p.supplier_reference, p.status, p.total, \
-                p.paid_total, p.user_id, p.stock_operation_id, p.notes, p.created_at, p.updated_at, \
-                s.name AS supplier_name, u.full_name AS user_name \
+                p.paid_total, p.user_id, p.stock_operation_id, p.notes, p.purchase_order_id, p.created_at, \
+                p.updated_at, s.name AS supplier_name, u.full_name AS user_name, \
+                o.number AS purchase_order_number \
          FROM purchases p JOIN suppliers s ON s.id = p.supplier_id JOIN users u ON u.id = p.user_id \
+         LEFT JOIN purchase_orders o ON o.id = p.purchase_order_id \
          WHERE p.id = $1",
     )
     .bind(id)
@@ -269,7 +275,8 @@ pub async fn lines(
 ) -> Result<Vec<PurchaseLine>, sqlx::Error> {
     sqlx::query_as::<_, PurchaseLine>(
         "SELECT l.id, l.purchase_id, l.line_no, l.product_id, l.packaging_id, l.quantity, \
-                l.quantity_base, l.unit_cost, l.line_total, p.name AS product_name, \
+                l.quantity_base, l.unit_cost, l.line_total, l.purchase_order_line_id, \
+                p.name AS product_name, \
                 k.name AS packaging_name \
          FROM purchase_lines l JOIN products p ON p.id = l.product_id \
          JOIN product_packagings k ON k.id = l.packaging_id \
@@ -296,9 +303,11 @@ pub async fn list_purchases(
 ) -> Result<Vec<PurchaseSummary>, sqlx::Error> {
     sqlx::query_as::<_, PurchaseSummary>(
         "SELECT p.id, p.depot_id, p.number, p.supplier_id, p.supplier_reference, p.status, p.total, \
-                p.paid_total, p.user_id, p.stock_operation_id, p.notes, p.created_at, p.updated_at, \
-                s.name AS supplier_name, u.full_name AS user_name \
+                p.paid_total, p.user_id, p.stock_operation_id, p.notes, p.purchase_order_id, p.created_at, \
+                p.updated_at, s.name AS supplier_name, u.full_name AS user_name, \
+                o.number AS purchase_order_number \
          FROM purchases p JOIN suppliers s ON s.id = p.supplier_id JOIN users u ON u.id = p.user_id \
+         LEFT JOIN purchase_orders o ON o.id = p.purchase_order_id \
          WHERE p.depot_id = $1 \
            AND ($2::timestamptz IS NULL OR p.created_at >= $2) \
            AND ($3::timestamptz IS NULL OR p.created_at < $3) \

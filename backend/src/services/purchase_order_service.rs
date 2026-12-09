@@ -11,7 +11,11 @@ use uuid::Uuid;
 use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, optional_text},
-        purchase_order::{CreatePurchaseOrder, PurchaseOrderListParams, PurchaseOrderResponse},
+        purchase::{CreatePurchase, CreatePurchaseLine},
+        purchase_order::{
+            CreatePurchaseOrder, PurchaseOrderListParams, PurchaseOrderResponse,
+            ReceivePurchaseOrder,
+        },
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
@@ -36,6 +40,21 @@ fn overflow() -> AppError {
 
 fn not_found() -> AppError {
     AppError::NotFound("commande introuvable".into())
+}
+
+/// Réception d'une commande : `line_ids[i]` = ligne de commande de la i-ème ligne d'achat.
+pub(crate) struct OrderReceipt {
+    pub order_id: Uuid,
+    pub line_ids: Vec<Uuid>,
+}
+
+fn terminal(status: &str) -> Option<&'static str> {
+    match status {
+        "received" => Some("commande déjà entièrement reçue"),
+        "closed" => Some("commande soldée"),
+        "cancelled" => Some("commande annulée"),
+        _ => None,
+    }
 }
 
 pub async fn create(
@@ -222,4 +241,115 @@ pub async fn list(
         limit,
         offset,
     })
+}
+
+/// Réception (Admin/Superuser) : achat normal (stock, dette, caisse, emballages) lié à la
+/// commande, quantités ≤ reliquat. Idempotente (clé de l'achat).
+pub async fn receive(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    req: ReceivePurchaseOrder,
+) -> AppResult<(bool, Value)> {
+    let order = get(state, auth, id).await?;
+    if req.lines.is_empty() || req.lines.len() > MAX_LINES {
+        return Err(AppError::BadRequest(format!(
+            "1 à {MAX_LINES} lignes requises"
+        )));
+    }
+    let mut seen = HashSet::with_capacity(req.lines.len());
+    let mut lines = Vec::with_capacity(req.lines.len());
+    for l in &req.lines {
+        if !seen.insert(l.order_line_id) {
+            return Err(AppError::BadRequest(
+                "une ligne de commande ne peut figurer qu'une fois par réception".into(),
+            ));
+        }
+        let ol = order
+            .lines
+            .iter()
+            .find(|ol| ol.id == l.order_line_id)
+            .ok_or_else(|| {
+                AppError::BadRequest(format!(
+                    "ligne absente de la commande : {}",
+                    l.order_line_id
+                ))
+            })?;
+        lines.push(CreatePurchaseLine {
+            packaging_id: ol.packaging_id,
+            quantity: l.quantity,
+            unit_cost: l.unit_cost,
+        });
+    }
+    let purchase = CreatePurchase {
+        idempotency_key: req.idempotency_key,
+        supplier_id: order.order.supplier_id,
+        supplier_reference: req.supplier_reference,
+        lines,
+        payments: req.payments,
+        notes: req.notes,
+        containers_returned: req.containers_returned,
+    };
+    let receipt = OrderReceipt {
+        order_id: id,
+        line_ids: req.lines.iter().map(|l| l.order_line_id).collect(),
+    };
+    purchase_service::create_inner(state, auth, order.order.depot_id, purchase, Some(&receipt))
+        .await
+}
+
+/// Verrouille la commande et contrôle la réception : même dépôt et fournisseur, commande en
+/// cours, lignes de cette commande (même conditionnement), quantités ≤ reliquat.
+pub(crate) async fn lock_for_receipt(
+    conn: &mut PgConnection,
+    r: &OrderReceipt,
+    depot_id: Uuid,
+    supplier_id: Uuid,
+    lines: &[CreatePurchaseLine],
+) -> AppResult<()> {
+    let o = repo::lock(conn, r.order_id).await?.ok_or_else(not_found)?;
+    if o.depot_id != depot_id {
+        return Err(not_found());
+    }
+    if let Some(msg) = terminal(&o.status) {
+        return Err(AppError::Conflict(format!("{} : {msg}", o.number)));
+    }
+    if o.supplier_id != supplier_id || r.line_ids.len() != lines.len() {
+        return Err(AppError::Internal(
+            "réception incohérente avec la commande".into(),
+        ));
+    }
+    let order_lines = repo::lines(conn, r.order_id).await?;
+    for (line_id, l) in r.line_ids.iter().zip(lines) {
+        let ol = order_lines
+            .iter()
+            .find(|ol| ol.id == *line_id && ol.packaging_id == l.packaging_id)
+            .ok_or_else(|| {
+                AppError::BadRequest(format!("ligne absente de la commande : {line_id}"))
+            })?;
+        if l.quantity > ol.remaining_quantity {
+            return Err(AppError::BadRequest(format!(
+                "{} ({}) : {} reçus pour un reste à livrer de {}",
+                ol.product_name, ol.packaging_name, l.quantity, ol.remaining_quantity
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Incrémente le reçu des lignes (commande verrouillée) puis recalcule le statut.
+pub(crate) async fn record_receipt(
+    conn: &mut PgConnection,
+    r: &OrderReceipt,
+    lines: &[CreatePurchaseLine],
+) -> AppResult<()> {
+    for (line_id, l) in r.line_ids.iter().zip(lines) {
+        if repo::add_received(conn, r.order_id, *line_id, l.quantity).await? != 1 {
+            return Err(AppError::BadRequest(format!(
+                "reste à livrer insuffisant : {line_id}"
+            )));
+        }
+    }
+    repo::refresh_status(conn, r.order_id).await?;
+    Ok(())
 }

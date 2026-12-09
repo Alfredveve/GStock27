@@ -9,7 +9,10 @@ use uuid::Uuid;
 use crate::{
     dto::{
         common::Page,
-        purchase_order::{CreatePurchaseOrder, PurchaseOrderListParams, PurchaseOrderResponse},
+        purchase_order::{
+            CreatePurchaseOrder, PurchaseOrderListParams, PurchaseOrderResponse,
+            ReceivePurchaseOrder,
+        },
     },
     errors::AppResult,
     extract::{AppJson, AppQuery},
@@ -56,4 +59,15 @@ pub async fn get(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<PurchaseOrderResponse>> {
     svc::get(&state, &auth, id).await.map(Json)
+}
+
+/// POST /api/v1/purchase-orders/{id}/receive — réception (achat lié), idempotente. 201 / 200 au rejeu.
+pub async fn receive(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    AppJson(req): AppJson<ReceivePurchaseOrder>,
+) -> AppResult<(StatusCode, Json<Value>)> {
+    let (created, body) = svc::receive(&state, &auth, id, req).await?;
+    Ok(created_or_replayed(created, body))
 }

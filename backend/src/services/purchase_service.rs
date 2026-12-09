@@ -39,6 +39,7 @@ use crate::{
     services::{
         cash_service,
         container_service::{self, ApplyCtx, Party},
+        purchase_order_service::{self, OrderReceipt},
         stock_service::{self, MoveCtx, Valuation},
     },
     state::AppState,
@@ -322,6 +323,18 @@ pub async fn create(
     depot_id: Uuid,
     req: CreatePurchase,
 ) -> AppResult<(bool, Value)> {
+    create_inner(state, auth, depot_id, req, None).await
+}
+
+/// Achat direct (`receipt` absent) ou réception d'une commande fournisseur : la commande est
+/// verrouillée avant le stock et son reçu incrémenté dans la même transaction.
+pub(crate) async fn create_inner(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+    req: CreatePurchase,
+    receipt: Option<&OrderReceipt>,
+) -> AppResult<(bool, Value)> {
     auth.require_role(PURCHASERS)?;
     auth.ensure_depot_access(state, depot_id).await?;
     let key = check_key(&req.idempotency_key)?;
@@ -350,12 +363,20 @@ pub async fn create(
     let (ret_direct, ret_packaged) =
         container_service::split_lines(&req.containers_returned, false)?;
 
-    let request = json!({ "depot_id": depot_id, "body": &req });
+    let request = match receipt {
+        None => json!({ "depot_id": depot_id, "body": &req }),
+        Some(r) => json!({ "depot_id": depot_id, "purchase_order_id": r.order_id, "body": &req }),
+    };
     let mut tx = state.db.begin().await?;
     match idempotency_repo::claim(&mut tx, auth.id(), key, "purchase.create", &request).await? {
         Claim::New => {}
         Claim::Replay(Some(stored)) => return Ok((false, stored)),
         Claim::Replay(None) => return Err(conflict_key()),
+    }
+    // Verrou commande avant le stock (ordre : commande → stock → fournisseur → caisse).
+    if let Some(r) = receipt {
+        purchase_order_service::lock_for_receipt(&mut tx, r, depot_id, req.supplier_id, &req.lines)
+            .await?;
     }
     stock_service::ensure_active_depot(&mut tx, depot_id).await?;
     let ids: Vec<Uuid> = req.lines.iter().map(|l| l.packaging_id).collect();
@@ -392,6 +413,7 @@ pub async fn create(
             user_id: auth.id(),
             stock_operation_id: operation_id,
             notes: notes.as_deref(),
+            purchase_order_id: receipt.map(|r| r.order_id),
         },
     )
     .await?;
@@ -413,10 +435,11 @@ pub async fn create(
             .get(&l.packaging_id)
             .ok_or_else(|| AppError::Internal("conditionnement perdu".into()))?;
         let line_no = i32::try_from(i + 1).map_err(|_| overflow())?;
-        order.push((pk, line_no, l.quantity, cost, lt));
+        let order_line = receipt.and_then(|r| r.line_ids.get(i).copied());
+        order.push((pk, line_no, l.quantity, cost, lt, order_line));
     }
     order.sort_by_key(|(pk, line_no, ..)| (pk.product_id, *line_no));
-    for (pk, line_no, quantity, unit_cost, lt) in order {
+    for (pk, line_no, quantity, unit_cost, lt, purchase_order_line_id) in order {
         stock_service::add_stock(
             &mut tx,
             &ctx,
@@ -438,9 +461,13 @@ pub async fn create(
                     .ok_or_else(overflow)?,
                 unit_cost,
                 line_total: lt,
+                purchase_order_line_id,
             },
         )
         .await?;
+    }
+    if let Some(r) = receipt {
+        purchase_order_service::record_receipt(&mut tx, r, &req.lines).await?;
     }
 
     // Grand livre fournisseur : + total de l'achat, − chaque paiement (verrou fournisseur).
