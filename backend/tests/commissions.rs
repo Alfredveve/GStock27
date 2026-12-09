@@ -211,7 +211,7 @@ async fn last_month_activity(
     let (depot, pk, seller, token) = shop(c, admin).await?;
     let m1 = month_first(c, -1).await?;
     rate_at(c, seller, admin_id, "10", "2000-01-01").await?;
-    rate_at(c, seller, admin_id, "20.125", &format!("{m1}")).await?;
+    rate_at(c, seller, admin_id, "20.125", &m1).await?;
     sqlx::query(
         "UPDATE seller_commission_rates SET effective_from = $2::date + 14 \
          WHERE user_id = $1 AND rate = 20.125",
@@ -345,4 +345,143 @@ async fn commission_cancel_next_month(db: PgPool) -> R {
     assert_eq!(b["events"][0]["kind"], json!("cancel"));
     assert_eq!(b["payable"], json!(false));
     Ok(())
+}
+
+#[sqlx::test]
+async fn commission_payout(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (admin_id, admin) = c.user("admin", Role::Admin).await?;
+    let (depot, seller, token, month) = last_month_activity(&c, admin_id, &admin).await?;
+    let url = format!("/depots/{depot}/commissions/{seller}/payouts");
+    let body = |key: &str, m: &str, amount: &str| json!({"idempotency_key": key, "month": m, "expected_amount": amount});
+    let current = month_first(&c, 0).await?[..7].to_string();
+
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &token,
+            Some(body("versement-01", &month, "60")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::FORBIDDEN, "vendeur");
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(body("versement-01", &current, "0")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "mois en cours");
+    let (_, admin2) = c.user("admin2", Role::Admin).await?;
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin2,
+            Some(body("versement-01", &month, "60")),
+        )
+        .await?;
+    assert_eq!(
+        (st, r["error"]["code"].clone()),
+        (StatusCode::BAD_REQUEST, json!("CASH_SESSION_REQUIRED"))
+    );
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(body("versement-02", &month, "61")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT, "montant affiché périmé");
+
+    let cash_before = cash(&c, &admin).await?;
+    let (st, p) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(body("versement-03", &month, "60")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{p}");
+    assert_eq!(p["payout"]["amount"], json!("60"));
+    assert_eq!(p["payout"]["due_before"], json!("60.5"));
+    assert_eq!(p["payable"], json!(false));
+    let (st, again) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(body("versement-03", &month, "60")),
+        )
+        .await?;
+    assert_eq!((st, &again), (StatusCode::OK, &p), "rejeu");
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(body("versement-04", &month, "60")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT, "déjà versé");
+    assert_eq!(
+        cash(&c, &admin).await?,
+        (cash_before.parse::<rust_decimal::Decimal>()? - rust_decimal::Decimal::from(60))
+            .to_string()
+    );
+    let n: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM cash_movements WHERE movement_type = 'commission_payout'",
+    )
+    .fetch_one(&c.db)
+    .await?;
+    assert_eq!(n, 1);
+
+    // Reliquat 0,5 reporté sur le mois en cours (aucune activité).
+    let (_, s) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{depot}/commissions/{seller}?month={current}"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(
+        (s["due"].clone(), s["payable"].clone()),
+        (json!("0.5"), json!(false))
+    );
+    // Le mois versé reste consultable, versement joint, solde figé.
+    let (_, s) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{depot}/commissions/{seller}?month={month}"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(
+        (s["due"].clone(), s["payout"]["amount"].clone()),
+        (json!("60.5"), json!("60"))
+    );
+    assert!(
+        c.audit_actions()
+            .await?
+            .iter()
+            .any(|a| a == "commission.payout")
+    );
+    let err = sqlx::query("DELETE FROM commission_payouts")
+        .execute(&c.db)
+        .await;
+    assert!(err.is_err(), "versements immuables");
+    Ok(())
+}
+
+async fn cash(c: &Ctx, token: &str) -> R<String> {
+    let (_, s) = c
+        .call(Method::GET, "/cash-sessions/current", token, None)
+        .await?;
+    Ok(s["current_cash"].as_str().unwrap_or_default().to_string())
 }
