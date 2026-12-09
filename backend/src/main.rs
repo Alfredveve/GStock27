@@ -36,7 +36,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let jwt = Arc::new(JwtKeys::new(&config.jwt_secret, config.jwt_ttl_minutes)?);
-    let state = AppState { db, jwt };
+    if !report_service::is_known_timezone(&db, &config.business_timezone).await? {
+        return Err(format!("BUSINESS_TIMEZONE inconnu : {}", config.business_timezone).into());
+    }
+    let state = AppState {
+        db,
+        jwt,
+        business_tz: config.business_timezone.as_str().into(),
+    };
     // Préchargement des fuseaux horaires en tâche de fond (rapports / tableau de bord).
     let warm = state.clone();
     tokio::spawn(async move {

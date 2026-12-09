@@ -46,6 +46,23 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/users/{id}/password", put(handlers::users::reset_password))
         .route(
+            "/users/{id}/commission-rate",
+            put(handlers::commissions::set_rate),
+        )
+        .route(
+            "/users/{id}/commission-rates",
+            get(handlers::commissions::rates),
+        )
+        .route("/depots/{id}/commissions", get(handlers::commissions::list))
+        .route(
+            "/depots/{id}/commissions/{seller_id}",
+            get(handlers::commissions::statement),
+        )
+        .route(
+            "/depots/{id}/commissions/{seller_id}/payouts",
+            post(handlers::commissions::pay),
+        )
+        .route(
             "/categories",
             get(handlers::catalog::list_categories).post(handlers::catalog::create_category),
         )

@@ -1,6 +1,7 @@
 pub mod audit_repo;
 pub mod cash_repo;
 pub mod catalog_repo;
+pub mod commission_repo;
 pub mod container_repo;
 pub mod credit_note_repo;
 pub mod customer_repo;

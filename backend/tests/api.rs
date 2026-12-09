@@ -17,7 +17,11 @@ fn unreachable_state() -> Result<AppState, Box<dyn std::error::Error>> {
         .acquire_timeout(Duration::from_millis(500))
         .connect_lazy("postgres://nobody:nopass@127.0.0.1:1/none")?;
     let jwt = Arc::new(JwtKeys::new("0123456789abcdef0123456789abcdef", 5)?);
-    Ok(AppState { db, jwt })
+    Ok(AppState {
+        db,
+        jwt,
+        business_tz: "UTC".into(),
+    })
 }
 
 async fn send(req: Request<Body>) -> Result<(StatusCode, Value), Box<dyn std::error::Error>> {

@@ -184,6 +184,29 @@ pub async fn record_supplier_payment(
     .await
 }
 
+/// Verse une commission vendeur (`payout_id`) depuis la session ouverte de `user_id` ;
+/// renvoie la session débitée.
+pub async fn record_commission_payout(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    depot_id: Uuid,
+    payout_id: Uuid,
+    amount: Decimal,
+) -> AppResult<Uuid> {
+    record_outflow(
+        conn,
+        Outflow {
+            user_id,
+            depot_id,
+            kind: CashMovementType::CommissionPayout,
+            reference: ("commission_payout", payout_id),
+            amount,
+            reason: None,
+        },
+    )
+    .await
+}
+
 /// Rembourse la consigne d'emballages rapportés (opération `operation_id`) depuis la session
 /// ouverte de `user_id`.
 pub async fn record_deposit_refund(

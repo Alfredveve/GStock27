@@ -19,6 +19,8 @@ pub struct Config {
     pub db_max_connections: u32,
     pub jwt_secret: String,
     pub jwt_ttl_minutes: i64,
+    /// Fuseau métier (IANA, défaut `UTC`), validé au démarrage contre `pg_timezone_names`.
+    pub business_timezone: String,
     /// Création du premier Admin au démarrage (ignorée si un Admin existe déjà).
     pub bootstrap_admin: Option<BootstrapAdmin>,
 }
@@ -37,6 +39,7 @@ impl std::fmt::Debug for Config {
             .field("port", &self.port)
             .field("db_max_connections", &self.db_max_connections)
             .field("jwt_ttl_minutes", &self.jwt_ttl_minutes)
+            .field("business_timezone", &self.business_timezone)
             .field("bootstrap_admin", &self.bootstrap_admin.is_some())
             .finish_non_exhaustive()
     }
@@ -57,6 +60,15 @@ impl Config {
         let jwt_ttl_minutes = parse_or("JWT_TTL_MINUTES", 480)?;
         if jwt_ttl_minutes <= 0 {
             return Err(ConfigError::Invalid("JWT_TTL_MINUTES"));
+        }
+
+        let business_timezone = env::var("BUSINESS_TIMEZONE")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "UTC".to_string());
+        if business_timezone.len() > 64 {
+            return Err(ConfigError::Invalid("BUSINESS_TIMEZONE"));
         }
 
         let bootstrap_admin = match (
@@ -83,6 +95,7 @@ impl Config {
             db_max_connections,
             jwt_secret,
             jwt_ttl_minutes,
+            business_timezone,
             bootstrap_admin,
         })
     }
