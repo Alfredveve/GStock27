@@ -318,3 +318,117 @@ async fn treasury_cash_flow(db: PgPool) -> R {
     );
     Ok(())
 }
+
+#[sqlx::test]
+async fn treasury_transfers(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, staff) = c.user("vendeur", Role::Staff).await?;
+    let d1 = depot(&c, &admin, "D1").await?;
+    let d2 = depot(&c, &admin, "D2").await?;
+    c.fund_safe(d1, "100000").await?;
+    let safe = id_of(&safe_of(&c, &admin, d1).await?)?;
+    let safe2 = id_of(&safe_of(&c, &admin, d2).await?)?;
+    let bank = |name: &str| json!({"name": name});
+    let (_, b) = c
+        .call(
+            Method::POST,
+            "/treasury/accounts",
+            &admin,
+            Some(bank("Banque")),
+        )
+        .await?;
+    let bank_id = id_of(&b)?;
+    let (_, b2) = c
+        .call(
+            Method::POST,
+            "/treasury/accounts",
+            &admin,
+            Some(bank("Ancienne")),
+        )
+        .await?;
+    let old_bank = id_of(&b2)?;
+    let (st, _) = c
+        .call(
+            Method::PATCH,
+            &format!("/treasury/accounts/{old_bank}"),
+            &admin,
+            Some(json!({"is_active": false})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+
+    let t = |key: &str, from: Uuid, to: Uuid, amount: &str| {
+        json!({"idempotency_key": key, "from_account_id": from, "to_account_id": to,
+               "amount": amount, "reference": "BRD-12"})
+    };
+    let url = "/treasury/transfers";
+    let body = t("versement-01", safe, bank_id, "80000");
+    let (st, r) = c
+        .call(Method::POST, url, &admin, Some(body.clone()))
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    assert_eq!(
+        (r["from"]["balance"].clone(), r["to"]["balance"].clone()),
+        (json!("20000"), json!("80000"))
+    );
+    let (st, again) = c.call(Method::POST, url, &admin, Some(body)).await?;
+    assert_eq!((st, &again), (StatusCode::OK, &r), "rejeu");
+    let n: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM treasury_movements WHERE transfer_id = $1::uuid")
+            .bind(r["transfer_id"].as_str().unwrap_or_default())
+            .fetch_one(&c.db)
+            .await?;
+    assert_eq!(n, 2);
+
+    let (st, e) = c
+        .call(
+            Method::POST,
+            url,
+            &admin,
+            Some(t("versement-02", safe, bank_id, "30000")),
+        )
+        .await?;
+    assert_eq!(
+        (st, code(&e)),
+        (StatusCode::BAD_REQUEST, Some("SAFE_INSUFFICIENT"))
+    );
+    let (st, r) = c
+        .call(
+            Method::POST,
+            url,
+            &admin,
+            Some(t("versement-03", bank_id, safe, "5000")),
+        )
+        .await?;
+    assert_eq!(
+        (st, r["to"]["balance"].clone()),
+        (StatusCode::CREATED, json!("25000"))
+    );
+    for (key, from, to) in [
+        ("versement-04", safe, safe),
+        ("versement-05", safe, old_bank),
+        ("versement-06", safe, safe2),
+    ] {
+        let (st, _) = c
+            .call(Method::POST, url, &admin, Some(t(key, from, to, "1")))
+            .await?;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{key}");
+    }
+    let (st, _) = c
+        .call(
+            Method::POST,
+            url,
+            &staff,
+            Some(t("versement-07", safe, bank_id, "1")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(
+        c.audit_actions()
+            .await?
+            .iter()
+            .any(|a| a == "treasury.transfer")
+    );
+    Ok(())
+}
