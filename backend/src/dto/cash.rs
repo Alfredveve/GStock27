@@ -1,5 +1,7 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -7,7 +9,7 @@ use crate::{
     models::cash::{CashMovement, CashSession},
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OpenSession {
     #[serde(deserialize_with = "money::req")]
@@ -15,7 +17,7 @@ pub struct OpenSession {
 }
 
 /// Apport (`cash_in`) ou retrait (`cash_out`) manuel : motif obligatoire, audité.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ManualMovement {
     pub kind: ManualKind,
@@ -24,14 +26,14 @@ pub struct ManualMovement {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ManualKind {
     CashIn,
     CashOut,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CloseSession {
     #[serde(deserialize_with = "money::req")]
@@ -39,8 +41,9 @@ pub struct CloseSession {
     pub note: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct SessionListParams {
     pub user_id: Option<Uuid>,
     pub status: Option<String>,

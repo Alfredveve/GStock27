@@ -11,6 +11,10 @@ use crate::{
 };
 
 /// GET /api/v1/audit-logs?depot_id&user_id&category&action&entity_type&entity_id&from&to&limit&offset
+#[utoipa::path(
+    get, path = "/audit-logs", tag = "audit", params(AuditListParams),
+    responses((status = 200, description = "Entrées du journal"), (status = 403, description = "Accès refusé"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,

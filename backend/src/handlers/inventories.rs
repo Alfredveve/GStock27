@@ -21,6 +21,10 @@ use crate::{
 };
 
 /// GET /api/v1/depots/{id}/inventories?status&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/inventories", tag = "stock", params(("id" = Uuid, Path), InventoryListParams),
+    responses((status = 200, description = "Inventaires"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -31,6 +35,10 @@ pub async fn list(
 }
 
 /// POST /api/v1/depots/{id}/inventories — Admin/Superuser ; 409 si un inventaire est ouvert.
+#[utoipa::path(
+    post, path = "/depots/{id}/inventories", tag = "stock", params(("id" = Uuid, Path)), request_body = OpenInventory,
+    responses((status = 201, description = "Inventaire ouvert"), (status = 409, description = "Inventaire déjà ouvert"))
+)]
 pub async fn open(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -42,6 +50,10 @@ pub async fn open(
 }
 
 /// GET /api/v1/inventories/{id}
+#[utoipa::path(
+    get, path = "/inventories/{id}", tag = "stock", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Inventaire"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -51,6 +63,10 @@ pub async fn get(
 }
 
 /// PUT /api/v1/inventories/{id}/counts — saisie/ressaisie (tout utilisateur du dépôt).
+#[utoipa::path(
+    put, path = "/inventories/{id}/counts", tag = "stock", params(("id" = Uuid, Path)), request_body = CountRequest,
+    responses((status = 200, description = "Comptages enregistrés"), (status = 409, description = "Inventaire clos"))
+)]
 pub async fn count(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -61,6 +77,10 @@ pub async fn count(
 }
 
 /// POST /api/v1/inventories/{id}/validate — Admin/Superuser, audité.
+#[utoipa::path(
+    post, path = "/inventories/{id}/validate", tag = "stock", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Inventaire validé"), (status = 409, description = "Inventaire clos"))
+)]
 pub async fn validate(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -70,6 +90,10 @@ pub async fn validate(
 }
 
 /// POST /api/v1/inventories/{id}/cancel — Admin/Superuser, audité.
+#[utoipa::path(
+    post, path = "/inventories/{id}/cancel", tag = "stock", params(("id" = Uuid, Path)), request_body = CancelInventory,
+    responses((status = 200, description = "Inventaire annulé"), (status = 409, description = "Inventaire clos"))
+)]
 pub async fn cancel(
     State(state): State<AppState>,
     auth: AuthUser,

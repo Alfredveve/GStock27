@@ -17,6 +17,10 @@ use crate::{
 };
 
 /// POST /api/v1/auth/register — public : compte créé en attente d'activation.
+#[utoipa::path(
+    post, path = "/auth/register", tag = "auth", security(()), request_body = RegisterRequest,
+    responses((status = 201, description = "Compte créé en attente d'activation"), (status = 400, description = "Saisie invalide"), (status = 409, description = "Identifiant déjà pris"))
+)]
 pub async fn register(
     State(state): State<AppState>,
     AppJson(req): AppJson<RegisterRequest>,
@@ -26,6 +30,10 @@ pub async fn register(
 }
 
 /// POST /api/v1/auth/password-reset-requests — public, toujours 202 (pas d'énumération).
+#[utoipa::path(
+    post, path = "/auth/password-reset-requests", tag = "auth", security(()), request_body = PasswordResetRequestCreate,
+    responses((status = 202, description = "Demande prise en compte"))
+)]
 pub async fn request_password_reset(
     State(state): State<AppState>,
     AppJson(req): AppJson<PasswordResetRequestCreate>,
@@ -35,6 +43,10 @@ pub async fn request_password_reset(
 }
 
 /// GET /api/v1/password-reset-requests — Admin : demandes ouvertes.
+#[utoipa::path(
+    get, path = "/password-reset-requests", tag = "users",
+    responses((status = 200, description = "Demandes ouvertes"), (status = 403, description = "Admin uniquement"))
+)]
 pub async fn list_reset_requests(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -45,6 +57,10 @@ pub async fn list_reset_requests(
 }
 
 /// POST /api/v1/password-reset-requests/{id}/dismiss — Admin.
+#[utoipa::path(
+    post, path = "/password-reset-requests/{id}/dismiss", tag = "users", params(("id" = Uuid, Path)),
+    responses((status = 204, description = "Demande ignorée"), (status = 404, description = "Introuvable"))
+)]
 pub async fn dismiss_reset_request(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -55,6 +71,10 @@ pub async fn dismiss_reset_request(
 }
 
 /// DELETE /api/v1/users/{id} — Admin : refus d'une inscription en attente uniquement.
+#[utoipa::path(
+    delete, path = "/users/{id}", tag = "users", params(("id" = Uuid, Path)),
+    responses((status = 204, description = "Inscription refusée"), (status = 404, description = "Introuvable"), (status = 409, description = "Compte non en attente"))
+)]
 pub async fn reject_registration(
     State(state): State<AppState>,
     auth: AuthUser,

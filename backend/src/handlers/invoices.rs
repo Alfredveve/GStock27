@@ -21,6 +21,10 @@ use crate::{
 };
 
 /// POST /api/v1/sales/{id}/invoice — 201 à l'émission, 200 si déjà émise (même facture).
+#[utoipa::path(
+    post, path = "/sales/{id}/invoice", tag = "invoices", params(("id" = Uuid, Path)), request_body = IssueInvoice,
+    responses((status = 201, description = "Facture émise"), (status = 200, description = "Facture déjà émise"), (status = 409, description = "Vente non facturable"))
+)]
 pub async fn issue(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -37,6 +41,10 @@ pub async fn issue(
 }
 
 /// GET /api/v1/depots/{id}/invoices?q&customer_id&from&to&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/invoices", tag = "invoices", params(("id" = Uuid, Path), InvoiceListParams),
+    responses((status = 200, description = "Factures"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -47,6 +55,10 @@ pub async fn list(
 }
 
 /// GET /api/v1/invoices/{id}
+#[utoipa::path(
+    get, path = "/invoices/{id}", tag = "invoices", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Facture"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -56,6 +68,10 @@ pub async fn get(
 }
 
 /// GET /api/v1/invoices/{id}/pdf — pièce jointe A4.
+#[utoipa::path(
+    get, path = "/invoices/{id}/pdf", tag = "invoices", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "PDF de la facture", content_type = "application/pdf"), (status = 404, description = "Introuvable"))
+)]
 pub async fn pdf(
     State(state): State<AppState>,
     auth: AuthUser,

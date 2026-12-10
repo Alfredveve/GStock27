@@ -18,6 +18,10 @@ use crate::{
 };
 
 /// GET /api/v1/users — Admin.
+#[utoipa::path(
+    get, path = "/users", tag = "users", params(ListParams),
+    responses((status = 200, description = "Page d'utilisateurs"), (status = 403, description = "Admin uniquement"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -27,6 +31,10 @@ pub async fn list(
 }
 
 /// GET /api/v1/users/{id} — Admin ou soi-même.
+#[utoipa::path(
+    get, path = "/users/{id}", tag = "users", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Utilisateur"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -36,6 +44,10 @@ pub async fn get(
 }
 
 /// POST /api/v1/users — Admin.
+#[utoipa::path(
+    post, path = "/users", tag = "users", request_body = CreateUser,
+    responses((status = 201, description = "Utilisateur créé"), (status = 400, description = "Saisie invalide"), (status = 409, description = "Identifiant déjà pris"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -46,6 +58,10 @@ pub async fn create(
 }
 
 /// PATCH /api/v1/users/{id} — Admin.
+#[utoipa::path(
+    patch, path = "/users/{id}", tag = "users", params(("id" = Uuid, Path)), request_body = UpdateUser,
+    responses((status = 200, description = "Utilisateur modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -56,6 +72,10 @@ pub async fn update(
 }
 
 /// PUT /api/v1/users/{id}/password — Admin (réinitialisation).
+#[utoipa::path(
+    put, path = "/users/{id}/password", tag = "users", params(("id" = Uuid, Path)), request_body = ResetPassword,
+    responses((status = 204, description = "Mot de passe temporaire défini"), (status = 404, description = "Introuvable"))
+)]
 pub async fn reset_password(
     State(state): State<AppState>,
     auth: AuthUser,

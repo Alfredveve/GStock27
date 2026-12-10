@@ -29,6 +29,10 @@ fn created((new, body): (bool, Value)) -> (StatusCode, Json<Value>) {
 }
 
 /// GET /api/v1/treasury/accounts — Admin/Superuser (coffres de ses dépôts + banques).
+#[utoipa::path(
+    get, path = "/treasury/accounts", tag = "treasury",
+    responses((status = 200, description = "Comptes visibles"))
+)]
 pub async fn list_accounts(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -37,6 +41,10 @@ pub async fn list_accounts(
 }
 
 /// POST /api/v1/treasury/accounts — compte bancaire (Admin).
+#[utoipa::path(
+    post, path = "/treasury/accounts", tag = "treasury", request_body = CreateBankAccount,
+    responses((status = 201, description = "Compte bancaire créé"))
+)]
 pub async fn create_bank(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -47,6 +55,10 @@ pub async fn create_bank(
 }
 
 /// PATCH /api/v1/treasury/accounts/{id} — Admin.
+#[utoipa::path(
+    patch, path = "/treasury/accounts/{id}", tag = "treasury", params(("id" = Uuid, Path)), request_body = UpdateAccount,
+    responses((status = 200, description = "Compte modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update_account(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -57,6 +69,10 @@ pub async fn update_account(
 }
 
 /// GET /api/v1/treasury/accounts/{id}/movements
+#[utoipa::path(
+    get, path = "/treasury/accounts/{id}/movements", tag = "treasury", params(("id" = Uuid, Path), MovementParams),
+    responses((status = 200, description = "Journal du compte"))
+)]
 pub async fn movements(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -67,6 +83,10 @@ pub async fn movements(
 }
 
 /// POST /api/v1/treasury/accounts/{id}/entries — banque manuelle / ajustement (Admin).
+#[utoipa::path(
+    post, path = "/treasury/accounts/{id}/entries", tag = "treasury", params(("id" = Uuid, Path)), request_body = ManualEntry,
+    responses((status = 201, description = "Écriture enregistrée"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Saisie invalide"))
+)]
 pub async fn manual_entry(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -77,6 +97,10 @@ pub async fn manual_entry(
 }
 
 /// POST /api/v1/treasury/transfers — versement coffre ↔ banque.
+#[utoipa::path(
+    post, path = "/treasury/transfers", tag = "treasury", request_body = CreateTransfer,
+    responses((status = 201, description = "Versement effectué"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Solde insuffisant ou saisie invalide"))
+)]
 pub async fn transfer(
     State(state): State<AppState>,
     auth: AuthUser,

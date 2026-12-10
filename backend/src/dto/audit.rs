@@ -1,10 +1,12 @@
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
+use utoipa::IntoParams;
 use uuid::Uuid;
 
 /// Filtres du journal d'audit. `category` = préfixe d'action (`sale` → `sale.*`).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct AuditListParams {
     /// Obligatoire hors Admin (Superuser : un de ses dépôts).
     pub depot_id: Option<Uuid>,

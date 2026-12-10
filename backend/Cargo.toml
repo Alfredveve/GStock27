@@ -2,6 +2,7 @@
 name = "gstock27-backend"
 version = "0.1.0"
 edition = "2024"
+default-run = "gstock27-backend"
 
 [dependencies]
 argon2 = "0.6.0"
@@ -20,6 +21,7 @@ tokio = { version = "1.54.1", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["trace", "cors"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+utoipa = { version = "6.0.0", features = ["uuid", "chrono", "decimal", "preserve_order", "preserve_path_order"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 [dev-dependencies]

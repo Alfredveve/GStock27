@@ -20,6 +20,10 @@ use crate::{
 };
 
 /// POST /api/v1/depots/{id}/sales — vente POS. 201 à la création, 200 au rejeu idempotent.
+#[utoipa::path(
+    post, path = "/depots/{id}/sales", tag = "sales", params(("id" = Uuid, Path)), request_body = CreateSale,
+    responses((status = 201, description = "Vente enregistrée"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Stock, crédit ou caisse insuffisant"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -36,6 +40,10 @@ pub async fn create(
 }
 
 /// GET /api/v1/depots/{id}/sales?from&to&seller_id&status&q&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/sales", tag = "sales", params(("id" = Uuid, Path), SaleListParams),
+    responses((status = 200, description = "Historique des ventes"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -46,6 +54,10 @@ pub async fn list(
 }
 
 /// POST /api/v1/sales/{id}/cancel — Admin/Superuser, motif obligatoire, audité.
+#[utoipa::path(
+    post, path = "/sales/{id}/cancel", tag = "sales", params(("id" = Uuid, Path)), request_body = CancelSale,
+    responses((status = 200, description = "Vente annulée"), (status = 409, description = "Déjà annulée, facturée ou avec retours"))
+)]
 pub async fn cancel(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -56,6 +68,10 @@ pub async fn cancel(
 }
 
 /// GET /api/v1/sales/{id}
+#[utoipa::path(
+    get, path = "/sales/{id}", tag = "sales", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Vente"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,

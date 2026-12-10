@@ -1,0 +1,6645 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GStock27 API",
+    "description": "Gestion commerciale — dépôts de boissons",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "GET /api/v1/health — vérifie l'API et la connexion PostgreSQL.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "API et base disponibles"
+          },
+          "503": {
+            "description": "Base indisponible"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/v1/auth/login",
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Jeton JWT"
+          },
+          "401": {
+            "description": "Identifiants invalides"
+          },
+          "403": {
+            "description": "Compte inactif ou en attente"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "GET /api/v1/auth/me",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "Utilisateur courant"
+          },
+          "401": {
+            "description": "Non authentifié"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/v1/auth/password — changer son propre mot de passe (aussi le temporaire).",
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Mot de passe changé"
+          },
+          "400": {
+            "description": "Mot de passe invalide"
+          },
+          "401": {
+            "description": "Non authentifié"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/v1/auth/register — public : compte créé en attente d'activation.",
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Compte créé en attente d'activation"
+          },
+          "400": {
+            "description": "Saisie invalide"
+          },
+          "409": {
+            "description": "Identifiant déjà pris"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/auth/password-reset-requests": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "POST /api/v1/auth/password-reset-requests — public, toujours 202 (pas d'énumération).",
+        "operationId": "request_password_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Demande prise en compte"
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/password-reset-requests": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "GET /api/v1/password-reset-requests — Admin : demandes ouvertes.",
+        "operationId": "list_reset_requests",
+        "responses": {
+          "200": {
+            "description": "Demandes ouvertes"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
+    "/api/v1/password-reset-requests/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "POST /api/v1/password-reset-requests/{id}/dismiss — Admin.",
+        "operationId": "dismiss_reset_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Demande ignorée"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "GET /api/v1/users/{id} — Admin ou soi-même.",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Utilisateur"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "DELETE /api/v1/users/{id} — Admin : refus d'une inscription en attente uniquement.",
+        "operationId": "reject_registration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Inscription refusée"
+          },
+          "404": {
+            "description": "Introuvable"
+          },
+          "409": {
+            "description": "Compte non en attente"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "PATCH /api/v1/users/{id} — Admin.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Utilisateur modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/users": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "GET /api/v1/users — Admin.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page d'utilisateurs"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "POST /api/v1/users — Admin.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Utilisateur créé"
+          },
+          "400": {
+            "description": "Saisie invalide"
+          },
+          "409": {
+            "description": "Identifiant déjà pris"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/password": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "PUT /api/v1/users/{id}/password — Admin (réinitialisation).",
+        "operationId": "reset_password",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Mot de passe temporaire défini"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/depots": {
+      "get": {
+        "tags": [
+          "depots"
+        ],
+        "summary": "GET /api/v1/depots — Admin : tous ; autres : leurs dépôts.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page de dépôts"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "depots"
+        ],
+        "summary": "POST /api/v1/depots — Admin.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDepot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Dépôt créé"
+          },
+          "409": {
+            "description": "Code déjà pris"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}": {
+      "get": {
+        "tags": [
+          "depots"
+        ],
+        "summary": "GET /api/v1/depots/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dépôt"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "depots"
+        ],
+        "summary": "PATCH /api/v1/depots/{id} — Admin. `is_active: false` = désactivation (pas de suppression).",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDepot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dépôt modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/audit-logs": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "GET /api/v1/audit-logs?depot_id&user_id&category&action&entity_type&entity_id&from&to&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "depot_id",
+            "in": "query",
+            "description": "Obligatoire hors Admin (Superuser : un de ses dépôts).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entrées du journal"
+          },
+          "403": {
+            "description": "Accès refusé"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/commission-rate": {
+      "put": {
+        "tags": [
+          "commissions"
+        ],
+        "summary": "PUT /api/v1/users/{id}/commission-rate — Admin, audité.",
+        "operationId": "set_rate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCommissionRate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Taux enregistré"
+          },
+          "400": {
+            "description": "Taux invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/commission-rates": {
+      "get": {
+        "tags": [
+          "commissions"
+        ],
+        "summary": "GET /api/v1/users/{id}/commission-rates — Admin ou l'utilisateur lui-même.",
+        "operationId": "rates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historique des taux"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/commissions": {
+      "get": {
+        "tags": [
+          "commissions"
+        ],
+        "summary": "GET /api/v1/depots/{id}/commissions?month=YYYY-MM — Admin/Superuser.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Commissions du mois par vendeur"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/commissions/{seller_id}": {
+      "get": {
+        "tags": [
+          "commissions"
+        ],
+        "summary": "GET /api/v1/depots/{id}/commissions/{seller_id}?month=YYYY-MM — Admin/Superuser ou le vendeur.",
+        "operationId": "statement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "seller_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Relevé du vendeur"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/commissions/{seller_id}/payouts": {
+      "post": {
+        "tags": [
+          "commissions"
+        ],
+        "summary": "POST /api/v1/depots/{id}/commissions/{seller_id}/payouts — versement en espèces, idempotent.",
+        "operationId": "pay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "seller_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayCommission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Versement enregistré"
+          },
+          "409": {
+            "description": "Déjà versé ou montant changé"
+          }
+        }
+      }
+    },
+    "/api/v1/treasury/accounts": {
+      "get": {
+        "tags": [
+          "treasury"
+        ],
+        "summary": "GET /api/v1/treasury/accounts — Admin/Superuser (coffres de ses dépôts + banques).",
+        "operationId": "list_accounts",
+        "responses": {
+          "200": {
+            "description": "Comptes visibles"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "treasury"
+        ],
+        "summary": "POST /api/v1/treasury/accounts — compte bancaire (Admin).",
+        "operationId": "create_bank",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBankAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Compte bancaire créé"
+          }
+        }
+      }
+    },
+    "/api/v1/treasury/accounts/{id}": {
+      "patch": {
+        "tags": [
+          "treasury"
+        ],
+        "summary": "PATCH /api/v1/treasury/accounts/{id} — Admin.",
+        "operationId": "update_account",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Compte modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/treasury/accounts/{id}/movements": {
+      "get": {
+        "tags": [
+          "treasury"
+        ],
+        "summary": "GET /api/v1/treasury/accounts/{id}/movements",
+        "operationId": "movements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journal du compte"
+          }
+        }
+      }
+    },
+    "/api/v1/treasury/accounts/{id}/entries": {
+      "post": {
+        "tags": [
+          "treasury"
+        ],
+        "summary": "POST /api/v1/treasury/accounts/{id}/entries — banque manuelle / ajustement (Admin).",
+        "operationId": "manual_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Écriture enregistrée"
+          },
+          "400": {
+            "description": "Saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/treasury/transfers": {
+      "post": {
+        "tags": [
+          "treasury"
+        ],
+        "summary": "POST /api/v1/treasury/transfers — versement coffre ↔ banque.",
+        "operationId": "transfer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransfer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Versement effectué"
+          },
+          "400": {
+            "description": "Solde insuffisant ou saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/expense-categories": {
+      "get": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "GET /api/v1/expense-categories — Admin/Superuser.",
+        "operationId": "categories",
+        "responses": {
+          "200": {
+            "description": "Catégories"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "POST /api/v1/expense-categories — Admin.",
+        "operationId": "create_category",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Catégorie créée"
+          }
+        }
+      }
+    },
+    "/api/v1/expense-categories/{id}": {
+      "patch": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "PATCH /api/v1/expense-categories/{id} — Admin.",
+        "operationId": "update_category",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Catégorie modifiée"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/expenses": {
+      "get": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "GET /api/v1/depots/{id}/expenses",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExpenseStatus"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dépenses"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "POST /api/v1/depots/{id}/expenses — idempotente.",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateExpense"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Dépense enregistrée"
+          },
+          "400": {
+            "description": "Solde insuffisant ou saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/expenses/summary": {
+      "get": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "GET /api/v1/depots/{id}/expenses/summary",
+        "operationId": "summary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Synthèse par catégorie"
+          }
+        }
+      }
+    },
+    "/api/v1/expenses/{id}": {
+      "get": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "GET /api/v1/expenses/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dépense"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/expenses/{id}/cancel": {
+      "post": {
+        "tags": [
+          "expenses"
+        ],
+        "summary": "POST /api/v1/expenses/{id}/cancel",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelExpense"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dépense annulée"
+          },
+          "409": {
+            "description": "Déjà annulée"
+          }
+        }
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "GET /api/v1/categories",
+        "operationId": "list_categories",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catégories"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "POST /api/v1/categories — Admin/Superuser.",
+        "operationId": "create_category",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Catégorie créée"
+          },
+          "409": {
+            "description": "Nom déjà pris"
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "patch": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "PATCH /api/v1/categories/{id} — Admin/Superuser.",
+        "operationId": "update_category",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCategory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Catégorie modifiée"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "GET /api/v1/products?search&category_id&active&updated_since&limit&offset",
+        "operationId": "list_products",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Recherche : nom/SKU (contient) ou code-barres exact d'un conditionnement.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Produits"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "POST /api/v1/products — Admin/Superuser.",
+        "operationId": "create_product",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProduct"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Produit créé"
+          },
+          "409": {
+            "description": "SKU déjà pris"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "GET /api/v1/products/{id}",
+        "operationId": "get_product",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Produit et conditionnements"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "PATCH /api/v1/products/{id} — Admin/Superuser.",
+        "operationId": "update_product",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProduct"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Produit modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}/packagings": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "POST /api/v1/products/{id}/packagings — Admin/Superuser.",
+        "operationId": "add_packaging",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePackaging"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Conditionnement ajouté"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}/packagings/{packaging_id}": {
+      "patch": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "PATCH /api/v1/products/{id}/packagings/{packaging_id} — Admin/Superuser.",
+        "operationId": "update_packaging",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "packaging_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePackaging"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Conditionnement modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/stock": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/depots/{id}/stock?product_id&low_only&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Nom ou SKU (contient, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "low_only",
+            "in": "query",
+            "description": "Uniquement les produits sous (ou au) seuil d'alerte.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Niveaux de stock"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/stock/movements": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/depots/{id}/stock/movements?product_id&limit&offset",
+        "operationId": "movements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mouvements de stock"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/stock/adjustments": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "POST /api/v1/depots/{id}/stock/adjustments — Admin/Superuser, idempotent.",
+        "operationId": "adjust",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustement appliqué (ou rejeu idempotent)"
+          },
+          "400": {
+            "description": "Stock insuffisant ou saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/stock/{product_id}/threshold": {
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "PUT /api/v1/depots/{id}/stock/{product_id}/threshold — Admin/Superuser.",
+        "operationId": "set_threshold",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThresholdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Seuil enregistré"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/cash-sessions": {
+      "get": {
+        "tags": [
+          "cash"
+        ],
+        "summary": "GET /api/v1/depots/{id}/cash-sessions?user_id&status — Staff : ses sessions uniquement.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sessions de caisse"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "cash"
+        ],
+        "summary": "POST /api/v1/depots/{id}/cash-sessions — ouvre la session de l'utilisateur courant.",
+        "operationId": "open",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Caisse ouverte"
+          },
+          "409": {
+            "description": "Session déjà ouverte"
+          }
+        }
+      }
+    },
+    "/api/v1/cash-sessions/current": {
+      "get": {
+        "tags": [
+          "cash"
+        ],
+        "summary": "GET /api/v1/cash-sessions/current — session ouverte de l'utilisateur courant.",
+        "operationId": "current",
+        "responses": {
+          "200": {
+            "description": "Session ouverte de l'utilisateur"
+          },
+          "404": {
+            "description": "Aucune session ouverte"
+          }
+        }
+      }
+    },
+    "/api/v1/cash-sessions/{id}": {
+      "get": {
+        "tags": [
+          "cash"
+        ],
+        "summary": "GET /api/v1/cash-sessions/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session et mouvements"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/cash-sessions/{id}/movements": {
+      "post": {
+        "tags": [
+          "cash"
+        ],
+        "summary": "POST /api/v1/cash-sessions/{id}/movements — apport/retrait, motif obligatoire, audité.",
+        "operationId": "add_movement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualMovement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Apport ou retrait enregistré"
+          },
+          "400": {
+            "description": "Espèces insuffisantes ou saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/cash-sessions/{id}/close": {
+      "post": {
+        "tags": [
+          "cash"
+        ],
+        "summary": "POST /api/v1/cash-sessions/{id}/close — comptage, écart calculé et audité.",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseSession"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Caisse clôturée"
+          },
+          "409": {
+            "description": "Session déjà clôturée"
+          }
+        }
+      }
+    },
+    "/api/v1/customers": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "GET /api/v1/customers?search&with_balance&updated_since&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Nom/code (contient) ou téléphone exact.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "with_balance",
+            "in": "query",
+            "description": "Uniquement les clients avec un solde dû > 0.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clients"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "POST /api/v1/customers — plafond de crédit non nul : Admin/Superuser.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Client créé"
+          },
+          "400": {
+            "description": "Saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "GET /api/v1/customers/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "PATCH /api/v1/customers/{id} — plafond / activation : Admin/Superuser, audités.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Client modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}/ledger": {
+      "get": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "GET /api/v1/customers/{id}/ledger — grand livre, plus récent d'abord.",
+        "operationId": "ledger",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grand livre client"
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}/payments": {
+      "post": {
+        "tags": [
+          "customers"
+        ],
+        "summary": "POST /api/v1/customers/{id}/payments — règlement idempotent. 201 / 200 au rejeu.",
+        "operationId": "pay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerPayment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Règlement enregistré"
+          },
+          "400": {
+            "description": "Montant supérieur au solde dû"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/sales": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "GET /api/v1/depots/{id}/sales?from&to&seller_id&status&q&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "seller_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SaleStatusParam"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Recherche dans le numéro (sous-chaîne, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historique des ventes"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "POST /api/v1/depots/{id}/sales — vente POS. 201 à la création, 200 au rejeu idempotent.",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSale"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Vente enregistrée"
+          },
+          "400": {
+            "description": "Stock, crédit ou caisse insuffisant"
+          }
+        }
+      }
+    },
+    "/api/v1/sales/{id}/cancel": {
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "POST /api/v1/sales/{id}/cancel — Admin/Superuser, motif obligatoire, audité.",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSale"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Vente annulée"
+          },
+          "409": {
+            "description": "Déjà annulée, facturée ou avec retours"
+          }
+        }
+      }
+    },
+    "/api/v1/sales/{id}": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "GET /api/v1/sales/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vente"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/sales/{id}/returns": {
+      "get": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "GET /api/v1/sales/{id}/returns",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retours de la vente"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sales"
+        ],
+        "summary": "POST /api/v1/sales/{id}/returns — retour partiel idempotent (201, rejeu 200).",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSaleReturn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Retour enregistré"
+          },
+          "400": {
+            "description": "Quantité ou remboursement invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/quotes": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "GET /api/v1/depots/{id}/quotes?status&customer_id&q&from&to&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/QuoteStatusParam"
+            }
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Numéro (sous-chaîne, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Devis"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "POST /api/v1/depots/{id}/quotes — 201 à la création, 200 au rejeu idempotent.",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Devis émis"
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}": {
+      "get": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "GET /api/v1/quotes/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Devis"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/cancel": {
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "POST /api/v1/quotes/{id}/cancel — auteur ou Admin/Superuser, motif, audité.",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelQuote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Devis annulé"
+          },
+          "409": {
+            "description": "Devis non ouvert"
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/convert": {
+      "post": {
+        "tags": [
+          "quotes"
+        ],
+        "summary": "POST /api/v1/quotes/{id}/convert — vente aux prix du devis (réponse = vente).",
+        "operationId": "convert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertQuote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Vente créée"
+          },
+          "409": {
+            "description": "Devis expiré ou non ouvert"
+          }
+        }
+      }
+    },
+    "/api/v1/sales/{id}/invoice": {
+      "post": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "POST /api/v1/sales/{id}/invoice — 201 à l'émission, 200 si déjà émise (même facture).",
+        "operationId": "issue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueInvoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Facture déjà émise"
+          },
+          "201": {
+            "description": "Facture émise"
+          },
+          "409": {
+            "description": "Vente non facturable"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/invoices": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /api/v1/depots/{id}/invoices?q&customer_id&from&to&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Numéro de facture ou de vente (sous-chaîne, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Factures"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /api/v1/invoices/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Facture"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}/pdf": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /api/v1/invoices/{id}/pdf — pièce jointe A4.",
+        "operationId": "pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF de la facture",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/credit-notes": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /api/v1/depots/{id}/credit-notes?q&customer_id&from&to&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Numéro d'avoir, de facture ou de retour (sous-chaîne, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Avoirs"
+          }
+        }
+      }
+    },
+    "/api/v1/credit-notes/{id}": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /api/v1/credit-notes/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Avoir"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/credit-notes/{id}/pdf": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "GET /api/v1/credit-notes/{id}/pdf — pièce jointe A4.",
+        "operationId": "pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF de l'avoir",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/suppliers": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "GET /api/v1/suppliers?search&with_balance&updated_since&limit&offset",
+        "operationId": "list_suppliers",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "with_balance",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fournisseurs"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "POST /api/v1/suppliers — Admin/Superuser.",
+        "operationId": "create_supplier",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupplier"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Fournisseur créé"
+          }
+        }
+      }
+    },
+    "/api/v1/suppliers/{id}": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "GET /api/v1/suppliers/{id}",
+        "operationId": "get_supplier",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fournisseur"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "PATCH /api/v1/suppliers/{id} — Admin/Superuser.",
+        "operationId": "update_supplier",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSupplier"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Fournisseur modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/suppliers/{id}/ledger": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "GET /api/v1/suppliers/{id}/ledger — grand livre, plus récent d'abord.",
+        "operationId": "ledger",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grand livre fournisseur"
+          }
+        }
+      }
+    },
+    "/api/v1/suppliers/{id}/payments": {
+      "post": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "POST /api/v1/suppliers/{id}/payments — règlement idempotent, audité. 201 / 200 au rejeu.",
+        "operationId": "pay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierPayment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Paiement enregistré"
+          },
+          "400": {
+            "description": "Montant supérieur au solde dû"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/purchases": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "GET /api/v1/depots/{id}/purchases?from&to&supplier_id&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Numéro d'achat ou référence fournisseur (contient).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Achats"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "POST /api/v1/depots/{id}/purchases — achat réceptionné, idempotent. 201 / 200 au rejeu.",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Achat réceptionné"
+          },
+          "400": {
+            "description": "Saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/purchases/{id}": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "GET /api/v1/purchases/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Achat"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/purchase-orders": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "GET /api/v1/depots/{id}/purchase-orders?status&supplier_id&q&from&to&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OrderStatusParam"
+            }
+          },
+          {
+            "name": "supplier_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Numéro (sous-chaîne, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Commandes fournisseurs"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "POST /api/v1/depots/{id}/purchase-orders — Admin/Superuser, idempotent. 201 / 200 au rejeu.",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Commande créée"
+          }
+        }
+      }
+    },
+    "/api/v1/purchase-orders/{id}": {
+      "get": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "GET /api/v1/purchase-orders/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Commande"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/purchase-orders/{id}/receive": {
+      "post": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "POST /api/v1/purchase-orders/{id}/receive — réception (achat lié), idempotente. 201 / 200 au rejeu.",
+        "operationId": "receive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivePurchaseOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Réception enregistrée (achat)"
+          },
+          "409": {
+            "description": "Commande non réceptionnable"
+          }
+        }
+      }
+    },
+    "/api/v1/purchase-orders/{id}/close": {
+      "post": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "POST /api/v1/purchase-orders/{id}/close — solde (reliquat abandonné), motif, audité.",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePurchaseOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Commande soldée"
+          },
+          "409": {
+            "description": "Statut incompatible"
+          }
+        }
+      }
+    },
+    "/api/v1/purchase-orders/{id}/cancel": {
+      "post": {
+        "tags": [
+          "purchases"
+        ],
+        "summary": "POST /api/v1/purchase-orders/{id}/cancel — annulation (rien reçu), motif, auditée.",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePurchaseOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Commande annulée"
+          },
+          "409": {
+            "description": "Statut incompatible"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/transfers": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/depots/{id}/transfers?direction=outgoing|incoming&from&to&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Absent : entrants et sortants.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TransferDirection"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transferts"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "POST /api/v1/depots/{id}/transfers — Admin/Superuser, accès aux deux dépôts. 201 / 200 au rejeu.",
+        "operationId": "create",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStockTransfer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rejeu idempotent"
+          },
+          "201": {
+            "description": "Transfert effectué"
+          },
+          "400": {
+            "description": "Stock insuffisant"
+          }
+        }
+      }
+    },
+    "/api/v1/transfers/{id}": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/transfers/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transfert"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/inventories": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/depots/{id}/inventories?status&limit&offset",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inventaires"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "POST /api/v1/depots/{id}/inventories — Admin/Superuser ; 409 si un inventaire est ouvert.",
+        "operationId": "open",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenInventory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Inventaire ouvert"
+          },
+          "409": {
+            "description": "Inventaire déjà ouvert"
+          }
+        }
+      }
+    },
+    "/api/v1/inventories/{id}": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/inventories/{id}",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inventaire"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/inventories/{id}/counts": {
+      "put": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "PUT /api/v1/inventories/{id}/counts — saisie/ressaisie (tout utilisateur du dépôt).",
+        "operationId": "count",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Comptages enregistrés"
+          },
+          "409": {
+            "description": "Inventaire clos"
+          }
+        }
+      }
+    },
+    "/api/v1/inventories/{id}/validate": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "POST /api/v1/inventories/{id}/validate — Admin/Superuser, audité.",
+        "operationId": "validate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inventaire validé"
+          },
+          "409": {
+            "description": "Inventaire clos"
+          }
+        }
+      }
+    },
+    "/api/v1/inventories/{id}/cancel": {
+      "post": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "POST /api/v1/inventories/{id}/cancel — Admin/Superuser, audité.",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelInventory"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Inventaire annulé"
+          },
+          "409": {
+            "description": "Inventaire clos"
+          }
+        }
+      }
+    },
+    "/api/v1/containers": {
+      "get": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "GET /api/v1/containers?include_inactive",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "include_inactive",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalogue des emballages"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "POST /api/v1/containers — Admin/Superuser.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateContainer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Emballage créé"
+          }
+        }
+      }
+    },
+    "/api/v1/containers/{id}": {
+      "patch": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "PATCH /api/v1/containers/{id} — Admin/Superuser ; prix de consigne audité.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContainer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Emballage modifié"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{id}/packagings/{packaging_id}/containers": {
+      "get": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "GET /api/v1/products/{id}/packagings/{packaging_id}/containers",
+        "operationId": "get_composition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "packaging_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Composition du conditionnement"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "PUT /api/v1/products/{id}/packagings/{packaging_id}/containers — Admin/Superuser.",
+        "operationId": "set_composition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "packaging_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetComposition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Composition enregistrée"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/containers": {
+      "get": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "GET /api/v1/depots/{id}/containers — vides présents au dépôt.",
+        "operationId": "depot_balances",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vides au dépôt"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/containers/movements": {
+      "get": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "GET /api/v1/depots/{id}/containers/movements?container_id&limit&offset",
+        "operationId": "movements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "container_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journal des emballages"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "POST /api/v1/depots/{id}/containers/movements — opération idempotente.",
+        "operationId": "operate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerOperation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Opération enregistrée (ou rejeu idempotent)"
+          },
+          "400": {
+            "description": "Solde insuffisant ou saisie invalide"
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}/containers": {
+      "get": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "GET /api/v1/customers/{id}/containers — emballages détenus par le client.",
+        "operationId": "customer_balances",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Emballages détenus par le client"
+          }
+        }
+      }
+    },
+    "/api/v1/suppliers/{id}/containers": {
+      "get": {
+        "tags": [
+          "containers"
+        ],
+        "summary": "GET /api/v1/suppliers/{id}/containers — emballages dus au fournisseur.",
+        "operationId": "supplier_balances",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Emballages dus au fournisseur"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/dashboard": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /api/v1/depots/{id}/dashboard?from&to&tz — Admin/Superuser.",
+        "operationId": "dashboard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tableau de bord"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/reports/sales": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /api/v1/depots/{id}/reports/sales?group_by=day|product|seller&from&to&tz — Admin/Superuser.",
+        "operationId": "sales",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SalesGroupBy"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rapport des ventes"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/reports/sales/export": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /api/v1/depots/{id}/reports/sales/export?format=xlsx|pdf&group_by&from&to&tz — Admin/Superuser.",
+        "operationId": "export_sales",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportFormatParam"
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SalesGroupBy"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export XLSX ou PDF"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{id}/reports/stock/export": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "GET /api/v1/depots/{id}/reports/stock/export?format=xlsx|pdf&low_only — Admin/Superuser.",
+        "operationId": "export_stock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportFormatParam"
+            }
+          },
+          {
+            "name": "low_only",
+            "in": "query",
+            "description": "Uniquement les produits sous (ou au) seuil d'alerte.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export XLSX ou PDF"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AdjustmentLine": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "quantity"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "En conditionnements, signé : > 0 entrée, < 0 sortie (déconditionnement automatique)."
+          },
+          "unit_cost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Coût d'achat d'UN conditionnement (entrées uniquement) : alimente la valeur / le CUMP."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdjustmentRequest": {
+        "type": "object",
+        "description": "Ajustement de stock (casse, perte, stock initial, correction). Idempotent par `idempotency_key`.",
+        "required": [
+          "idempotency_key",
+          "reason",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjustmentLine"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BaseUnitInput": {
+        "type": "object",
+        "description": "Unité de base (facteur 1) fournie à la création du produit.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_retail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_wholesale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CancelExpense": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CancelInventory": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CancelQuote": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CancelSale": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangePassword": {
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string"
+          },
+          "new_password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClosePurchaseOrder": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CloseSession": {
+        "type": "object",
+        "required": [
+          "counted_cash"
+        ],
+        "properties": {
+          "counted_cash": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompositionIn": {
+        "type": "object",
+        "required": [
+          "container_id",
+          "quantity"
+        ],
+        "properties": {
+          "container_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ContainerMovementType": {
+        "type": "string",
+        "enum": [
+          "customer_out",
+          "customer_return",
+          "supplier_in",
+          "supplier_return",
+          "adjustment",
+          "exchange",
+          "sale_cancel",
+          "deposit_refund"
+        ]
+      },
+      "ContainerOpLine": {
+        "type": "object",
+        "description": "Soit un emballage (`container_id`), soit un conditionnement (`packaging_id`) éclaté selon sa\ncomposition (ex. 2 casiers de bière → 2 casiers + 48 bouteilles). Quantité signée uniquement\npour `adjustment`.",
+        "required": [
+          "quantity"
+        ],
+        "properties": {
+          "container_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "packaging_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ContainerOperation": {
+        "type": "object",
+        "description": "Opération d'emballages sur un dépôt. Idempotente.",
+        "required": [
+          "idempotency_key",
+          "movement_type",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "movement_type": {
+            "$ref": "#/components/schemas/ContainerMovementType"
+          },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "supplier_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerOpLine"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConvertQuote": {
+        "type": "object",
+        "description": "Transformation en vente aux prix du devis : paiements et vides rendus comme au POS.",
+        "required": [
+          "idempotency_key",
+          "payments"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Client si le devis n'en a pas (sinon absent ou identique)."
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePayment"
+            }
+          },
+          "containers_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerOpLine"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CountLine": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "counted_quantity"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "counted_quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unit_cost": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Coût d'UN conditionnement pour valoriser un surplus (sinon CUMP courant)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CountRequest": {
+        "type": "object",
+        "description": "Saisie (ou ressaisie) de comptages : remplace le comptage du conditionnement.",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountLine"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateBankAccount": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bank_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateCategory": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateContainer": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "deposit_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateCustomer": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credit_limit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Admin/Superuser uniquement (sinon 403 si non nul)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateDepot": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepotKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateExpense": {
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "category_id",
+          "amount",
+          "payee",
+          "reason"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "receipt_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Défaut : coffre du dépôt ; sinon un compte bancaire actif."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePackaging": {
+        "type": "object",
+        "required": [
+          "name",
+          "units_per_package"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "units_per_package": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_retail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_wholesale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_sellable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_purchasable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePayment": {
+        "type": "object",
+        "required": [
+          "method",
+          "amount"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateProduct": {
+        "type": "object",
+        "required": [
+          "sku",
+          "name",
+          "base_unit"
+        ],
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProductKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_alcoholic": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "track_stock": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Par défaut : vrai pour un produit, faux (imposé) pour un service."
+          },
+          "base_unit": {
+            "$ref": "#/components/schemas/BaseUnitInput"
+          },
+          "packagings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePackaging"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePurchase": {
+        "type": "object",
+        "description": "Achat réceptionné : entrée en stock au coût saisi, dette fournisseur pour le reste à payer.",
+        "required": [
+          "idempotency_key",
+          "supplier_id",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "supplier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplier_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePurchaseLine"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentIn"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerOpLine"
+            },
+            "description": "Vides repris par le fournisseur à la livraison (emballage ou conditionnement)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePurchaseLine": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "quantity",
+          "unit_cost"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unit_cost": {
+            "type": "string",
+            "description": "Coût d'achat d'un conditionnement."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePurchaseOrder": {
+        "type": "object",
+        "description": "Commande fournisseur : aucun effet stock / caisse / dette avant réception.",
+        "required": [
+          "idempotency_key",
+          "supplier_id",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "supplier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePurchaseOrderLine"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePurchaseOrderLine": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "quantity",
+          "unit_cost"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unit_cost": {
+            "type": "string",
+            "description": "Coût prévu d'un conditionnement."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateQuote": {
+        "type": "object",
+        "description": "Devis : prix catalogue au type choisi, figés à l'émission ; remises Admin/Superuser.",
+        "required": [
+          "idempotency_key",
+          "valid_until",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "price_type": {
+            "$ref": "#/components/schemas/PriceType"
+          },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date",
+            "description": "Dernier jour de validité (inclus), entre aujourd'hui et +366 jours."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateSaleLine"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSale": {
+        "type": "object",
+        "description": "Vente POS comptant. Idempotente par `idempotency_key` (rejeu offline).",
+        "required": [
+          "idempotency_key",
+          "lines",
+          "payments"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "price_type": {
+            "$ref": "#/components/schemas/PriceType"
+          },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Client (obligatoire pour un paiement `credit`)."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateSaleLine"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePayment"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerOpLine"
+            },
+            "description": "Vides rendus en échange (emballage ou conditionnement). Client identifié : déduits de son\nsolde ; vente anonyme : déduits de la consigne facturée (≤ emballages vendus)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSaleLine": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "quantity"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Remise en montant sur la ligne (Admin/Superuser uniquement)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSaleReturn": {
+        "type": "object",
+        "description": "Retour partiel d'une vente. Idempotent.",
+        "required": [
+          "idempotency_key",
+          "reason",
+          "refund_method",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "refund_method": {
+            "$ref": "#/components/schemas/RefundMethod"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnLineIn"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateStockTransfer": {
+        "type": "object",
+        "description": "Transfert immédiat du dépôt de l'URL (source) vers `dest_depot_id`. Idempotent.",
+        "required": [
+          "idempotency_key",
+          "dest_depot_id",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "dest_depot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateTransferLine"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSupplier": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateTransfer": {
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "from_account_id",
+          "to_account_id",
+          "amount"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "from_account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to_account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateTransferLine": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "quantity"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "En conditionnements ; reçu dans le même conditionnement à destination."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateUser": {
+        "type": "object",
+        "required": [
+          "username",
+          "full_name",
+          "password",
+          "role"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "depot_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerPayment": {
+        "type": "object",
+        "description": "Règlement client (réduit la créance, plafonné au solde dû). Idempotent.",
+        "required": [
+          "idempotency_key",
+          "depot_id",
+          "method",
+          "amount"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "depot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DepotKind": {
+        "type": "string",
+        "enum": [
+          "depot",
+          "magasin"
+        ]
+      },
+      "EntryKind": {
+        "type": "string",
+        "enum": [
+          "bank_in",
+          "bank_out",
+          "adjustment"
+        ]
+      },
+      "IssueInvoice": {
+        "type": "object",
+        "description": "Émission : client de la vente, ou `customer_id` si la vente est anonyme.",
+        "properties": {
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualEntry": {
+        "type": "object",
+        "description": "Opération manuelle : banque (montant > 0) ou ajustement (montant signé ≠ 0).",
+        "required": [
+          "idempotency_key",
+          "kind",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Banque : > 0 ; ajustement : signé, ≠ 0."
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ManualKind": {
+        "type": "string",
+        "enum": [
+          "cash_in",
+          "cash_out"
+        ]
+      },
+      "ManualMovement": {
+        "type": "object",
+        "description": "Apport (`cash_in`) ou retrait (`cash_out`) manuel : motif obligatoire, audité.",
+        "required": [
+          "kind",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ManualKind"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OpenInventory": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "OpenSession": {
+        "type": "object",
+        "required": [
+          "opening_float"
+        ],
+        "properties": {
+          "opening_float": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordResetRequestCreate": {
+        "type": "object",
+        "description": "Demande de réinitialisation (POST /auth/password-reset-requests), sans authentification.",
+        "required": [
+          "username"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PayCommission": {
+        "type": "object",
+        "required": [
+          "idempotency_key",
+          "month",
+          "expected_amount"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "expected_amount": {
+            "type": "string",
+            "description": "Montant affiché à l'opérateur (garde-fou : 409 si le calcul a changé)."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PaymentIn": {
+        "type": "object",
+        "description": "Paiement fournisseur (à l'achat ou ultérieur). `credit` interdit.",
+        "required": [
+          "method",
+          "amount"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PaymentMethod": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "mobile_money",
+          "card",
+          "bank_transfer",
+          "credit"
+        ]
+      },
+      "PriceType": {
+        "type": "string",
+        "enum": [
+          "retail",
+          "wholesale"
+        ]
+      },
+      "ProductKind": {
+        "type": "string",
+        "enum": [
+          "product",
+          "service"
+        ]
+      },
+      "ReceiveLine": {
+        "type": "object",
+        "required": [
+          "order_line_id",
+          "quantity",
+          "unit_cost"
+        ],
+        "properties": {
+          "order_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "1 à reliquat de la ligne."
+          },
+          "unit_cost": {
+            "type": "string",
+            "description": "Coût réel d'un conditionnement (fait foi pour le CUMP)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReceivePurchaseOrder": {
+        "type": "object",
+        "description": "Réception (partielle ou totale) : crée un achat normal lié à la commande.",
+        "required": [
+          "idempotency_key",
+          "lines"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "supplier_reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiveLine"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentIn"
+            }
+          },
+          "containers_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerOpLine"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "RefundMethod": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "credit",
+          "other"
+        ]
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "description": "Inscription en libre-service (POST /auth/register).",
+        "required": [
+          "username",
+          "full_name",
+          "password"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ResetPassword": {
+        "type": "object",
+        "required": [
+          "new_password"
+        ],
+        "properties": {
+          "new_password": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReturnLineIn": {
+        "type": "object",
+        "required": [
+          "sale_line_id",
+          "quantity"
+        ],
+        "properties": {
+          "sale_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restock": {
+            "type": "boolean",
+            "description": "`false` : article défectueux, non remis en stock (perte au coût d'origine)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "superuser",
+          "staff"
+        ]
+      },
+      "SaveCategory": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetCommissionRate": {
+        "type": "object",
+        "required": [
+          "rate"
+        ],
+        "properties": {
+          "rate": {
+            "type": "string",
+            "description": "Pourcentage de la marge, 0 à 100, 4 décimales max."
+          },
+          "effective_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Défaut : aujourd'hui (fuseau métier). Au plus tôt le 1er du mois courant."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetComposition": {
+        "type": "object",
+        "description": "Remplacement complet de la composition d'un conditionnement (liste vide = aucun emballage).",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompositionIn"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SupplierPayment": {
+        "type": "object",
+        "description": "Règlement fournisseur ultérieur (≤ solde dû). Idempotent.",
+        "required": [
+          "idempotency_key",
+          "depot_id",
+          "method",
+          "amount"
+        ],
+        "properties": {
+          "idempotency_key": {
+            "type": "string"
+          },
+          "depot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThresholdRequest": {
+        "type": "object",
+        "properties": {
+          "min_quantity_base": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seuil d'alerte en unité de base ; `null` = aucun seuil."
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateAccount": {
+        "type": "object",
+        "description": "Correctif minimal ; `null` vide les champs facultatifs.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bank_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "account_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateCategory": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateContainer": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deposit_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateCustomer": {
+        "type": "object",
+        "description": "Mise à jour partielle ; `phone`/`address` : chaîne vide = effacer.",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credit_limit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateDepot": {
+        "type": "object",
+        "description": "Mise à jour partielle. `address`/`phone` : chaîne vide = effacer.",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepotKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdatePackaging": {
+        "type": "object",
+        "description": "`units_per_package` est immuable (le stock en dépend) : désactiver et recréer si besoin.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_retail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_wholesale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_sellable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_purchasable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateProduct": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null` = retirer la catégorie."
+          },
+          "is_alcoholic": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "track_stock": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateSupplier": {
+        "type": "object",
+        "description": "Mise à jour partielle ; `phone`/`address` : chaîne vide = effacer.",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateUser": {
+        "type": "object",
+        "properties": {
+          "full_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "depot_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Remplace entièrement la liste des dépôts autorisés."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+# HawkScan (DAST) — API GStock27 (/api/v1), backend lancé localement (`cd backend && cargo run`).
+# Exécution : définir HAWK_APP_ID, SCAN_USERNAME, SCAN_PASSWORD puis `hawk scan stackhawk.yml`.
+# Cibler une base dédiée au scan : le scan crée/modifie des données (ventes, stock, caisse...).
+app:
+  applicationId: ${HAWK_APP_ID}
+  env: ${APP_ENV:Development}
+  host: ${APP_HOST:http://localhost:8081}
+  # Spécification générée par le code (utoipa) : `cargo run --bin openapi > openapi.json`.
+  openApiConf:
+    filePath: backend/openapi.json
+  authentication:
+    usernamePassword:
+      type: JSON
+      loginPath: /api/v1/auth/login
+      usernameField: username
+      passwordField: password
+      scanUsername: ${SCAN_USERNAME}
+      scanPassword: ${SCAN_PASSWORD}
+    tokenExtraction:
+      type: TOKEN_PATH
+      value: "$.access_token"
+    tokenAuthorization:
+      type: HEADER
+      value: Authorization
+      tokenType: Bearer
+      isJWT: true
+    testPath:
+      path: /api/v1/auth/me
+      success: ".*200.*"
+  # Routes qui invalideraient la session du compte de scan (changement / réinitialisation
+  # de mot de passe → `must_change_password`, puis 403 sur toutes les routes).
+  excludePaths:
+    - "/api/v1/auth/password"
+    - "/api/v1/users/[^/]+/password"
+
+tags:
+  - name: _STACKHAWK_AGENT
+    value: ${HAWK_AGENT:none}
+  - name: _STACKHAWK_GIT_COMMIT_SHA
+    value: ${COMMIT_SHA:none}
+  - name: _STACKHAWK_GIT_BRANCH
+    value: ${BRANCH_NAME:none}

@@ -23,6 +23,10 @@ use crate::{
 };
 
 /// GET /api/v1/containers?include_inactive
+#[utoipa::path(
+    get, path = "/containers", tag = "containers", params(ContainerListParams),
+    responses((status = 200, description = "Catalogue des emballages"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -32,6 +36,10 @@ pub async fn list(
 }
 
 /// POST /api/v1/containers — Admin/Superuser.
+#[utoipa::path(
+    post, path = "/containers", tag = "containers", request_body = CreateContainer,
+    responses((status = 201, description = "Emballage créé"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -42,6 +50,10 @@ pub async fn create(
 }
 
 /// PATCH /api/v1/containers/{id} — Admin/Superuser ; prix de consigne audité.
+#[utoipa::path(
+    patch, path = "/containers/{id}", tag = "containers", params(("id" = Uuid, Path)), request_body = UpdateContainer,
+    responses((status = 200, description = "Emballage modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -52,6 +64,10 @@ pub async fn update(
 }
 
 /// GET /api/v1/products/{id}/packagings/{packaging_id}/containers
+#[utoipa::path(
+    get, path = "/products/{id}/packagings/{packaging_id}/containers", tag = "containers", params(("id" = Uuid, Path), ("packaging_id" = Uuid, Path)),
+    responses((status = 200, description = "Composition du conditionnement"))
+)]
 pub async fn get_composition(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -63,6 +79,10 @@ pub async fn get_composition(
 }
 
 /// PUT /api/v1/products/{id}/packagings/{packaging_id}/containers — Admin/Superuser.
+#[utoipa::path(
+    put, path = "/products/{id}/packagings/{packaging_id}/containers", tag = "containers", params(("id" = Uuid, Path), ("packaging_id" = Uuid, Path)), request_body = SetComposition,
+    responses((status = 200, description = "Composition enregistrée"))
+)]
 pub async fn set_composition(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -75,6 +95,10 @@ pub async fn set_composition(
 }
 
 /// GET /api/v1/depots/{id}/containers — vides présents au dépôt.
+#[utoipa::path(
+    get, path = "/depots/{id}/containers", tag = "containers", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Vides au dépôt"))
+)]
 pub async fn depot_balances(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -84,6 +108,10 @@ pub async fn depot_balances(
 }
 
 /// GET /api/v1/depots/{id}/containers/movements?container_id&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/containers/movements", tag = "containers", params(("id" = Uuid, Path), ContainerMovementParams),
+    responses((status = 200, description = "Journal des emballages"))
+)]
 pub async fn movements(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -94,6 +122,10 @@ pub async fn movements(
 }
 
 /// POST /api/v1/depots/{id}/containers/movements — opération idempotente.
+#[utoipa::path(
+    post, path = "/depots/{id}/containers/movements", tag = "containers", params(("id" = Uuid, Path)), request_body = ContainerOperation,
+    responses((status = 200, description = "Opération enregistrée (ou rejeu idempotent)"), (status = 400, description = "Solde insuffisant ou saisie invalide"))
+)]
 pub async fn operate(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -104,6 +136,10 @@ pub async fn operate(
 }
 
 /// GET /api/v1/customers/{id}/containers — emballages détenus par le client.
+#[utoipa::path(
+    get, path = "/customers/{id}/containers", tag = "containers", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Emballages détenus par le client"))
+)]
 pub async fn customer_balances(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -113,6 +149,10 @@ pub async fn customer_balances(
 }
 
 /// GET /api/v1/suppliers/{id}/containers — emballages dus au fournisseur.
+#[utoipa::path(
+    get, path = "/suppliers/{id}/containers", tag = "containers", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Emballages dus au fournisseur"))
+)]
 pub async fn supplier_balances(
     State(state): State<AppState>,
     _auth: AuthUser,

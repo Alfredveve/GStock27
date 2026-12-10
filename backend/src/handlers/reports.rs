@@ -19,6 +19,10 @@ use crate::{
 };
 
 /// GET /api/v1/depots/{id}/dashboard?from&to&tz — Admin/Superuser.
+#[utoipa::path(
+    get, path = "/depots/{id}/dashboard", tag = "reports", params(("id" = Uuid, Path), PeriodParams),
+    responses((status = 200, description = "Tableau de bord"))
+)]
 pub async fn dashboard(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -29,6 +33,10 @@ pub async fn dashboard(
 }
 
 /// GET /api/v1/depots/{id}/reports/sales?group_by=day|product|seller&from&to&tz — Admin/Superuser.
+#[utoipa::path(
+    get, path = "/depots/{id}/reports/sales", tag = "reports", params(("id" = Uuid, Path), SalesReportParams),
+    responses((status = 200, description = "Rapport des ventes"))
+)]
 pub async fn sales(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -55,6 +63,10 @@ pub fn attachment(f: svc_export::ExportFile) -> impl IntoResponse {
 }
 
 /// GET /api/v1/depots/{id}/reports/sales/export?format=xlsx|pdf&group_by&from&to&tz — Admin/Superuser.
+#[utoipa::path(
+    get, path = "/depots/{id}/reports/sales/export", tag = "reports", params(("id" = Uuid, Path), SalesExportParams),
+    responses((status = 200, description = "Export XLSX ou PDF"))
+)]
 pub async fn export_sales(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -67,6 +79,10 @@ pub async fn export_sales(
 }
 
 /// GET /api/v1/depots/{id}/reports/stock/export?format=xlsx|pdf&low_only — Admin/Superuser.
+#[utoipa::path(
+    get, path = "/depots/{id}/reports/stock/export", tag = "reports", params(("id" = Uuid, Path), StockExportParams),
+    responses((status = 200, description = "Export XLSX ou PDF"))
+)]
 pub async fn export_stock(
     State(state): State<AppState>,
     auth: AuthUser,

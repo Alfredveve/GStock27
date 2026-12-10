@@ -1,5 +1,7 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -7,7 +9,7 @@ use crate::{
     models::container::{ContainerBalance, ContainerMovement, ContainerMovementType},
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateContainer {
     pub code: String,
@@ -16,7 +18,7 @@ pub struct CreateContainer {
     pub deposit_price: Option<Decimal>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateContainer {
     pub code: Option<String>,
@@ -26,21 +28,22 @@ pub struct UpdateContainer {
     pub is_active: Option<bool>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct ContainerListParams {
     #[serde(default)]
     pub include_inactive: bool,
 }
 
 /// Remplacement complet de la composition d'un conditionnement (liste vide = aucun emballage).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetComposition {
     pub items: Vec<CompositionIn>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CompositionIn {
     pub container_id: Uuid,
@@ -48,7 +51,7 @@ pub struct CompositionIn {
 }
 
 /// Opération d'emballages sur un dépôt. Idempotente.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ContainerOperation {
     pub idempotency_key: String,
@@ -63,7 +66,7 @@ pub struct ContainerOperation {
 /// Soit un emballage (`container_id`), soit un conditionnement (`packaging_id`) éclaté selon sa
 /// composition (ex. 2 casiers de bière → 2 casiers + 48 bouteilles). Quantité signée uniquement
 /// pour `adjustment`.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ContainerOpLine {
     pub container_id: Option<Uuid>,
@@ -71,8 +74,9 @@ pub struct ContainerOpLine {
     pub quantity: i64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct ContainerMovementParams {
     pub container_id: Option<Uuid>,
     pub limit: Option<i64>,

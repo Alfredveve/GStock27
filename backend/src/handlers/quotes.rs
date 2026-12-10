@@ -29,6 +29,10 @@ fn created(created: bool, body: Value) -> (StatusCode, Json<Value>) {
 }
 
 /// POST /api/v1/depots/{id}/quotes — 201 à la création, 200 au rejeu idempotent.
+#[utoipa::path(
+    post, path = "/depots/{id}/quotes", tag = "quotes", params(("id" = Uuid, Path)), request_body = CreateQuote,
+    responses((status = 201, description = "Devis émis"), (status = 200, description = "Rejeu idempotent"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -40,6 +44,10 @@ pub async fn create(
 }
 
 /// GET /api/v1/depots/{id}/quotes?status&customer_id&q&from&to&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/quotes", tag = "quotes", params(("id" = Uuid, Path), QuoteListParams),
+    responses((status = 200, description = "Devis"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -50,6 +58,10 @@ pub async fn list(
 }
 
 /// GET /api/v1/quotes/{id}
+#[utoipa::path(
+    get, path = "/quotes/{id}", tag = "quotes", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Devis"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -59,6 +71,10 @@ pub async fn get(
 }
 
 /// POST /api/v1/quotes/{id}/cancel — auteur ou Admin/Superuser, motif, audité.
+#[utoipa::path(
+    post, path = "/quotes/{id}/cancel", tag = "quotes", params(("id" = Uuid, Path)), request_body = CancelQuote,
+    responses((status = 200, description = "Devis annulé"), (status = 409, description = "Devis non ouvert"))
+)]
 pub async fn cancel(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -69,6 +85,10 @@ pub async fn cancel(
 }
 
 /// POST /api/v1/quotes/{id}/convert — vente aux prix du devis (réponse = vente).
+#[utoipa::path(
+    post, path = "/quotes/{id}/convert", tag = "quotes", params(("id" = Uuid, Path)), request_body = ConvertQuote,
+    responses((status = 201, description = "Vente créée"), (status = 200, description = "Rejeu idempotent"), (status = 409, description = "Devis expiré ou non ouvert"))
+)]
 pub async fn convert(
     State(state): State<AppState>,
     auth: AuthUser,

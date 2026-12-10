@@ -1,12 +1,15 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{dto::common::money, models::stock::BalanceRow};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct StockListParams {
     pub product_id: Option<Uuid>,
     /// Nom ou SKU (contient, casse ignorée).
@@ -18,8 +21,9 @@ pub struct StockListParams {
     pub offset: Option<i64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct MovementListParams {
     pub product_id: Option<Uuid>,
     pub limit: Option<i64>,
@@ -27,7 +31,7 @@ pub struct MovementListParams {
 }
 
 /// Ajustement de stock (casse, perte, stock initial, correction). Idempotent par `idempotency_key`.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AdjustmentRequest {
     pub idempotency_key: String,
@@ -35,7 +39,7 @@ pub struct AdjustmentRequest {
     pub lines: Vec<AdjustmentLine>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AdjustmentLine {
     pub packaging_id: Uuid,
@@ -46,7 +50,7 @@ pub struct AdjustmentLine {
     pub unit_cost: Option<Decimal>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ThresholdRequest {
     /// Seuil d'alerte en unité de base ; `null` = aucun seuil.

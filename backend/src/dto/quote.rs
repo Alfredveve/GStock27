@@ -1,5 +1,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -14,7 +16,7 @@ use crate::{
 };
 
 /// Devis : prix catalogue au type choisi, figés à l'émission ; remises Admin/Superuser.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateQuote {
     pub idempotency_key: String,
@@ -33,7 +35,7 @@ fn default_price_type() -> PriceType {
 }
 
 /// Transformation en vente aux prix du devis : paiements et vides rendus comme au POS.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ConvertQuote {
     pub idempotency_key: String,
@@ -46,13 +48,13 @@ pub struct ConvertQuote {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CancelQuote {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum QuoteStatusParam {
     Open,
@@ -62,8 +64,9 @@ pub enum QuoteStatusParam {
     Expired,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct QuoteListParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,

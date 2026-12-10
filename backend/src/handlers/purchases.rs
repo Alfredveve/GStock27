@@ -33,6 +33,10 @@ fn created_or_replayed(created: bool, body: Value) -> (StatusCode, Json<Value>) 
 }
 
 /// GET /api/v1/suppliers?search&with_balance&updated_since&limit&offset
+#[utoipa::path(
+    get, path = "/suppliers", tag = "purchases", params(SupplierListParams),
+    responses((status = 200, description = "Fournisseurs"))
+)]
 pub async fn list_suppliers(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -42,6 +46,10 @@ pub async fn list_suppliers(
 }
 
 /// POST /api/v1/suppliers — Admin/Superuser.
+#[utoipa::path(
+    post, path = "/suppliers", tag = "purchases", request_body = CreateSupplier,
+    responses((status = 201, description = "Fournisseur créé"))
+)]
 pub async fn create_supplier(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -52,6 +60,10 @@ pub async fn create_supplier(
 }
 
 /// GET /api/v1/suppliers/{id}
+#[utoipa::path(
+    get, path = "/suppliers/{id}", tag = "purchases", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Fournisseur"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get_supplier(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -61,6 +73,10 @@ pub async fn get_supplier(
 }
 
 /// PATCH /api/v1/suppliers/{id} — Admin/Superuser.
+#[utoipa::path(
+    patch, path = "/suppliers/{id}", tag = "purchases", params(("id" = Uuid, Path)), request_body = UpdateSupplier,
+    responses((status = 200, description = "Fournisseur modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update_supplier(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -71,6 +87,10 @@ pub async fn update_supplier(
 }
 
 /// GET /api/v1/suppliers/{id}/ledger — grand livre, plus récent d'abord.
+#[utoipa::path(
+    get, path = "/suppliers/{id}/ledger", tag = "purchases", params(("id" = Uuid, Path), LedgerParams),
+    responses((status = 200, description = "Grand livre fournisseur"))
+)]
 pub async fn ledger(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -81,6 +101,10 @@ pub async fn ledger(
 }
 
 /// POST /api/v1/suppliers/{id}/payments — règlement idempotent, audité. 201 / 200 au rejeu.
+#[utoipa::path(
+    post, path = "/suppliers/{id}/payments", tag = "purchases", params(("id" = Uuid, Path)), request_body = SupplierPayment,
+    responses((status = 201, description = "Paiement enregistré"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Montant supérieur au solde dû"))
+)]
 pub async fn pay(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -92,6 +116,10 @@ pub async fn pay(
 }
 
 /// GET /api/v1/depots/{id}/purchases?from&to&supplier_id&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/purchases", tag = "purchases", params(("id" = Uuid, Path), PurchaseListParams),
+    responses((status = 200, description = "Achats"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -102,6 +130,10 @@ pub async fn list(
 }
 
 /// POST /api/v1/depots/{id}/purchases — achat réceptionné, idempotent. 201 / 200 au rejeu.
+#[utoipa::path(
+    post, path = "/depots/{id}/purchases", tag = "purchases", params(("id" = Uuid, Path)), request_body = CreatePurchase,
+    responses((status = 201, description = "Achat réceptionné"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Saisie invalide"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -113,6 +145,10 @@ pub async fn create(
 }
 
 /// GET /api/v1/purchases/{id}
+#[utoipa::path(
+    get, path = "/purchases/{id}", tag = "purchases", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Achat"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,

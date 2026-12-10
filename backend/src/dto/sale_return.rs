@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::models::sale_return::{SaleReturn, SaleReturnLine};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RefundMethod {
     /// Espèces sorties de la caisse de l'opérateur.
@@ -25,7 +26,7 @@ impl RefundMethod {
 }
 
 /// Retour partiel d'une vente. Idempotent.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateSaleReturn {
     pub idempotency_key: String,
@@ -34,7 +35,7 @@ pub struct CreateSaleReturn {
     pub lines: Vec<ReturnLineIn>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReturnLineIn {
     pub sale_line_id: Uuid,

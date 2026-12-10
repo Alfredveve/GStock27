@@ -18,6 +18,10 @@ use crate::{
 };
 
 /// GET /api/v1/depots — Admin : tous ; autres : leurs dépôts.
+#[utoipa::path(
+    get, path = "/depots", tag = "depots", params(ListParams),
+    responses((status = 200, description = "Page de dépôts"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -27,6 +31,10 @@ pub async fn list(
 }
 
 /// GET /api/v1/depots/{id}
+#[utoipa::path(
+    get, path = "/depots/{id}", tag = "depots", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Dépôt"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -36,6 +44,10 @@ pub async fn get(
 }
 
 /// POST /api/v1/depots — Admin.
+#[utoipa::path(
+    post, path = "/depots", tag = "depots", request_body = CreateDepot,
+    responses((status = 201, description = "Dépôt créé"), (status = 409, description = "Code déjà pris"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -46,6 +58,10 @@ pub async fn create(
 }
 
 /// PATCH /api/v1/depots/{id} — Admin. `is_active: false` = désactivation (pas de suppression).
+#[utoipa::path(
+    patch, path = "/depots/{id}", tag = "depots", params(("id" = Uuid, Path)), request_body = UpdateDepot,
+    responses((status = 200, description = "Dépôt modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthUser,

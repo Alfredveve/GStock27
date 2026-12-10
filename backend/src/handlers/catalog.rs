@@ -22,6 +22,10 @@ use crate::{
 };
 
 /// GET /api/v1/categories
+#[utoipa::path(
+    get, path = "/categories", tag = "catalog", params(ListParams),
+    responses((status = 200, description = "Catégories"))
+)]
 pub async fn list_categories(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -31,6 +35,10 @@ pub async fn list_categories(
 }
 
 /// POST /api/v1/categories — Admin/Superuser.
+#[utoipa::path(
+    post, path = "/categories", tag = "catalog", request_body = CreateCategory,
+    responses((status = 201, description = "Catégorie créée"), (status = 409, description = "Nom déjà pris"))
+)]
 pub async fn create_category(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -43,6 +51,10 @@ pub async fn create_category(
 }
 
 /// PATCH /api/v1/categories/{id} — Admin/Superuser.
+#[utoipa::path(
+    patch, path = "/categories/{id}", tag = "catalog", params(("id" = Uuid, Path)), request_body = UpdateCategory,
+    responses((status = 200, description = "Catégorie modifiée"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update_category(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -53,6 +65,10 @@ pub async fn update_category(
 }
 
 /// GET /api/v1/products?search&category_id&active&updated_since&limit&offset
+#[utoipa::path(
+    get, path = "/products", tag = "catalog", params(ProductListParams),
+    responses((status = 200, description = "Produits"))
+)]
 pub async fn list_products(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -62,6 +78,10 @@ pub async fn list_products(
 }
 
 /// GET /api/v1/products/{id}
+#[utoipa::path(
+    get, path = "/products/{id}", tag = "catalog", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Produit et conditionnements"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get_product(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -71,6 +91,10 @@ pub async fn get_product(
 }
 
 /// POST /api/v1/products — Admin/Superuser.
+#[utoipa::path(
+    post, path = "/products", tag = "catalog", request_body = CreateProduct,
+    responses((status = 201, description = "Produit créé"), (status = 409, description = "SKU déjà pris"))
+)]
 pub async fn create_product(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -83,6 +107,10 @@ pub async fn create_product(
 }
 
 /// PATCH /api/v1/products/{id} — Admin/Superuser.
+#[utoipa::path(
+    patch, path = "/products/{id}", tag = "catalog", params(("id" = Uuid, Path)), request_body = UpdateProduct,
+    responses((status = 200, description = "Produit modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update_product(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -93,6 +121,10 @@ pub async fn update_product(
 }
 
 /// POST /api/v1/products/{id}/packagings — Admin/Superuser.
+#[utoipa::path(
+    post, path = "/products/{id}/packagings", tag = "catalog", params(("id" = Uuid, Path)), request_body = CreatePackaging,
+    responses((status = 201, description = "Conditionnement ajouté"))
+)]
 pub async fn add_packaging(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -106,6 +138,10 @@ pub async fn add_packaging(
 }
 
 /// PATCH /api/v1/products/{id}/packagings/{packaging_id} — Admin/Superuser.
+#[utoipa::path(
+    patch, path = "/products/{id}/packagings/{packaging_id}", tag = "catalog", params(("id" = Uuid, Path), ("packaging_id" = Uuid, Path)), request_body = UpdatePackaging,
+    responses((status = 200, description = "Conditionnement modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update_packaging(
     State(state): State<AppState>,
     auth: AuthUser,

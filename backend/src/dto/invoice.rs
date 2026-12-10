@@ -1,5 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::models::{
@@ -8,15 +10,16 @@ use crate::models::{
 };
 
 /// Émission : client de la vente, ou `customer_id` si la vente est anonyme.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct IssueInvoice {
     #[serde(default)]
     pub customer_id: Option<Uuid>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct InvoiceListParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,

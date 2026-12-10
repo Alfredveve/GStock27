@@ -22,6 +22,10 @@ use crate::{
 };
 
 /// GET /api/v1/customers?search&with_balance&updated_since&limit&offset
+#[utoipa::path(
+    get, path = "/customers", tag = "customers", params(CustomerListParams),
+    responses((status = 200, description = "Clients"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -31,6 +35,10 @@ pub async fn list(
 }
 
 /// POST /api/v1/customers — plafond de crédit non nul : Admin/Superuser.
+#[utoipa::path(
+    post, path = "/customers", tag = "customers", request_body = CreateCustomer,
+    responses((status = 201, description = "Client créé"), (status = 400, description = "Saisie invalide"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -41,6 +49,10 @@ pub async fn create(
 }
 
 /// GET /api/v1/customers/{id}
+#[utoipa::path(
+    get, path = "/customers/{id}", tag = "customers", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Client"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -50,6 +62,10 @@ pub async fn get(
 }
 
 /// PATCH /api/v1/customers/{id} — plafond / activation : Admin/Superuser, audités.
+#[utoipa::path(
+    patch, path = "/customers/{id}", tag = "customers", params(("id" = Uuid, Path)), request_body = UpdateCustomer,
+    responses((status = 200, description = "Client modifié"), (status = 404, description = "Introuvable"))
+)]
 pub async fn update(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -60,6 +76,10 @@ pub async fn update(
 }
 
 /// GET /api/v1/customers/{id}/ledger — grand livre, plus récent d'abord.
+#[utoipa::path(
+    get, path = "/customers/{id}/ledger", tag = "customers", params(("id" = Uuid, Path), LedgerParams),
+    responses((status = 200, description = "Grand livre client"))
+)]
 pub async fn ledger(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -70,6 +90,10 @@ pub async fn ledger(
 }
 
 /// POST /api/v1/customers/{id}/payments — règlement idempotent. 201 / 200 au rejeu.
+#[utoipa::path(
+    post, path = "/customers/{id}/payments", tag = "customers", params(("id" = Uuid, Path)), request_body = CustomerPayment,
+    responses((status = 201, description = "Règlement enregistré"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Montant supérieur au solde dû"))
+)]
 pub async fn pay(
     State(state): State<AppState>,
     auth: AuthUser,

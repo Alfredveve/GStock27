@@ -1,5 +1,7 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -9,13 +11,13 @@ use crate::{
 
 // ----------------------------- Catégories -----------------------------
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateCategory {
     pub name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateCategory {
     pub name: Option<String>,
@@ -24,8 +26,9 @@ pub struct UpdateCategory {
 
 // ----------------------------- Produits -----------------------------
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct ProductListParams {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
@@ -37,7 +40,7 @@ pub struct ProductListParams {
 }
 
 /// Unité de base (facteur 1) fournie à la création du produit.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BaseUnitInput {
     pub name: String,
@@ -48,7 +51,7 @@ pub struct BaseUnitInput {
     pub price_wholesale: Option<Decimal>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreatePackaging {
     pub name: String,
@@ -62,7 +65,7 @@ pub struct CreatePackaging {
     pub is_purchasable: Option<bool>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateProduct {
     pub sku: String,
@@ -77,7 +80,7 @@ pub struct CreateProduct {
     pub packagings: Vec<CreatePackaging>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateProduct {
     pub sku: Option<String>,
@@ -91,7 +94,7 @@ pub struct UpdateProduct {
 }
 
 /// `units_per_package` est immuable (le stock en dépend) : désactiver et recréer si besoin.
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdatePackaging {
     pub name: Option<String>,

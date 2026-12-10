@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -12,7 +14,7 @@ use crate::{
     },
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateSupplier {
     pub code: String,
@@ -22,7 +24,7 @@ pub struct CreateSupplier {
 }
 
 /// Mise à jour partielle ; `phone`/`address` : chaîne vide = effacer.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateSupplier {
     pub code: Option<String>,
@@ -32,8 +34,9 @@ pub struct UpdateSupplier {
     pub is_active: Option<bool>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct SupplierListParams {
     pub search: Option<String>,
     #[serde(default)]
@@ -44,7 +47,7 @@ pub struct SupplierListParams {
 }
 
 /// Paiement fournisseur (à l'achat ou ultérieur). `credit` interdit.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PaymentIn {
     pub method: PaymentMethod,
@@ -54,7 +57,7 @@ pub struct PaymentIn {
 }
 
 /// Règlement fournisseur ultérieur (≤ solde dû). Idempotent.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SupplierPayment {
     pub idempotency_key: String,
@@ -66,7 +69,7 @@ pub struct SupplierPayment {
 }
 
 /// Achat réceptionné : entrée en stock au coût saisi, dette fournisseur pour le reste à payer.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreatePurchase {
     pub idempotency_key: String,
@@ -81,7 +84,7 @@ pub struct CreatePurchase {
     pub containers_returned: Vec<ContainerOpLine>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreatePurchaseLine {
     pub packaging_id: Uuid,
@@ -91,8 +94,9 @@ pub struct CreatePurchaseLine {
     pub unit_cost: Decimal,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct PurchaseListParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,

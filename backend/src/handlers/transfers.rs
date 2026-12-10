@@ -20,6 +20,10 @@ use crate::{
 };
 
 /// GET /api/v1/depots/{id}/transfers?direction=outgoing|incoming&from&to&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/transfers", tag = "stock", params(("id" = Uuid, Path), TransferListParams),
+    responses((status = 200, description = "Transferts"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -30,6 +34,10 @@ pub async fn list(
 }
 
 /// POST /api/v1/depots/{id}/transfers — Admin/Superuser, accès aux deux dépôts. 201 / 200 au rejeu.
+#[utoipa::path(
+    post, path = "/depots/{id}/transfers", tag = "stock", params(("id" = Uuid, Path)), request_body = CreateTransfer,
+    responses((status = 201, description = "Transfert effectué"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Stock insuffisant"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -46,6 +54,10 @@ pub async fn create(
 }
 
 /// GET /api/v1/transfers/{id}
+#[utoipa::path(
+    get, path = "/transfers/{id}", tag = "stock", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Transfert"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,

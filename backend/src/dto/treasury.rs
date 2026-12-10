@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -8,7 +10,7 @@ use crate::{
     models::treasury::TreasuryAccount,
 };
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateBankAccount {
     pub name: String,
@@ -17,7 +19,7 @@ pub struct CreateBankAccount {
 }
 
 /// Correctif minimal ; `null` vide les champs facultatifs.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateAccount {
     pub name: Option<String>,
@@ -28,7 +30,7 @@ pub struct UpdateAccount {
     pub is_active: Option<bool>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryKind {
     BankIn,
@@ -37,7 +39,7 @@ pub enum EntryKind {
 }
 
 /// Opération manuelle : banque (montant > 0) ou ajustement (montant signé ≠ 0).
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ManualEntry {
     pub idempotency_key: String,
@@ -48,7 +50,7 @@ pub struct ManualEntry {
     pub reason: String,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateTransfer {
     pub idempotency_key: String,
@@ -67,8 +69,9 @@ pub struct TransferResponse {
     pub to: TreasuryAccount,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct MovementParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,

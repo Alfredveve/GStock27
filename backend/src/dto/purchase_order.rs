@@ -1,6 +1,8 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -9,7 +11,7 @@ use crate::{
 };
 
 /// Commande fournisseur : aucun effet stock / caisse / dette avant réception.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreatePurchaseOrder {
     pub idempotency_key: String,
@@ -20,7 +22,7 @@ pub struct CreatePurchaseOrder {
     pub lines: Vec<CreatePurchaseOrderLine>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreatePurchaseOrderLine {
     pub packaging_id: Uuid,
@@ -31,7 +33,7 @@ pub struct CreatePurchaseOrderLine {
 }
 
 /// Réception (partielle ou totale) : crée un achat normal lié à la commande.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReceivePurchaseOrder {
     pub idempotency_key: String,
@@ -44,7 +46,7 @@ pub struct ReceivePurchaseOrder {
     pub containers_returned: Vec<ContainerOpLine>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReceiveLine {
     pub order_line_id: Uuid,
@@ -55,13 +57,13 @@ pub struct ReceiveLine {
     pub unit_cost: Decimal,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ClosePurchaseOrder {
     pub reason: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OrderStatusParam {
     /// En cours : `open` ou `partially_received`.
@@ -86,8 +88,9 @@ impl OrderStatusParam {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct PurchaseOrderListParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,

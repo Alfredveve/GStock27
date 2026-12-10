@@ -19,6 +19,10 @@ use crate::{
 };
 
 /// PUT /api/v1/users/{id}/commission-rate — Admin, audité.
+#[utoipa::path(
+    put, path = "/users/{id}/commission-rate", tag = "commissions", params(("id" = Uuid, Path)), request_body = SetCommissionRate,
+    responses((status = 200, description = "Taux enregistré"), (status = 400, description = "Taux invalide"))
+)]
 pub async fn set_rate(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -29,6 +33,10 @@ pub async fn set_rate(
 }
 
 /// GET /api/v1/users/{id}/commission-rates — Admin ou l'utilisateur lui-même.
+#[utoipa::path(
+    get, path = "/users/{id}/commission-rates", tag = "commissions", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Historique des taux"))
+)]
 pub async fn rates(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -38,6 +46,10 @@ pub async fn rates(
 }
 
 /// GET /api/v1/depots/{id}/commissions?month=YYYY-MM — Admin/Superuser.
+#[utoipa::path(
+    get, path = "/depots/{id}/commissions", tag = "commissions", params(("id" = Uuid, Path), MonthParams),
+    responses((status = 200, description = "Commissions du mois par vendeur"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -48,6 +60,10 @@ pub async fn list(
 }
 
 /// GET /api/v1/depots/{id}/commissions/{seller_id}?month=YYYY-MM — Admin/Superuser ou le vendeur.
+#[utoipa::path(
+    get, path = "/depots/{id}/commissions/{seller_id}", tag = "commissions", params(("id" = Uuid, Path), ("seller_id" = Uuid, Path), MonthParams),
+    responses((status = 200, description = "Relevé du vendeur"))
+)]
 pub async fn statement(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -60,6 +76,10 @@ pub async fn statement(
 }
 
 /// POST /api/v1/depots/{id}/commissions/{seller_id}/payouts — versement en espèces, idempotent.
+#[utoipa::path(
+    post, path = "/depots/{id}/commissions/{seller_id}/payouts", tag = "commissions", params(("id" = Uuid, Path), ("seller_id" = Uuid, Path)), request_body = PayCommission,
+    responses((status = 201, description = "Versement enregistré"), (status = 200, description = "Rejeu idempotent"), (status = 409, description = "Déjà versé ou montant changé"))
+)]
 pub async fn pay(
     State(state): State<AppState>,
     auth: AuthUser,

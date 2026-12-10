@@ -20,6 +20,10 @@ use crate::{
 };
 
 /// GET /api/v1/depots/{id}/credit-notes?q&customer_id&from&to&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/credit-notes", tag = "invoices", params(("id" = Uuid, Path), CreditNoteListParams),
+    responses((status = 200, description = "Avoirs"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -30,6 +34,10 @@ pub async fn list(
 }
 
 /// GET /api/v1/credit-notes/{id}
+#[utoipa::path(
+    get, path = "/credit-notes/{id}", tag = "invoices", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Avoir"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -39,6 +47,10 @@ pub async fn get(
 }
 
 /// GET /api/v1/credit-notes/{id}/pdf — pièce jointe A4.
+#[utoipa::path(
+    get, path = "/credit-notes/{id}/pdf", tag = "invoices", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "PDF de l'avoir", content_type = "application/pdf"), (status = 404, description = "Introuvable"))
+)]
 pub async fn pdf(
     State(state): State<AppState>,
     auth: AuthUser,

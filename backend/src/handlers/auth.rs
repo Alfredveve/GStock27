@@ -13,6 +13,10 @@ use crate::{
 };
 
 /// POST /api/v1/auth/login
+#[utoipa::path(
+    post, path = "/auth/login", tag = "auth", security(()), request_body = LoginRequest,
+    responses((status = 200, description = "Jeton JWT"), (status = 401, description = "Identifiants invalides"), (status = 403, description = "Compte inactif ou en attente"))
+)]
 pub async fn login(
     State(state): State<AppState>,
     AppJson(req): AppJson<LoginRequest>,
@@ -21,6 +25,10 @@ pub async fn login(
 }
 
 /// POST /api/v1/auth/password — changer son propre mot de passe (aussi le temporaire).
+#[utoipa::path(
+    post, path = "/auth/password", tag = "auth", request_body = ChangePassword,
+    responses((status = 204, description = "Mot de passe changé"), (status = 400, description = "Mot de passe invalide"), (status = 401, description = "Non authentifié"))
+)]
 pub async fn change_password(
     State(state): State<AppState>,
     SessionUser(auth): SessionUser,
@@ -31,6 +39,10 @@ pub async fn change_password(
 }
 
 /// GET /api/v1/auth/me
+#[utoipa::path(
+    get, path = "/auth/me", tag = "auth",
+    responses((status = 200, description = "Utilisateur courant"), (status = 401, description = "Non authentifié"))
+)]
 pub async fn me(
     State(state): State<AppState>,
     SessionUser(auth): SessionUser,

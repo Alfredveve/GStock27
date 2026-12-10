@@ -1,10 +1,12 @@
 use rust_decimal::Decimal;
 use serde::Deserialize;
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{dto::common::money, models::sale::PaymentMethod};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateCustomer {
     pub code: String,
@@ -17,7 +19,7 @@ pub struct CreateCustomer {
 }
 
 /// Mise à jour partielle ; `phone`/`address` : chaîne vide = effacer.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateCustomer {
     pub code: Option<String>,
@@ -29,8 +31,9 @@ pub struct UpdateCustomer {
     pub is_active: Option<bool>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct CustomerListParams {
     /// Nom/code (contient) ou téléphone exact.
     pub search: Option<String>,
@@ -43,7 +46,7 @@ pub struct CustomerListParams {
 }
 
 /// Règlement client (réduit la créance, plafonné au solde dû). Idempotent.
-#[derive(Debug, Deserialize, serde::Serialize)]
+#[derive(Debug, Deserialize, serde::Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CustomerPayment {
     pub idempotency_key: String,
@@ -54,8 +57,9 @@ pub struct CustomerPayment {
     pub reference: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct LedgerParams {
     pub limit: Option<i64>,
     pub offset: Option<i64>,

@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
@@ -11,7 +13,7 @@ use crate::{
 };
 
 /// Vente POS comptant. Idempotente par `idempotency_key` (rejeu offline).
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateSale {
     pub idempotency_key: String,
@@ -33,7 +35,7 @@ fn default_price_type() -> PriceType {
     PriceType::Retail
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateSaleLine {
     pub packaging_id: Uuid,
@@ -43,7 +45,7 @@ pub struct CreateSaleLine {
     pub discount: Option<Decimal>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreatePayment {
     pub method: PaymentMethod,
@@ -52,8 +54,9 @@ pub struct CreatePayment {
     pub reference: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct SaleListParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
@@ -65,7 +68,7 @@ pub struct SaleListParams {
     pub offset: Option<i64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SaleStatusParam {
     Completed,
@@ -92,7 +95,7 @@ pub struct SaleResponse {
     pub containers: Vec<SaleContainer>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CancelSale {
     pub reason: String,

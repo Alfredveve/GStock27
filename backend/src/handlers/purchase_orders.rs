@@ -32,6 +32,10 @@ fn created_or_replayed(created: bool, body: Value) -> (StatusCode, Json<Value>) 
 }
 
 /// GET /api/v1/depots/{id}/purchase-orders?status&supplier_id&q&from&to&limit&offset
+#[utoipa::path(
+    get, path = "/depots/{id}/purchase-orders", tag = "purchases", params(("id" = Uuid, Path), PurchaseOrderListParams),
+    responses((status = 200, description = "Commandes fournisseurs"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -42,6 +46,10 @@ pub async fn list(
 }
 
 /// POST /api/v1/depots/{id}/purchase-orders — Admin/Superuser, idempotent. 201 / 200 au rejeu.
+#[utoipa::path(
+    post, path = "/depots/{id}/purchase-orders", tag = "purchases", params(("id" = Uuid, Path)), request_body = CreatePurchaseOrder,
+    responses((status = 201, description = "Commande créée"), (status = 200, description = "Rejeu idempotent"))
+)]
 pub async fn create(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -53,6 +61,10 @@ pub async fn create(
 }
 
 /// GET /api/v1/purchase-orders/{id}
+#[utoipa::path(
+    get, path = "/purchase-orders/{id}", tag = "purchases", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Commande"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -62,6 +74,10 @@ pub async fn get(
 }
 
 /// POST /api/v1/purchase-orders/{id}/receive — réception (achat lié), idempotente. 201 / 200 au rejeu.
+#[utoipa::path(
+    post, path = "/purchase-orders/{id}/receive", tag = "purchases", params(("id" = Uuid, Path)), request_body = ReceivePurchaseOrder,
+    responses((status = 201, description = "Réception enregistrée (achat)"), (status = 200, description = "Rejeu idempotent"), (status = 409, description = "Commande non réceptionnable"))
+)]
 pub async fn receive(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -73,6 +89,10 @@ pub async fn receive(
 }
 
 /// POST /api/v1/purchase-orders/{id}/close — solde (reliquat abandonné), motif, audité.
+#[utoipa::path(
+    post, path = "/purchase-orders/{id}/close", tag = "purchases", params(("id" = Uuid, Path)), request_body = ClosePurchaseOrder,
+    responses((status = 200, description = "Commande soldée"), (status = 409, description = "Statut incompatible"))
+)]
 pub async fn close(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -85,6 +105,10 @@ pub async fn close(
 }
 
 /// POST /api/v1/purchase-orders/{id}/cancel — annulation (rien reçu), motif, auditée.
+#[utoipa::path(
+    post, path = "/purchase-orders/{id}/cancel", tag = "purchases", params(("id" = Uuid, Path)), request_body = ClosePurchaseOrder,
+    responses((status = 200, description = "Commande annulée"), (status = 409, description = "Statut incompatible"))
+)]
 pub async fn cancel(
     State(state): State<AppState>,
     auth: AuthUser,

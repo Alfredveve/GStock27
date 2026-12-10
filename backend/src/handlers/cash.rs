@@ -19,6 +19,10 @@ use crate::{
 };
 
 /// POST /api/v1/depots/{id}/cash-sessions — ouvre la session de l'utilisateur courant.
+#[utoipa::path(
+    post, path = "/depots/{id}/cash-sessions", tag = "cash", params(("id" = Uuid, Path)), request_body = OpenSession,
+    responses((status = 201, description = "Caisse ouverte"), (status = 409, description = "Session déjà ouverte"))
+)]
 pub async fn open(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -30,6 +34,10 @@ pub async fn open(
 }
 
 /// GET /api/v1/depots/{id}/cash-sessions?user_id&status — Staff : ses sessions uniquement.
+#[utoipa::path(
+    get, path = "/depots/{id}/cash-sessions", tag = "cash", params(("id" = Uuid, Path), SessionListParams),
+    responses((status = 200, description = "Sessions de caisse"))
+)]
 pub async fn list(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -40,6 +48,10 @@ pub async fn list(
 }
 
 /// GET /api/v1/cash-sessions/current — session ouverte de l'utilisateur courant.
+#[utoipa::path(
+    get, path = "/cash-sessions/current", tag = "cash",
+    responses((status = 200, description = "Session ouverte de l'utilisateur"), (status = 404, description = "Aucune session ouverte"))
+)]
 pub async fn current(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -48,6 +60,10 @@ pub async fn current(
 }
 
 /// GET /api/v1/cash-sessions/{id}
+#[utoipa::path(
+    get, path = "/cash-sessions/{id}", tag = "cash", params(("id" = Uuid, Path)),
+    responses((status = 200, description = "Session et mouvements"), (status = 404, description = "Introuvable"))
+)]
 pub async fn get(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -57,6 +73,10 @@ pub async fn get(
 }
 
 /// POST /api/v1/cash-sessions/{id}/movements — apport/retrait, motif obligatoire, audité.
+#[utoipa::path(
+    post, path = "/cash-sessions/{id}/movements", tag = "cash", params(("id" = Uuid, Path)), request_body = ManualMovement,
+    responses((status = 200, description = "Apport ou retrait enregistré"), (status = 400, description = "Espèces insuffisantes ou saisie invalide"))
+)]
 pub async fn add_movement(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -67,6 +87,10 @@ pub async fn add_movement(
 }
 
 /// POST /api/v1/cash-sessions/{id}/close — comptage, écart calculé et audité.
+#[utoipa::path(
+    post, path = "/cash-sessions/{id}/close", tag = "cash", params(("id" = Uuid, Path)), request_body = CloseSession,
+    responses((status = 200, description = "Caisse clôturée"), (status = 409, description = "Session déjà clôturée"))
+)]
 pub async fn close(
     State(state): State<AppState>,
     auth: AuthUser,

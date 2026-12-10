@@ -2,20 +2,23 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use utoipa::IntoParams;
+use utoipa::ToSchema;
 
 use crate::models::report::TopProduct;
 
 /// Période `[from, to[`. Défauts : tableau de bord = jour courant (fuseau `tz`) ;
 /// rapports = 30 derniers jours. `tz` : nom IANA (défaut UTC).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct PeriodParams {
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub tz: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SalesGroupBy {
     Day,
@@ -23,8 +26,9 @@ pub enum SalesGroupBy {
     Seller,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct SalesReportParams {
     pub group_by: SalesGroupBy,
     pub from: Option<DateTime<Utc>>,
@@ -127,15 +131,16 @@ pub struct SalesReportTotals {
     pub returns: Decimal,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFormatParam {
     Xlsx,
     Pdf,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct SalesExportParams {
     pub format: ExportFormatParam,
     pub group_by: SalesGroupBy,
@@ -144,8 +149,9 @@ pub struct SalesExportParams {
     pub tz: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
 pub struct StockExportParams {
     pub format: ExportFormatParam,
     /// Uniquement les produits sous (ou au) seuil d'alerte.
