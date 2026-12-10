@@ -490,12 +490,14 @@ pub async fn close(
     let expected = repo::balance(&mut tx, id).await?;
     repo::close(&mut tx, id, auth.id(), expected, counted, note.as_deref()).await?;
     let difference = counted - expected;
-    // Les espèces comptées retournent au coffre (l'écart reste porté par la caisse).
-    if !counted.is_zero() {
+    // Retour au coffre : le compté, plafonné à l'attendu (un excédent déclaré n'est jamais
+    // crédité ; l'écart reste porté par la caisse).
+    let to_safe = counted.min(expected);
+    if to_safe > Decimal::ZERO {
         treasury_service::post_safe(
             &mut tx,
             s.depot_id,
-            safe_entry(MovementType::SessionClose, counted, id, auth.id(), None),
+            safe_entry(MovementType::SessionClose, to_safe, id, auth.id(), None),
         )
         .await?;
     }

@@ -319,6 +319,40 @@ async fn treasury_cash_flow(db: PgPool) -> R {
     Ok(())
 }
 
+/// Excédent déclaré à la clôture : le coffre ne reçoit que l'attendu, l'écart reste sur la caisse.
+#[sqlx::test]
+async fn treasury_close_surplus_not_credited(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let d1 = depot(&c, &admin, "D1").await?;
+    c.fund_safe(d1, "10000").await?;
+    let (st, s) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{d1}/cash-sessions"),
+            &admin,
+            Some(json!({"opening_float": "2000"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{s}");
+    assert_eq!(bal(&c, &admin, d1).await?, json!("8000"));
+    let sid = s["id"].as_str().unwrap_or_default().to_string();
+
+    // Attendu 2 000, déclaré 9 999 999 : le coffre ne reçoit que 2 000.
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/cash-sessions/{sid}/close"),
+            &admin,
+            Some(json!({"counted_cash": "9999999", "note": "excédent"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(bal(&c, &admin, d1).await?, json!("10000"));
+    assert_eq!(r["difference"], json!("9997999"), "{r}");
+    Ok(())
+}
+
 #[sqlx::test]
 async fn treasury_transfers(db: PgPool) -> R {
     let c = Ctx::new(db)?;
