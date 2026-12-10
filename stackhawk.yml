@@ -1,13 +1,51 @@
 # HawkScan (DAST) — API GStock27 (/api/v1), backend lancé localement (`cd backend && cargo run`).
-# Exécution : définir HAWK_APP_ID, SCAN_USERNAME, SCAN_PASSWORD puis `hawk scan stackhawk.yml`.
-# Cibler une base dédiée au scan : le scan crée/modifie des données (ventes, stock, caisse...).
+# Base dédiée (gstock27_scan) et instance sur 8082 : variables dans backend/.env.scan.
+#   1. cd backend && set -a && . ./.env.scan && set +a && cargo run       (instance de scan)
+#   2. python backend/scripts/seed_scan.py                                 (base vide : amorçage)
+#   3. set -a && . backend/.env.scan && set +a && hawk scan stackhawk.yml
+# Le scan crée/modifie des données (ventes, stock, caisse...) : jamais sur la base de travail.
 app:
-  applicationId: ${HAWK_APP_ID}
+  applicationId: ${HAWK_APP_ID:ec0ba38d-1e62-46a2-9d8d-bf48d6362fe7}
   env: ${APP_ENV:Development}
   host: ${APP_HOST:http://localhost:8081}
   # Spécification générée par le code (utoipa) : `cargo run --bin openapi > openapi.json`.
   openApiConf:
     filePath: backend/openapi.json
+    # Valeurs conformes au format (uuid, date-time...) au lieu du nom du paramètre.
+    fakerEnabled: true
+    # Ressources réelles (SCAN_*_ID écrits dans backend/.env.scan par scripts/seed_scan.py).
+    # `id` est scopé par ressource ; DELETE ne reçoit pas ces valeurs (défaut).
+    customVariables:
+      - { field: id, path: "^/api/v1/depots/[^/]+(/.*)?$", values: ["${SCAN_DEPOT_ID}"] }
+      - { field: id, path: "^/api/v1/users/", values: ["${SCAN_USER_ID}"] }
+      - { field: id, path: "^/api/v1/products/", values: ["${SCAN_PRODUCT_ID}"] }
+      - { field: id, path: "^/api/v1/categories/", values: ["${SCAN_CATEGORY_ID}"] }
+      - { field: id, path: "^/api/v1/customers/", values: ["${SCAN_CUSTOMER_ID}"] }
+      - { field: id, path: "^/api/v1/suppliers/", values: ["${SCAN_SUPPLIER_ID}"] }
+      - { field: id, path: "^/api/v1/sales/", values: ["${SCAN_SALE_ID}"] }
+      - { field: id, path: "^/api/v1/quotes/", values: ["${SCAN_QUOTE_ID}"] }
+      - { field: id, path: "^/api/v1/invoices/", values: ["${SCAN_INVOICE_ID}"] }
+      - { field: id, path: "^/api/v1/credit-notes/", values: ["${SCAN_CREDIT_NOTE_ID}"] }
+      - { field: id, path: "^/api/v1/purchases/", values: ["${SCAN_PURCHASE_ID}"] }
+      - { field: id, path: "^/api/v1/purchase-orders/", values: ["${SCAN_PURCHASE_ORDER_ID}"] }
+      - { field: id, path: "^/api/v1/transfers/", values: ["${SCAN_TRANSFER_ID}"] }
+      - { field: id, path: "^/api/v1/inventories/", values: ["${SCAN_INVENTORY_ID}"] }
+      - { field: id, path: "^/api/v1/containers/", values: ["${SCAN_CONTAINER_ID}"] }
+      - { field: id, path: "^/api/v1/cash-sessions/", values: ["${SCAN_CASH_SESSION_ID}"] }
+      - { field: id, path: "^/api/v1/treasury/accounts/", values: ["${SCAN_SAFE_ID}"] }
+      - { field: id, path: "^/api/v1/expense-categories/", values: ["${SCAN_EXPENSE_CATEGORY_ID}"] }
+      - { field: id, path: "^/api/v1/expenses/", values: ["${SCAN_EXPENSE_ID}"] }
+      - { field: id, path: "^/api/v1/password-reset-requests/", values: ["${SCAN_RESET_REQUEST_ID}"] }
+      - { field: seller_id, values: ["${SCAN_ADMIN_ID}"] }
+      - { field: packaging_id, values: ["${SCAN_PACKAGING_ID}"] }
+      - { field: product_id, values: ["${SCAN_PRODUCT_ID}"] }
+      - { field: depot_id, values: ["${SCAN_DEPOT_ID}"] }
+      - { field: dest_depot_id, values: ["${SCAN_DEPOT2_ID}"] }
+      - { field: customer_id, values: ["${SCAN_CUSTOMER_ID}"] }
+      - { field: supplier_id, values: ["${SCAN_SUPPLIER_ID}"] }
+      - { field: category_id, values: ["${SCAN_CATEGORY_ID}"] }
+      - { field: container_id, values: ["${SCAN_CONTAINER_ID}"] }
+      - { field: user_id, values: ["${SCAN_USER_ID}"] }
   authentication:
     usernamePassword:
       type: JSON
@@ -34,6 +72,8 @@ app:
     - "/api/v1/users/[^/]+/password"
 
 tags:
+  - name: git_origin
+    value: alfredveve/gstock27
   - name: _STACKHAWK_AGENT
     value: ${HAWK_AGENT:none}
   - name: _STACKHAWK_GIT_COMMIT_SHA
