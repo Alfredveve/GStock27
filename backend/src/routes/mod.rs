@@ -1,8 +1,9 @@
 use axum::{
     Router,
+    http::{HeaderValue, header},
     routing::{get, patch, post, put},
 };
-use tower_http::trace::TraceLayer;
+use tower_http::{set_header::SetResponseHeaderLayer, trace::TraceLayer};
 
 use crate::{errors::AppError, handlers, state::AppState};
 
@@ -275,6 +276,11 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .nest("/api/v1", v1)
         .fallback(|| async { AppError::NotFound("route introuvable".into()) })
+        // Réponses JSON / pièces jointes : pas d'interprétation du type par le navigateur.
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

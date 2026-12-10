@@ -68,3 +68,40 @@ async fn me_with_invalid_token_is_401() -> TestResult {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     Ok(())
 }
+
+/// PostgreSQL refuse l'octet 0x00 dans le texte : rejeté en 400 avant toute requête SQL.
+#[tokio::test]
+async fn nul_byte_in_json_is_400() -> TestResult {
+    let req = Request::post("/api/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(r#"{"username":"a\u0000b","password":"x"}"#))?;
+    let (status, body) = send(req).await?;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"]["code"], "BAD_REQUEST");
+    Ok(())
+}
+
+#[tokio::test]
+async fn nul_byte_in_query_is_400() -> TestResult {
+    use axum::extract::FromRequestParts;
+    use gstock27_backend::{dto::common::ListParams, extract::AppQuery};
+
+    let (mut parts, _) = Request::get("/x?limit=1&q=a%00b")
+        .body(Body::empty())?
+        .into_parts();
+    let res = AppQuery::<ListParams>::from_request_parts(&mut parts, &()).await;
+    assert!(res.is_err(), "NUL accepté dans la requête");
+    Ok(())
+}
+
+#[tokio::test]
+async fn responses_carry_nosniff_header() -> TestResult {
+    let res = routes::router(unreachable_state()?)
+        .oneshot(Request::get("/api/v1/nope").body(Body::empty())?)
+        .await?;
+    assert_eq!(
+        res.headers().get(header::X_CONTENT_TYPE_OPTIONS),
+        Some(&header::HeaderValue::from_static("nosniff"))
+    );
+    Ok(())
+}
