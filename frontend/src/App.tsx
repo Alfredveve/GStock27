@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { AccountPage } from './pages/AccountPage'
+import { RejectedSalesPage } from './features/offline/RejectedSales'
 import { AdminPage } from './pages/AdminPage'
 import { AuditPage } from './pages/AuditPage'
 import { CommissionsPage } from './pages/CommissionsPage'
@@ -110,6 +111,7 @@ const router = createBrowserRouter([
           { path: 'catalog', element: <ManagerOnly><CatalogPage /></ManagerOnly> },
           { path: 'catalog/:id', element: <ManagerOnly><ProductPage /></ManagerOnly> },
           { path: 'account', element: <AccountPage /> },
+          { path: 'offline/rejected', element: <RejectedSalesPage /> },
           { path: 'audit', element: <ManagerOnly><AuditPage /></ManagerOnly> },
           { path: 'treasury', element: <ManagerOnly><TreasuryPage /></ManagerOnly> },
           { path: 'expenses/:id', element: <ManagerOnly><ExpensePage /></ManagerOnly> },

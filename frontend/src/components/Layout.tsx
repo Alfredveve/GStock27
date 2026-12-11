@@ -26,6 +26,11 @@ import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useDepots, useMe, useResetRequests, useUsers } from '../api/queries'
+import { getDevice } from '../features/offline/device'
+import { pendingBlockReason } from '../features/offline/guards'
+import { OfflineStatus } from '../features/offline/OfflineStatus'
+import { clearUserData } from '../features/offline/outbox'
+import { useOffline, useOfflineEngine } from '../features/offline/useOffline'
 import { useCart } from '../features/pos/cart'
 import { isAdmin, isManager, useAuth } from '../stores/auth'
 
@@ -176,6 +181,7 @@ function DepotSelect({ variant }: { variant: 'panel' | 'compact' }) {
   const user = useAuth((s) => s.user)
   const depotId = useAuth((s) => s.depotId)
   const setDepot = useAuth((s) => s.setDepot)
+  const blocked = pendingBlockReason(useOffline().pending)
   const allowed = (depots ?? []).filter(
     (d) => !user || user.depot_ids.length === 0 || user.depot_ids.includes(d.id),
   )
@@ -188,7 +194,7 @@ function DepotSelect({ variant }: { variant: 'panel' | 'compact' }) {
   if (allowed.length === 0) return null
   const single = allowed.length === 1
   return (
-    <Select.Root value={depotId ?? ''} onValueChange={setDepot} disabled={single}>
+    <Select.Root value={depotId ?? ''} onValueChange={setDepot} disabled={single || blocked !== null}>
       <Select.Trigger
         aria-label={current ? `Dépôt : ${current.code} — ${current.name}` : 'Dépôt'}
         className={clsx(
@@ -250,7 +256,9 @@ function UserMenu({ variant }: { variant: 'panel' | 'compact' }) {
   const logout = useAuth((s) => s.logout)
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const blocked = pendingBlockReason(useOffline().pending)
   if (!user) return null
+  const cashier = getDevice().isCashier
   const avatar = (
     <span
       className={clsx(
@@ -303,16 +311,22 @@ function UserMenu({ variant }: { variant: 'panel' | 'compact' }) {
             Mon compte
           </DropdownMenu.Item>
           <DropdownMenu.Item
+            disabled={blocked !== null}
             onSelect={() => {
-              logout()
-              useCart.getState().clear()
-              qc.clear()
+              // File vide : on efface aussi l'instantané local (noms et téléphones clients).
+              void clearUserData(user.id).then((cleared) => {
+                if (!cleared) return
+                logout()
+                useCart.getState().clear()
+                qc.clear()
+              })
             }}
-            className={clsx(menuItem, 'data-highlighted:bg-red-50 data-highlighted:text-red-700')}
+            className={clsx(menuItem, 'data-highlighted:bg-red-50 data-highlighted:text-red-700 data-disabled:opacity-50')}
           >
             <LogOut className="size-4" aria-hidden />
-            Se déconnecter
+            {cashier ? 'Fin de service' : 'Se déconnecter'}
           </DropdownMenu.Item>
+          {blocked && <p className="px-3 pb-2 text-xs text-amber-700">{blocked} : reconnectez-vous au réseau.</p>}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -375,6 +389,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
 
 export function Layout() {
   useMe() // rafraîchit rôle et dépôts autorisés
+  useOfflineEngine() // envoi des ventes hors ligne et instantané de la caisse
   const nav = useNav()
   return (
     <div className="flex h-full flex-col md:flex-row">
@@ -389,6 +404,7 @@ export function Layout() {
         </header>
         <main className="flex-1 overflow-y-auto p-3 pb-24 md:px-8 md:py-7">
           <div className="mx-auto w-full max-w-7xl">
+            <OfflineStatus className="mb-3 justify-end print:hidden" />
             <Outlet />
           </div>
         </main>

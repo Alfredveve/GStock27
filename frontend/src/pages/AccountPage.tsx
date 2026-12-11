@@ -2,7 +2,8 @@ import { Card } from '../components/ui'
 import { ROLE_LABEL } from '../features/admin/admin'
 import { PasswordForm } from '../features/account/PasswordForm'
 import { MyCommissions } from '../features/commissions/MyCommissions'
-import { useAuth } from '../stores/auth'
+import { CashierDeviceForm } from '../features/offline/CashierDeviceForm'
+import { isManager, useAuth } from '../stores/auth'
 
 export function AccountPage() {
   const user = useAuth((s) => s.user)
@@ -19,6 +20,11 @@ export function AccountPage() {
       <Card title="Mes commissions">
         <MyCommissions />
       </Card>
+      {isManager(user) && (
+        <Card title="Poste de caisse (cet appareil)">
+          <CashierDeviceForm />
+        </Card>
+      )}
       <Card title="Changer mon mot de passe">
         <PasswordForm />
       </Card>

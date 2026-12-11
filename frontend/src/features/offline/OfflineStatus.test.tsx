@@ -1,0 +1,48 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { pendingBlockReason } from './guards'
+import { OfflineStatus } from './OfflineStatus'
+import { useOfflineStatus } from './useOffline'
+
+beforeEach(() => {
+  useOfflineStatus.setState({ online: true, syncing: false, pending: 0, rejected: 0, lastShortages: [] })
+})
+
+afterEach(cleanup)
+
+const show = () =>
+  render(
+    <MemoryRouter>
+      <OfflineStatus />
+    </MemoryRouter>,
+  )
+
+describe('OfflineStatus', () => {
+  it('status_shows_pending_count', () => {
+    useOfflineStatus.setState({ online: false, pending: 2 })
+    show()
+    expect(screen.getByText('Hors ligne — 2 ventes en attente')).toBeInTheDocument()
+  })
+
+  it('shows online and syncing states', () => {
+    show()
+    expect(screen.getByText('En ligne')).toBeInTheDocument()
+    cleanup()
+    useOfflineStatus.setState({ syncing: true, pending: 1 })
+    show()
+    expect(screen.getByText('Synchronisation…')).toBeInTheDocument()
+  })
+
+  it('links rejected sales to process', () => {
+    useOfflineStatus.setState({ rejected: 3 })
+    show()
+    expect(screen.getByRole('link', { name: '3 ventes à traiter' })).toBeInTheDocument()
+  })
+
+  it('logout_blocked_while_pending', () => {
+    expect(pendingBlockReason(0)).toBeNull()
+    expect(pendingBlockReason(1)).toBe("1 vente en attente d'envoi")
+    expect(pendingBlockReason(4)).toBe("4 ventes en attente d'envoi")
+  })
+})

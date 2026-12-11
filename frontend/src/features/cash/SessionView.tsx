@@ -10,11 +10,14 @@ import { CloseForm } from './CloseForm'
 import { DifferenceBadge } from './DifferenceBadge'
 import { MovementForm } from './MovementForm'
 import { MOVEMENT_LABEL, summarize } from './summary'
+import { pendingBlockReason } from '../offline/guards'
+import { useOffline } from '../offline/useOffline'
 
 type Action = 'cash_in' | 'cash_out' | 'close' | null
 
 export function SessionView({ session, owner }: { session: CashSession; owner?: string }) {
   const [action, setAction] = useState<Action>(null)
+  const closeBlocked = pendingBlockReason(useOffline().pending)
   const navigate = useNavigate()
   const open = session.status === 'open'
   const rows = summarize(session.movements)
@@ -40,9 +43,10 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
             <Button variant="secondary" onClick={() => setAction('cash_out')}>
               <ArrowUpFromLine className="size-4" aria-hidden /> Retrait
             </Button>
-            <Button onClick={() => setAction('close')}>
+            <Button onClick={() => setAction('close')} disabled={closeBlocked !== null} title={closeBlocked ?? undefined}>
               <Lock className="size-4" aria-hidden /> Clôturer
             </Button>
+            {closeBlocked && <p className="w-full text-sm text-amber-700">{closeBlocked} : clôture impossible.</p>}
           </div>
         ) : (
           <Button variant="secondary" onClick={() => window.print()} className="print:hidden">

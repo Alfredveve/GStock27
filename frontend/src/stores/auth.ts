@@ -1,6 +1,21 @@
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { type StateStorage, createJSONStorage, persist } from 'zustand/middleware'
 import type { Me } from '../api/types'
+import { getDevice, setCashierDevice } from '../features/offline/device'
+
+const KEY = 'gstock27-auth'
+
+/**
+ * Poste de caisse déclaré : session en localStorage (survit au redémarrage jusqu'à
+ * l'expiration du jeton) ; autres appareils : sessionStorage (disparaît avec l'onglet).
+ * Choix relu à chaque accès : déclarer/retirer le poste prend effet immédiatement.
+ */
+const sessionStore = (): Storage => (getDevice().isCashier ? localStorage : sessionStorage)
+const deviceStorage: StateStorage = {
+  getItem: (name) => sessionStore().getItem(name),
+  setItem: (name, value) => sessionStore().setItem(name, value),
+  removeItem: (name) => sessionStore().removeItem(name),
+}
 
 interface AuthState {
   token: string | null
@@ -38,9 +53,8 @@ export const useAuth = create<AuthState>()(
       logout: () => set({ token: null, expiresAt: null, user: null }),
     }),
     {
-      name: 'gstock27-auth',
-      // sessionStorage : le jeton disparaît à la fermeture de l'onglet.
-      storage: createJSONStorage(() => sessionStorage),
+      name: KEY,
+      storage: createJSONStorage(() => deviceStorage),
     },
   ),
 )
@@ -55,4 +69,15 @@ export function isManager(user: Me | null): boolean {
 
 export function isAdmin(user: Me | null): boolean {
   return user?.role === 'admin'
+}
+
+/** Déclare (libellé) ou retire (`null`) le poste de caisse et y déplace la session courante. */
+export function applyCashierDevice(label: string | null): void {
+  const from = sessionStore()
+  const value = from.getItem(KEY)
+  setCashierDevice(label)
+  const to = sessionStore()
+  if (from === to) return
+  from.removeItem(KEY)
+  if (value !== null) to.setItem(KEY, value)
 }
