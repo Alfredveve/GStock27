@@ -23,6 +23,9 @@ pub enum AppError {
     /// Prix envoyé par une caisse hors ligne ni actuel ni récent : HTTP 400.
     #[error("{0}")]
     PriceUnknown(String),
+    /// Vente hors ligne payée (en partie) à crédit, refusée définitivement : HTTP 400.
+    #[error("vente à crédit impossible hors ligne")]
+    CreditOfflineForbidden,
     /// Encours client dépassé (vente à crédit) : HTTP 400.
     #[error("{0}")]
     CreditLimitExceeded(String),
@@ -102,6 +105,7 @@ impl AppError {
             Self::CashSessionRequired => (StatusCode::BAD_REQUEST, "CASH_SESSION_REQUIRED"),
             Self::CreditLimitExceeded(_) => (StatusCode::BAD_REQUEST, "CREDIT_LIMIT_EXCEEDED"),
             Self::PriceUnknown(_) => (StatusCode::BAD_REQUEST, "PRICE_UNKNOWN"),
+            Self::CreditOfflineForbidden => (StatusCode::BAD_REQUEST, "CREDIT_OFFLINE_FORBIDDEN"),
             Self::SafeInsufficient(_) => (StatusCode::BAD_REQUEST, "SAFE_INSUFFICIENT"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
             Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"),

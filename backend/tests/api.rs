@@ -105,3 +105,14 @@ async fn responses_carry_nosniff_header() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn credit_offline_forbidden_is_a_typed_error() {
+    use axum::response::IntoResponse;
+    use gstock27_backend::errors::AppError;
+    let e = AppError::CreditOfflineForbidden;
+    assert_eq!(e.code(), "CREDIT_OFFLINE_FORBIDDEN");
+    assert_eq!(e.public_message(), "vente à crédit impossible hors ligne");
+    let res = e.into_response();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+}

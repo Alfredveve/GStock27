@@ -110,7 +110,7 @@ async fn apply(
         .iter()
         .any(|p| p.method == PaymentMethod::Credit)
     {
-        return Err(AppError::BadRequest(CREDIT_OFFLINE_FORBIDDEN.into()));
+        return Err(AppError::CreditOfflineForbidden);
     }
     if !valid_offline_ref(&op.offline_ref) {
         return Err(AppError::BadRequest(
@@ -146,8 +146,6 @@ async fn apply(
         .await
         .map(|(_, body)| body)
 }
-
-const CREDIT_OFFLINE_FORBIDDEN: &str = "vente à crédit impossible hors ligne";
 
 /// Résultat d'une vente appliquée (ou rejouée), lu dans la réponse stockée de la vente.
 fn applied(operation_id: Uuid, body: &Value) -> SyncResult {
@@ -187,9 +185,6 @@ fn applied(operation_id: Uuid, body: &Value) -> SyncResult {
 
 fn rejected(operation_id: Uuid, e: &AppError) -> SyncResult {
     let (code, retryable) = match e {
-        AppError::BadRequest(m) if m == CREDIT_OFFLINE_FORBIDDEN => {
-            ("CREDIT_OFFLINE_FORBIDDEN", false)
-        }
         // Relançable : ouvrir une session de caisse, ou incident serveur passager.
         AppError::CashSessionRequired => (e.code(), true),
         AppError::ServiceUnavailable(_) | AppError::Internal(_) => (e.code(), true),
