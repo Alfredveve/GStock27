@@ -3,11 +3,15 @@ import { Banknote, CreditCard, Landmark, NotebookPen, Plus, Smartphone, Trash2, 
 import { Dialog } from 'radix-ui'
 import { useState } from 'react'
 import { useConvertQuote, useCreateSale } from '../../api/queries'
-import type { PaymentMethod, SaleResponse } from '../../api/types'
+import type { CreateSale, PaymentMethod, SaleResponse } from '../../api/types'
 import { Button, ErrorBox } from '../../components/ui'
-import { errorMessage } from '../../lib/api'
+import { errorMessage, isNetworkError } from '../../lib/api'
 import { addDecimal, compareDecimal, formatMoney, parseAmountInput } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
+import { nextOfflineRef } from '../offline/device'
+import { canSellOffline, provisionalReceipt, toOfflineSale } from '../offline/offlineSale'
+import { enqueueSale } from '../offline/outbox'
+import { syncNow, useOffline } from '../offline/useOffline'
 import { useCart } from './cart'
 import { isZero, paymentEntries, settle } from './totals'
 import { useCartSummary } from './useCartSummary'
@@ -58,6 +62,10 @@ const REASON: Record<string, string> = {
 
 function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
   const depotId = useAuth((s) => s.depotId)
+  const user = useAuth((s) => s.user)
+  const { online } = useOffline()
+  const [queueError, setQueueError] = useState<string | null>(null)
+  const [queueing, setQueueing] = useState(false)
   const cart = useCart()
   const sum = useCartSummary()
   const create = useCreateSale(depotId)
@@ -108,8 +116,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
       )
       return
     }
-    create.mutate(
-      {
+    const payload: CreateSale = {
         idempotency_key: cart.idempotencyKey,
         price_type: cart.priceType,
         customer_id: cart.customer?.id,
@@ -120,9 +127,60 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
         })),
         payments,
         containers_returned,
+      }
+    if (!online) {
+      void queue(payload)
+      return
+    }
+    create.mutate(payload, {
+      onSuccess: onDone,
+      // Coupure pendant l'envoi : même clé dans la file (le serveur rejoue si la vente existe).
+      onError: (e) => {
+        if (isNetworkError(e) && canSellOffline(payload.payments)) void queue(payload)
       },
-      { onSuccess: onDone },
-    )
+    })
+  }
+
+  /** Vente mise en file hors ligne : ticket provisoire, envoi à la reconnexion. */
+  const queue = async (payload: CreateSale) => {
+    if (!user || !depotId) return
+    if (!canSellOffline(payload.payments)) {
+      setQueueError('Vente à crédit impossible hors ligne.')
+      return
+    }
+    setQueueing(true)
+    setQueueError(null)
+    try {
+      const offlineRef = nextOfflineRef()
+      const createdAt = new Date().toISOString()
+      const offlineSale = toOfflineSale(payload, cart.lines, cart.priceType)
+      await enqueueSale({
+        operation_id: payload.idempotency_key,
+        userId: user.id,
+        depotId,
+        createdAt,
+        offline_ref: offlineRef,
+        sale: offlineSale,
+      })
+      syncNow()
+      onDone(
+        provisionalReceipt({
+          offlineRef,
+          sale: offlineSale,
+          cart: cart.lines,
+          sellerName: user.full_name,
+          customerName: cart.customer?.name ?? null,
+          total: sum.total ?? '0',
+          discount: sum.discount,
+          deposit: sum.deposit,
+          createdAt,
+        }),
+      )
+    } catch (e) {
+      setQueueError(errorMessage(e))
+    } finally {
+      setQueueing(false)
+    }
   }
 
   // Pas de fermeture pendant l'envoi (la vente pourrait être enregistrée sans reçu).
@@ -177,13 +235,20 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
 
       <div className="mb-3 flex flex-wrap gap-2">
         {METHODS.filter((m) => !used.has(m.id)).map(({ id, label, icon: Icon }) => {
-          const disabled = id === 'credit' && !cart.customer
+          const offlineCredit = id === 'credit' && !online
+          const disabled = (id === 'credit' && !cart.customer) || offlineCredit
           return (
             <button
               key={id}
               type="button"
               disabled={disabled || rows.length >= MAX_PAYMENTS}
-              title={disabled ? 'Associez un client pour vendre à crédit' : undefined}
+              title={
+                offlineCredit
+                  ? 'Crédit indisponible hors ligne'
+                  : disabled
+                    ? 'Associez un client pour vendre à crédit'
+                    : undefined
+              }
               onClick={() => addRow(id)}
               className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -242,11 +307,20 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
         )}
       </dl>
 
-      {sale.isError && <ErrorBox message={errorMessage(sale.error)} />}
+      {!online && (
+        <p className="mb-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-800">
+          Hors ligne : la vente sera enregistrée sur cet appareil et envoyée au retour du réseau.
+          {cart.quote && ' La transformation d\'un devis exige une connexion.'}
+        </p>
+      )}
+      {sale.isError && !queueing && !queueError && !isNetworkError(sale.error) && (
+        <ErrorBox message={errorMessage(sale.error)} />
+      )}
+      {queueError && <ErrorBox message={queueError} />}
       <Button
         onClick={submit}
-        loading={sale.isPending}
-        disabled={!result.ok || overLimit}
+        loading={sale.isPending || queueing}
+        disabled={!result.ok || overLimit || (!online && (!!cart.quote || !canSellOffline(entries.map((e) => ({ method: e.method })))))}
         className="mt-2 min-h-12 w-full text-base"
       >
         Valider la vente

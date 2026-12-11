@@ -4,6 +4,7 @@ import type { SaleResponse } from '../../api/types'
 import { dateTime, PAYMENT_LABEL } from '../../lib/format'
 import { formatMoney } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
+import { isProvisional } from '../offline/offlineSale'
 import { isZero } from './totals'
 
 function Row({ label, value, strong }: { label: ReactNode; value: string; strong?: boolean }) {
@@ -29,7 +30,14 @@ export function Receipt({ sale, duplicate }: { sale: SaleResponse; duplicate?: b
       <header className="text-center">
         <p className="text-base font-extrabold tracking-tight text-brand-950">{depot?.name ?? 'GStock27'}</p>
         {depot && <p className="text-xs text-slate-500">Dépôt {depot.code}</p>}
-        <p className="mt-3 font-bold">Reçu {sale.number}</p>
+        <p className="mt-3 font-bold">
+          {isProvisional(sale) ? `Ticket provisoire ${sale.number}` : `Reçu ${sale.number}`}
+        </p>
+        {isProvisional(sale) && (
+          <p className="mx-auto mt-1 w-fit rounded border border-slate-400 px-2 text-xs font-bold text-slate-600">
+            Vente hors ligne — numéro définitif à la synchronisation
+          </p>
+        )}
         {duplicate && (
           <p className="mx-auto mt-1 w-fit rounded border border-slate-400 px-2 text-xs font-bold text-slate-600">
             Duplicata

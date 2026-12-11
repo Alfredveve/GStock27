@@ -1,7 +1,7 @@
 import { UserRound, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useDeferredValue, useState } from 'react'
-import { useCustomers } from '../../api/queries'
+import { usePosCustomers } from '../offline/posData'
 import { Spinner } from '../../components/ui'
 import { formatMoney } from '../../lib/money'
 import { useCart } from './cart'
@@ -12,7 +12,7 @@ export function CustomerPicker() {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const deferred = useDeferredValue(search.trim())
-  const list = useCustomers(open ? deferred : '')
+  const list = usePosCustomers(open ? deferred : '')
 
   if (customer) {
     return (

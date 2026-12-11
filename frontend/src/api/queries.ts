@@ -160,8 +160,9 @@ export const posKeys = {
     ['composition', productId, packagingId] as const,
 }
 
-export function useProducts(search: string) {
+export function useProducts(search: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: posKeys.products(search),
     queryFn: () =>
       api.get<Page<Product>>('/products', { active: true, search: search || undefined, limit: 200 }),
@@ -172,18 +173,19 @@ export function useProducts(search: string) {
 }
 
 /** Stock du dépôt indexé par produit (unité de base). */
-export function useStock(depotId: string | null) {
+export function useStock(depotId: string | null, enabled = true) {
   return useQuery({
     queryKey: posKeys.stock(depotId ?? ''),
     queryFn: () => api.get<Page<StockView>>(`/depots/${depotId}/stock`, { limit: 200 }),
     select: (p) => new Map(p.items.map((s) => [s.product_id, s.quantity_base])),
-    enabled: !!depotId,
+    enabled: enabled && !!depotId,
     refetchInterval: 60_000,
   })
 }
 
-export function useCustomers(search: string) {
+export function useCustomers(search: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: posKeys.customers(search),
     queryFn: () => api.get<Page<Customer>>('/customers', { search: search || undefined, limit: 20 }),
     select: (p) => p.items.filter((c) => c.is_active),
@@ -215,8 +217,9 @@ export function useOpenCashSession(depotId: string | null) {
   })
 }
 
-export function useContainers() {
+export function useContainers(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: posKeys.containers,
     queryFn: () => api.get<Container[]>('/containers'),
     staleTime: 10 * 60_000,
@@ -224,9 +227,9 @@ export function useContainers() {
 }
 
 /** Compositions en emballages des conditionnements du panier. */
-export function useCompositions(lines: { productId: string; packagingId: string }[]) {
+export function useCompositions(lines: { productId: string; packagingId: string }[], enabled = true) {
   return useQueries({
-    queries: lines.map((l) => ({
+    queries: (enabled ? lines : []).map((l) => ({
       queryKey: posKeys.composition(l.productId, l.packagingId),
       queryFn: () =>
         api.get<CompositionItem[]>(`/products/${l.productId}/packagings/${l.packagingId}/containers`),

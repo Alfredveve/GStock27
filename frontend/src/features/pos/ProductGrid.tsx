@@ -1,12 +1,11 @@
 import clsx from 'clsx'
 import { Search } from 'lucide-react'
 import { type KeyboardEvent, useDeferredValue, useState } from 'react'
-import { useProducts, useStock } from '../../api/queries'
+import { usePosProducts, usePosStock } from '../offline/posData'
 import type { Packaging, Product } from '../../api/types'
 import { ErrorBox, Spinner } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatInt, formatMoney } from '../../lib/money'
-import { useAuth } from '../../stores/auth'
 import { useCart } from './cart'
 
 function sellable(p: Product): Packaging[] {
@@ -14,11 +13,10 @@ function sellable(p: Product): Packaging[] {
 }
 
 export function ProductGrid() {
-  const depotId = useAuth((s) => s.depotId)
   const [search, setSearch] = useState('')
   const deferred = useDeferredValue(search.trim())
-  const products = useProducts(deferred)
-  const stock = useStock(depotId)
+  const products = usePosProducts(deferred)
+  const stock = usePosStock()
   const priceType = useCart((s) => s.priceType)
   const add = useCart((s) => s.add)
 
@@ -64,11 +62,11 @@ export function ProductGrid() {
         <Spinner />
       ) : products.isError ? (
         <ErrorBox message={errorMessage(products.error)} />
-      ) : products.data.length === 0 ? (
+      ) : (products.data ?? []).length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500">Aucun produit.</p>
       ) : (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {products.data.map((p) => {
+          {(products.data ?? []).map((p) => {
             const qty = stock.data?.get(p.id) ?? 0
             const packs = sellable(p)
             return (

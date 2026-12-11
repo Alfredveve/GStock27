@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useCompositions, useContainers } from '../../api/queries'
+import { usePosCompositions, usePosContainers } from '../offline/posData'
 import { addDecimal } from '../../lib/money'
 import { useCart } from './cart'
 import { cartTotal, containerFlows, depositTotal, discountTotal, returnedExceedsOut } from './totals'
@@ -10,8 +10,8 @@ export function useCartSummary() {
   const priceType = useCart((s) => s.priceType)
   const customer = useCart((s) => s.customer)
   const returned = useCart((s) => s.returned)
-  const containers = useContainers()
-  const compositions = useCompositions(
+  const containers = usePosContainers()
+  const compositions = usePosCompositions(
     lines.map((l) => ({ productId: l.productId, packagingId: l.packagingId })),
   )
   const anonymous = customer === null

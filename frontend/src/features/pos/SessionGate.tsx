@@ -2,9 +2,11 @@ import { Wallet } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { useCashSession, useOpenCashSession } from '../../api/queries'
 import { Button, Card, ErrorBox, Spinner } from '../../components/ui'
-import { errorMessage } from '../../lib/api'
+import { errorMessage, isNetworkError } from '../../lib/api'
 import { parseAmountInput } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
+import { useSnapshot } from '../offline/snapshot'
+import { useOffline } from '../offline/useOffline'
 
 /** La vente exige une session de caisse ouverte sur le dépôt courant. */
 export function SessionGate({ children }: { children: ReactNode }) {
@@ -13,7 +15,12 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const open = useOpenCashSession(depotId)
   const [float, setFloat] = useState('0')
   const amount = parseAmountInput(float)
+  const { online } = useOffline()
+  const snap = useSnapshot()
 
+  // Hors ligne : la session ouverte connue de l'instantané suffit pour vendre.
+  const unreachable = !online || (session.isError && isNetworkError(session.error))
+  if (unreachable && snap.data?.cash_session_id && !session.data) return <>{children}</>
   if (session.isPending) return <Spinner />
   if (session.isError) return <ErrorBox message={errorMessage(session.error)} />
   if (session.data && session.data.depot_id === depotId) return <>{children}</>

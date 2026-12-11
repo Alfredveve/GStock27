@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui'
 import type { SaleResponse } from '../../api/types'
 import { Button } from '../../components/ui'
 import { formatMoney } from '../../lib/money'
+import { isProvisional } from '../offline/offlineSale'
 import { Receipt } from './Receipt'
 import { isZero } from './totals'
 
@@ -31,7 +32,9 @@ export function ReceiptDialog({
                 <div data-print-hide className="flex items-center gap-3 bg-emerald-600 px-5 py-4 text-white">
                   <CheckCircle2 className="size-8 shrink-0" aria-hidden />
                   <div className="min-w-0">
-                    <Dialog.Title className="text-base font-bold">Vente enregistrée</Dialog.Title>
+                    <Dialog.Title className="text-base font-bold">
+                      {isProvisional(sale) ? 'Vente enregistrée hors ligne' : 'Vente enregistrée'}
+                    </Dialog.Title>
                     <Dialog.Description className="text-sm text-emerald-50">
                       {isZero(sale.change_due)
                         ? `${sale.number}, total ${formatMoney(sale.total)}`
