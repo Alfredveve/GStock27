@@ -8,6 +8,7 @@ import { CheckoutDialog } from '../features/pos/CheckoutDialog'
 import { ProductGrid } from '../features/pos/ProductGrid'
 import { ReceiptDialog } from '../features/pos/ReceiptDialog'
 import { SessionGate } from '../features/pos/SessionGate'
+import { useCartRepricing } from '../features/offline/posData'
 import { useCartSummary } from '../features/pos/useCartSummary'
 import { formatMoney } from '../lib/money'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -18,6 +19,7 @@ export function PosPage() {
   const ensureDepot = useCart((s) => s.ensureDepot)
   const clear = useCart((s) => s.clear)
   const sum = useCartSummary()
+  useCartRepricing()
   const desktop = useMediaQuery('(min-width: 1024px)')
   const [cartOpen, setCartOpen] = useState(false)
   const [checkout, setCheckout] = useState(false)

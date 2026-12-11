@@ -3,7 +3,7 @@
  * dès qu'il existe ; sinon repli sur l'API. Les clients restent lus en ligne quand c'est
  * possible (solde et plafond nécessaires au crédit), dans l'instantané sinon.
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useCompositions, useContainers, useCustomers, useProducts, useStock } from '../../api/queries'
 import { useAuth } from '../../stores/auth'
 import {
@@ -14,7 +14,8 @@ import {
   snapshotStock,
   useSnapshot,
 } from './snapshot'
-import { useOffline } from './useOffline'
+import { syncNow, useOffline } from './useOffline'
+import { type CatalogPrices, useCart } from '../pos/cart'
 
 /** Résultat minimal commun aux deux sources. */
 interface PosQuery<T> {
@@ -71,4 +72,25 @@ export function usePosCompositions(lines: { productId: string; packagingId: stri
   )
   if (snap.data) return { data: data ?? [], isPending: false, isError: false }
   return remote
+}
+
+/**
+ * Caisse ouverte : instantané rafraîchi tout de suite (pas d'attente de 2 min), puis chaque
+ * nouvelle version remet les lignes du panier au prix catalogue courant — le serveur facture
+ * ce prix, l'écran et la monnaie rendue doivent l'afficher aussi.
+ */
+export function useCartRepricing() {
+  const snap = useSnapshot()
+  const reprice = useCart((s) => s.reprice)
+  useEffect(() => {
+    syncNow()
+  }, [])
+  useEffect(() => {
+    if (!snap.data) return
+    const catalog: CatalogPrices = new Map()
+    for (const p of snap.data.products) {
+      for (const k of p.packagings) catalog.set(k.id, { retail: k.price_retail, wholesale: k.price_wholesale })
+    }
+    reprice(catalog)
+  }, [snap.data, reprice])
 }

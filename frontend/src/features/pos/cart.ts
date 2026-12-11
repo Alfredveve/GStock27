@@ -1,3 +1,4 @@
+import { compareDecimal } from '../../lib/money'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { Customer, PriceType, QuoteResponse } from '../../api/types'
@@ -13,6 +14,27 @@ export interface CartLine {
   quantity: number
   /** Remise en montant sur la ligne (Admin/Superuser), chaîne décimale ; « 0 » = aucune. */
   discount: string
+}
+
+/** Prix catalogue courants par conditionnement (instantané ou API). */
+export type CatalogPrices = Map<string, Record<PriceType, string | null>>
+
+const samePrice = (a: string | null, b: string | null) =>
+  a === null || b === null ? a === b : compareDecimal(a, b) === 0
+
+/**
+ * Lignes aux prix du catalogue courant, ou `null` si rien ne change (égalité décimale exacte ;
+ * conditionnement absent du catalogue : ligne laissée telle quelle, le serveur tranchera).
+ */
+export function repriceLines(lines: CartLine[], catalog: CatalogPrices): CartLine[] | null {
+  let changed = false
+  const next = lines.map((l) => {
+    const p = catalog.get(l.packagingId)
+    if (!p || (samePrice(p.retail, l.prices.retail) && samePrice(p.wholesale, l.prices.wholesale))) return l
+    changed = true
+    return { ...l, prices: { retail: p.retail, wholesale: p.wholesale } }
+  })
+  return changed ? next : null
 }
 
 /** Prix unitaire au type de prix courant (`null` si indisponible : vente bloquée). */
@@ -54,6 +76,8 @@ interface CartState {
   /** Charge un devis (remplace le panier) ; seuls client (si libre), vides et paiements restent modifiables. */
   loadQuote: (depotId: string, q: QuoteResponse, customer: CartState['customer']) => void
   clear: () => void
+  /** Aligne les prix des lignes sur le catalogue courant (sans effet sur un devis, prix figés). */
+  reprice: (catalog: CatalogPrices) => void
 }
 
 // UUID : sert aussi d'`operation_id` si la vente part dans la file hors ligne.
@@ -122,6 +146,12 @@ export const useCart = create<CartState>()(
           return { returned, idempotencyKey: newKey() }
         }),
       renewKey: () => set({ idempotencyKey: newKey() }),
+      reprice: (catalog) =>
+        set((s) => {
+          if (s.quote) return s
+          const lines = repriceLines(s.lines, catalog)
+          return lines ? { lines, idempotencyKey: newKey() } : s
+        }),
       loadQuote: (depotId, q, customer) =>
         set({
           depotId,

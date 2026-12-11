@@ -136,7 +136,8 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
       onSuccess: onDone,
       // Coupure pendant l'envoi : même clé dans la file (le serveur rejoue si la vente existe).
       onError: (e) => {
-        if (!isNetworkError(e)) return
+        // Refus métier (prix changé, paiement insuffisant…) : instantané rafraîchi, panier repricé.
+        if (!isNetworkError(e)) return syncNow()
         const reason = unqueueableReason(payload.payments)
         if (reason) setQueueError(reason)
         else void queue(payload)
