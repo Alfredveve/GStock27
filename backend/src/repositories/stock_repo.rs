@@ -40,7 +40,7 @@ pub async fn balances_tx(
                 COALESCE(sb.quantity, 0) AS quantity \
          FROM product_packagings pk \
          LEFT JOIN stock_balances sb ON sb.packaging_id = pk.id AND sb.depot_id = $1 \
-         WHERE pk.product_id = $2 AND (pk.is_active OR COALESCE(sb.quantity, 0) > 0) \
+         WHERE pk.product_id = $2 AND (pk.is_active OR COALESCE(sb.quantity, 0) <> 0) \
          ORDER BY pk.units_per_package, pk.name",
     )
     .bind(depot_id)
@@ -79,37 +79,20 @@ pub async fn add_balance(
     packaging_id: Uuid,
     delta: i64,
 ) -> Result<(), sqlx::Error> {
-    if delta >= 0 {
-        sqlx::query(
-            "INSERT INTO stock_balances (depot_id, product_id, packaging_id, quantity) \
-             VALUES ($1, $2, $3, $4) \
-             ON CONFLICT (depot_id, packaging_id) \
-             DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity",
-        )
-        .bind(depot_id)
-        .bind(product_id)
-        .bind(packaging_id)
-        .bind(delta)
-        .execute(conn)
-        .await
-        .map(|_| ())
-    } else {
-        let n = sqlx::query(
-            "UPDATE stock_balances SET quantity = quantity + $3 \
-             WHERE depot_id = $1 AND packaging_id = $2",
-        )
-        .bind(depot_id)
-        .bind(packaging_id)
-        .bind(delta)
-        .execute(conn)
-        .await?
-        .rows_affected();
-        if n == 1 {
-            Ok(())
-        } else {
-            Err(sqlx::Error::RowNotFound)
-        }
-    }
+    // Un solde peut devenir négatif (vente hors ligne sans stock) : toujours en upsert.
+    sqlx::query(
+        "INSERT INTO stock_balances (depot_id, product_id, packaging_id, quantity) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (depot_id, packaging_id) \
+         DO UPDATE SET quantity = stock_balances.quantity + EXCLUDED.quantity",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .bind(packaging_id)
+    .bind(delta)
+    .execute(conn)
+    .await
+    .map(|_| ())
 }
 
 pub async fn set_item_totals(
@@ -119,17 +102,38 @@ pub async fn set_item_totals(
     quantity_base: i64,
     stock_value: Decimal,
 ) -> Result<(), sqlx::Error> {
+    // Dernier CUMP connu : tenu à jour tant que le stock est positif (valorise un manque).
+    let last_avg = (quantity_base > 0 && !stock_value.is_sign_negative())
+        .then(|| stock_value.checked_div(Decimal::from(quantity_base)))
+        .flatten();
     sqlx::query(
-        "UPDATE stock_items SET quantity_base = $3, stock_value = $4 \
+        "UPDATE stock_items SET quantity_base = $3, stock_value = $4, \
+                last_avg_cost = COALESCE($5, last_avg_cost) \
          WHERE depot_id = $1 AND product_id = $2",
     )
     .bind(depot_id)
     .bind(product_id)
     .bind(quantity_base)
     .bind(stock_value)
+    .bind(last_avg)
     .execute(conn)
     .await
     .map(|_| ())
+}
+
+/// Dernier CUMP connu (par unité de base) d'une ligne déjà verrouillée.
+pub async fn last_avg_cost(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> Result<Decimal, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT last_avg_cost FROM stock_items WHERE depot_id = $1 AND product_id = $2",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .fetch_one(conn)
+    .await
 }
 
 pub async fn set_threshold(

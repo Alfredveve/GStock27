@@ -38,23 +38,64 @@ pub enum PlanError {
 
 /// Renvoie les ouvertures nécessaires (vide si la cible suffit).
 pub fn plan(balances: &[Bal], target: Uuid, need: i64) -> Result<Vec<Unpack>, PlanError> {
+    let (ops, missing) = plan_with_shortage(balances, target, need)?;
+    if missing > 0 {
+        let f = target_factor(balances, target)?;
+        let mobilisable = balances
+            .iter()
+            .filter(|b| b.factor >= f)
+            .try_fold(0i64, |acc, b| {
+                b.quantity
+                    .checked_mul(b.factor)
+                    .and_then(|v| acc.checked_add(v))
+            })
+            .ok_or(PlanError::Overflow)?;
+        return Err(PlanError::Insufficient {
+            requested_base: need.checked_mul(f).ok_or(PlanError::Overflow)?,
+            available_base: mobilisable,
+        });
+    }
+    Ok(ops)
+}
+
+fn target_factor(balances: &[Bal], target: Uuid) -> Result<i64, PlanError> {
+    balances
+        .iter()
+        .find(|b| b.packaging_id == target)
+        .map(|b| b.factor)
+        .ok_or(PlanError::UnknownPackaging)
+}
+
+/// Comme `plan`, sans refus : ouvre ce qui existe et renvoie le manque restant, en
+/// conditionnements cibles (≥ 0). Un solde cible négatif est d'abord recouvert.
+pub fn plan_with_shortage(
+    balances: &[Bal],
+    target: Uuid,
+    need: i64,
+) -> Result<(Vec<Unpack>, i64), PlanError> {
     let t = balances
         .iter()
         .find(|b| b.packaging_id == target)
         .ok_or(PlanError::UnknownPackaging)?;
+    let (ops, have) = open_larger(balances, t, need)?;
+    Ok((ops, need.saturating_sub(have).max(0)))
+}
+
+/// Ouvre les conditionnements supérieurs à `t` (du plus petit au plus grand) jusqu'à ce que
+/// le solde de `t` atteigne `need`. Renvoie les ouvertures et le solde atteint.
+fn open_larger(balances: &[Bal], t: &Bal, need: i64) -> Result<(Vec<Unpack>, i64), PlanError> {
     let f = t.factor;
     let mut have = t.quantity;
+    let mut ops = Vec::new();
     if have >= need {
-        return Ok(Vec::new());
+        return Ok((ops, have));
     }
-
     let mut larger: Vec<&Bal> = balances
         .iter()
         .filter(|b| b.factor > f && b.quantity > 0)
         .collect();
     larger.sort_by_key(|b| (b.factor, b.packaging_id));
 
-    let mut ops = Vec::new();
     for b in larger {
         if have >= need {
             break;
@@ -74,23 +115,46 @@ pub fn plan(balances: &[Bal], target: Uuid, need: i64) -> Result<Vec<Unpack>, Pl
             into_base: count.checked_mul(rem).ok_or(PlanError::Overflow)?,
         });
     }
+    Ok((ops, have))
+}
 
-    if have < need {
-        let mobilisable = balances
-            .iter()
-            .filter(|b| b.factor >= f)
-            .try_fold(0i64, |acc, b| {
-                b.quantity
-                    .checked_mul(b.factor)
-                    .and_then(|v| acc.checked_add(v))
-            })
-            .ok_or(PlanError::Overflow)?;
-        return Err(PlanError::Insufficient {
-            requested_base: need.checked_mul(f).ok_or(PlanError::Overflow)?,
-            available_base: mobilisable,
-        });
+/// Ouverture destinée à ramener le solde négatif de `target` vers zéro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cover {
+    pub target: Uuid,
+    pub op: Unpack,
+}
+
+/// Pour chaque conditionnement négatif (du plus petit facteur au plus grand), ouvre les
+/// conditionnements supérieurs positifs jusqu'à le ramener à ≥ 0 ou épuisement.
+pub fn cover_negatives(balances: &[Bal]) -> Result<Vec<Cover>, PlanError> {
+    let mut bals: Vec<Bal> = balances.to_vec();
+    bals.sort_by_key(|b| (b.factor, b.packaging_id));
+    let mut out = Vec::new();
+    for i in 0..bals.len() {
+        if bals[i].quantity >= 0 {
+            continue;
+        }
+        let t = bals[i].clone();
+        let (ops, _) = open_larger(&bals, &t, 0)?;
+        for op in ops {
+            for b in bals.iter_mut() {
+                if b.packaging_id == op.from {
+                    b.quantity -= op.count;
+                } else if b.packaging_id == t.packaging_id {
+                    b.quantity += op.into_target;
+                }
+                if b.is_base && op.into_base > 0 {
+                    b.quantity += op.into_base;
+                }
+            }
+            out.push(Cover {
+                target: t.packaging_id,
+                op,
+            });
+        }
     }
-    Ok(ops)
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -197,6 +261,63 @@ mod tests {
                 available_base: 11
             })
         );
+    }
+
+    #[test]
+    fn shortage_after_unpacking() {
+        // bouteille 2, casier 0 : besoin 5 → rien à ouvrir, manque 3.
+        let bals = vec![bal(1, 1, 2), bal(24, 24, 0)];
+        assert_eq!(plan_with_shortage(&bals, id(1), 5), Ok((vec![], 3)));
+    }
+
+    #[test]
+    fn shortage_uses_larger_first() {
+        // bouteille 0, casier 1 : besoin 30 → ouvrir le casier (24), manque 6.
+        let bals = vec![bal(1, 1, 0), bal(24, 24, 1)];
+        assert_eq!(
+            plan_with_shortage(&bals, id(1), 30),
+            Ok((
+                vec![Unpack {
+                    from: id(24),
+                    from_factor: 24,
+                    count: 1,
+                    into_target: 24,
+                    into_base: 0
+                }],
+                6
+            ))
+        );
+    }
+
+    #[test]
+    fn cover_negatives_opens_one_case() {
+        let bals = vec![bal(1, 1, -3), bal(24, 24, 2)];
+        assert_eq!(
+            cover_negatives(&bals),
+            Ok(vec![Cover {
+                target: id(1),
+                op: Unpack {
+                    from: id(24),
+                    from_factor: 24,
+                    count: 1,
+                    into_target: 24,
+                    into_base: 0
+                }
+            }])
+        );
+    }
+
+    #[test]
+    fn cover_negatives_noop_when_positive() {
+        assert_eq!(cover_negatives(&stock(3, 0, 1, 2)), Ok(vec![]));
+    }
+
+    #[test]
+    fn cover_negatives_partial_when_not_enough() {
+        // bouteille −30, pack 1 : le pack est ouvert, il reste −24 (rien d'autre à ouvrir).
+        let bals = vec![bal(1, 1, -30), bal(6, 6, 1)];
+        let ops = cover_negatives(&bals);
+        assert_eq!(ops.map(|v| v.len()), Ok(1));
     }
 
     #[test]

@@ -114,7 +114,9 @@ pub enum Valuation {
     CurrentAverage,
 }
 
-/// Entrée de `qty` conditionnements, valorisée selon `valuation`.
+/// Entrée de `qty` conditionnements, valorisée selon `valuation`. Si un conditionnement est
+/// négatif après l'entrée (ventes hors ligne sans stock), les conditionnements supérieurs
+/// disponibles sont ouverts pour le ramener à ≥ 0.
 pub async fn add_stock(
     conn: &mut PgConnection,
     ctx: &MoveCtx<'_>,
@@ -137,10 +139,13 @@ pub async fn add_stock(
             .checked_mul(Decimal::from(qb))
             .and_then(|x| x.checked_div(Decimal::from(q)))
             .ok_or_else(overflow)?,
-        Valuation::CurrentAverage => Decimal::ZERO,
+        Valuation::CurrentAverage => repo::last_avg_cost(conn, ctx.depot_id, pk.product_id)
+            .await?
+            .checked_mul(Decimal::from(qb))
+            .ok_or_else(overflow)?,
     };
-    let m = ctx
-        .record(
+    let mut movements = vec![
+        ctx.record(
             conn,
             pk.product_id,
             Delta {
@@ -151,11 +156,119 @@ pub async fn add_stock(
                 value_delta,
             },
         )
-        .await?;
+        .await?,
+    ];
     let new_q = q.checked_add(qb).ok_or_else(overflow)?;
     let new_v = v.checked_add(value_delta).ok_or_else(overflow)?;
     repo::set_item_totals(conn, ctx.depot_id, pk.product_id, new_q, new_v).await?;
-    Ok(vec![m])
+
+    let (bals, base_id) = load_bals(conn, ctx.depot_id, pk.product_id).await?;
+    if bals.iter().any(|b| b.quantity < 0) {
+        let covers = unpack::cover_negatives(&bals).map_err(plan_error)?;
+        for c in covers {
+            let f = bals
+                .iter()
+                .find(|b| b.packaging_id == c.target)
+                .map(|b| b.factor)
+                .ok_or_else(|| AppError::Internal("conditionnement perdu".into()))?;
+            movements.extend(
+                record_unpack(conn, ctx, pk.product_id, base_id, c.target, f, &c.op).await?,
+            );
+        }
+    }
+    Ok(movements)
+}
+
+fn plan_error(e: PlanError) -> AppError {
+    match e {
+        PlanError::Insufficient {
+            requested_base,
+            available_base,
+        } => AppError::InsufficientStock(format!(
+            "stock insuffisant : {requested_base} unités demandées, {available_base} disponibles"
+        )),
+        PlanError::UnknownPackaging => AppError::BadRequest("conditionnement inconnu".into()),
+        PlanError::Overflow => overflow(),
+    }
+}
+
+/// Soldes par conditionnement (ligne verrouillée) et identifiant de l'unité de base.
+async fn load_bals(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> AppResult<(Vec<Bal>, Uuid)> {
+    let balances = repo::balances_tx(conn, depot_id, product_id).await?;
+    let base_id = balances
+        .iter()
+        .find(|b| b.is_base)
+        .map(|b| b.packaging_id)
+        .ok_or_else(|| AppError::Internal("produit sans unité de base".into()))?;
+    let bals = balances
+        .iter()
+        .map(|b| Bal {
+            packaging_id: b.packaging_id,
+            factor: i64::from(b.units_per_package),
+            is_base: b.is_base,
+            quantity: b.quantity,
+        })
+        .collect();
+    Ok((bals, base_id))
+}
+
+/// Journalise une ouverture : −`count` du conditionnement ouvert, + cibles, + reste en base.
+async fn record_unpack(
+    conn: &mut PgConnection,
+    ctx: &MoveCtx<'_>,
+    product_id: Uuid,
+    base_id: Uuid,
+    target: Uuid,
+    target_factor: i64,
+    op: &unpack::Unpack,
+) -> AppResult<Vec<Movement>> {
+    let out_base = op.count.checked_mul(op.from_factor).ok_or_else(overflow)?;
+    let in_base = op
+        .into_target
+        .checked_mul(target_factor)
+        .ok_or_else(overflow)?;
+    let mut ms = Vec::with_capacity(3);
+    ms.push(
+        ctx.record(
+            conn,
+            product_id,
+            Delta::unpack(op.from, -op.count, -out_base),
+        )
+        .await?,
+    );
+    ms.push(
+        ctx.record(
+            conn,
+            product_id,
+            Delta::unpack(target, op.into_target, in_base),
+        )
+        .await?,
+    );
+    if op.into_base > 0 {
+        ms.push(
+            ctx.record(
+                conn,
+                product_id,
+                Delta::unpack(base_id, op.into_base, op.into_base),
+            )
+            .await?,
+        );
+    }
+    Ok(ms)
+}
+
+/// Résultat d'une sortie autorisant le manque.
+#[derive(Debug)]
+pub struct Removal {
+    pub movements: Vec<Movement>,
+    /// Unités de base sorties au-delà du stock positif (vendues sans stock).
+    pub shortage_base: i64,
+    /// Valeur sortie : partie couverte au CUMP + manque au dernier CUMP connu.
+    pub value_out: Decimal,
 }
 
 /// Sortie de `qty` conditionnements, avec déconditionnement automatique des conditionnements
@@ -167,78 +280,84 @@ pub async fn remove_stock(
     pk: &PackagingInfo,
     qty: i64,
 ) -> AppResult<Vec<Movement>> {
+    Ok(remove_inner(conn, ctx, pk, qty, false).await?.movements)
+}
+
+/// Sortie des ventes hors ligne : comme `remove_stock`, mais le manque (après
+/// déconditionnement) rend négatif le solde du conditionnement vendu ; il est valorisé au
+/// dernier CUMP connu du produit.
+pub async fn remove_stock_allowing_shortage(
+    conn: &mut PgConnection,
+    ctx: &MoveCtx<'_>,
+    pk: &PackagingInfo,
+    qty: i64,
+) -> AppResult<Removal> {
+    remove_inner(conn, ctx, pk, qty, true).await
+}
+
+async fn remove_inner(
+    conn: &mut PgConnection,
+    ctx: &MoveCtx<'_>,
+    pk: &PackagingInfo,
+    qty: i64,
+    allow_shortage: bool,
+) -> AppResult<Removal> {
     if qty <= 0 {
         return Err(AppError::BadRequest("quantité de sortie invalide".into()));
     }
     let (q, v) = repo::lock_item(conn, ctx.depot_id, pk.product_id).await?;
-    let balances = repo::balances_tx(conn, ctx.depot_id, pk.product_id).await?;
-    let bals: Vec<Bal> = balances
-        .iter()
-        .map(|b| Bal {
-            packaging_id: b.packaging_id,
-            factor: i64::from(b.units_per_package),
-            is_base: b.is_base,
-            quantity: b.quantity,
-        })
-        .collect();
-    let base_id = balances
-        .iter()
-        .find(|b| b.is_base)
-        .map(|b| b.packaging_id)
-        .ok_or_else(|| AppError::Internal("produit sans unité de base".into()))?;
-
-    let ops = unpack::plan(&bals, pk.packaging_id, qty).map_err(|e| match e {
-        PlanError::Insufficient {
-            requested_base,
-            available_base,
-        } => AppError::InsufficientStock(format!(
-            "stock insuffisant : {requested_base} unités demandées, {available_base} disponibles"
-        )),
-        PlanError::UnknownPackaging => AppError::BadRequest("conditionnement inconnu".into()),
-        PlanError::Overflow => overflow(),
-    })?;
-
+    let (bals, base_id) = load_bals(conn, ctx.depot_id, pk.product_id).await?;
     let f = factor(pk);
+    let qb = qty.checked_mul(f).ok_or_else(overflow)?;
+
+    let ops = if allow_shortage {
+        unpack::plan_with_shortage(&bals, pk.packaging_id, qty)
+            .map_err(plan_error)?
+            .0
+    } else {
+        let ops = unpack::plan(&bals, pk.packaging_id, qty).map_err(plan_error)?;
+        // Un solde négatif ailleurs ne doit jamais laisser une vente en ligne vendre à vide.
+        if qb > q.max(0) {
+            return Err(plan_error(PlanError::Insufficient {
+                requested_base: qb,
+                available_base: q.max(0),
+            }));
+        }
+        ops
+    };
+
     let mut movements = Vec::with_capacity(ops.len() * 3 + 1);
     for op in &ops {
-        let out_base = op.count.checked_mul(op.from_factor).ok_or_else(overflow)?;
-        let in_base = op.into_target.checked_mul(f).ok_or_else(overflow)?;
-        movements.push(
-            ctx.record(
-                conn,
-                pk.product_id,
-                Delta::unpack(op.from, -op.count, -out_base),
-            )
-            .await?,
+        movements.extend(
+            record_unpack(conn, ctx, pk.product_id, base_id, pk.packaging_id, f, op).await?,
         );
-        movements.push(
-            ctx.record(
-                conn,
-                pk.product_id,
-                Delta::unpack(pk.packaging_id, op.into_target, in_base),
-            )
-            .await?,
-        );
-        if op.into_base > 0 {
-            movements.push(
-                ctx.record(
-                    conn,
-                    pk.product_id,
-                    Delta::unpack(base_id, op.into_base, op.into_base),
-                )
-                .await?,
-            );
-        }
     }
 
-    let qb = qty.checked_mul(f).ok_or_else(overflow)?;
-    let value_out = if qb >= q {
+    // Partie couverte (stock positif) au CUMP, la dernière unité emporte la valeur restante ;
+    // manque au dernier CUMP connu.
+    let available = q.max(0);
+    let covered = qb.min(available);
+    let shortage_base = qb - covered;
+    let covered_value = if covered == 0 {
+        Decimal::ZERO
+    } else if covered >= available {
         v
     } else {
-        v.checked_mul(Decimal::from(qb))
+        v.checked_mul(Decimal::from(covered))
             .and_then(|x| x.checked_div(Decimal::from(q)))
             .ok_or_else(overflow)?
     };
+    let shortage_value = if shortage_base > 0 {
+        repo::last_avg_cost(conn, ctx.depot_id, pk.product_id)
+            .await?
+            .checked_mul(Decimal::from(shortage_base))
+            .ok_or_else(overflow)?
+    } else {
+        Decimal::ZERO
+    };
+    let value_out = covered_value
+        .checked_add(shortage_value)
+        .ok_or_else(overflow)?;
     movements.push(
         ctx.record(
             conn,
@@ -256,7 +375,11 @@ pub async fn remove_stock(
     let new_q = q.checked_sub(qb).ok_or_else(overflow)?;
     let new_v = v.checked_sub(value_out).ok_or_else(overflow)?;
     repo::set_item_totals(conn, ctx.depot_id, pk.product_id, new_q, new_v).await?;
-    Ok(movements)
+    Ok(Removal {
+        movements,
+        shortage_base,
+        value_out,
+    })
 }
 
 fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
