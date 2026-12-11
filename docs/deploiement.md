@@ -9,7 +9,7 @@ Deux variantes :
 |---|---|---|
 | Accès | Caisses du réseau local | Plusieurs dépôts via Internet |
 | Démarrage | Tâche planifiée + superviseur | systemd |
-| HTTPS | Facultatif (voir plus bas) | Obligatoire : Caddy (Let's Encrypt) |
+| HTTPS | Requis pour la caisse hors ligne (voir plus bas) | Obligatoire : Caddy (Let's Encrypt) |
 | Sauvegardes | `scripts\backup.ps1` | `backup.sh` + cron |
 
 Dans les deux cas : PostgreSQL 18 avec un **utilisateur dédié** (pas `postgres`), mot de passe
@@ -68,7 +68,7 @@ Journal : `C:\GStock27\logs\server.log`. Arrêt / démarrage :
 Retour arrière : réinstaller le paquet précédent et, si une migration a été appliquée,
 restaurer la sauvegarde faite à l'étape 1 (`docs\sauvegardes.md`).
 
-### HTTPS sur le réseau local (facultatif, requis plus tard pour le mode hors ligne)
+### HTTPS sur le réseau local (requis pour la caisse hors ligne)
 
 En HTTP, le trafic du réseau local n'est pas chiffré (Wi-Fi partagé : à éviter). Pour du HTTPS
 local : installer [Caddy](https://caddyserver.com) sur le PC serveur avec
@@ -79,8 +79,28 @@ gstock.lan {
 }
 ```
 (`HOST=127.0.0.1` dans `.env`), déclarer `gstock.lan` dans la box ou le fichier `hosts` des
-caisses, et installer le certificat racine de Caddy sur chaque caisse. Le mode hors ligne
-(application installable) exigera HTTPS.
+caisses, et installer le certificat racine de Caddy sur chaque caisse. Sans HTTPS (hors
+`localhost`), le navigateur refuse le service worker : l'application affiche « Mode hors ligne
+indisponible (HTTPS requis) » et la caisse ne fonctionne qu'en ligne.
+
+## Caisse hors ligne
+
+1. Ouvrir l'application en HTTPS sur la caisse, puis l'**installer** (icône d'installation du
+   navigateur ou « Ajouter à l'écran d'accueil ») : elle se lance ensuite sans réseau.
+2. **Déclarer le poste de caisse** : un Admin ou Superuser connecté sur l'appareil, menu
+   *Mon compte* → *Poste de caisse (cet appareil)*, libellé court (ex. `CAISSE1`). La session y
+   survit à la fermeture du navigateur (durée du jeton, `JWT_TTL_MINUTES`) ; le caissier termine
+   par « Fin de service ». Les autres appareils gardent une session limitée à l'onglet.
+3. Avant la coupure : ouvrir la caisse et afficher l'écran Vente **en ligne** (l'instantané
+   catalogue/stock/clients est enregistré sur l'appareil et rafraîchi automatiquement).
+4. Hors ligne : ventes espèces/mobile money/carte/virement uniquement (pas de crédit, pas de
+   devis), ticket provisoire `HL-…`. Les ventes partent seules au retour du réseau ; déconnexion,
+   clôture de caisse et changement de dépôt sont bloqués tant qu'il en reste à envoyer.
+5. Après synchronisation : traiter *Ventes à traiter* (ventes refusées, lien dans l'indicateur)
+   et le filtre Stock « À régulariser » (produits vendus sans stock, tableau de bord).
+
+Mise à jour de l'application : la nouvelle version est proposée (« Mettre à jour »), jamais
+imposée ; les ventes en attente sont conservées.
 
 ## B. Serveur Linux en ligne (Debian/Ubuntu)
 
@@ -125,4 +145,6 @@ sauvegarde manuelle, `systemctl stop gstock27`, copier binaire et `web/`, `syste
 
 - `GET /api/v1/health` → 200.
 - Page de connexion affichée, connexion Admin, ouverture d'une caisse, vente test annulée.
+- Caisse hors ligne (HTTPS) : application installée, poste déclaré, vente test réseau coupé
+  puis synchronisée (numéro définitif dans Ventes), vente annulée.
 - Une sauvegarde produite **et** restaurée dans une base de vérification.
