@@ -839,3 +839,70 @@ export interface ExpenseSummary {
   total: string
   categories: { category_id: string; category_name: string; count: number; total: string }[]
 }
+
+// ----------------------------- Caisse hors ligne -----------------------------
+
+/** Vente hors ligne : champs de `CreateSale` sans clé, avec le prix affiché par ligne. */
+export interface OfflineSale {
+  price_type: PriceType
+  customer_id?: string
+  lines: { packaging_id: string; quantity: number; discount?: string; unit_price: string }[]
+  payments: { method: PaymentMethod; amount: string }[]
+  containers_returned: { container_id: string; quantity: number }[]
+}
+
+export interface SyncOperation {
+  operation_id: string
+  kind: 'sale'
+  client_created_at: string
+  offline_ref: string
+  sale: OfflineSale
+}
+
+export interface SyncError {
+  code: string
+  message: string
+  retryable: boolean
+}
+
+export interface SyncResult {
+  operation_id: string
+  status: 'applied' | 'applied_with_shortage' | 'rejected'
+  sale_id: string | null
+  number: string | null
+  shortages: { product_id: string; packaging_id: string; missing_base: number }[]
+  price_mismatches: string[]
+  error: SyncError | null
+}
+
+export interface SyncQty {
+  container_id: string
+  quantity: number
+}
+
+/** Instantané du dépôt (catalogue, prix, emballages, stock connu, clients), sans coûts. */
+export interface SyncSnapshot {
+  generated_at: string
+  depot: { id: string; code: string; name: string }
+  user: { id: string; role: string }
+  cash_session_id: string | null
+  products: {
+    id: string
+    sku: string
+    name: string
+    track_stock: boolean
+    packagings: {
+      id: string
+      name: string
+      units_per_package: number
+      is_base: boolean
+      is_sellable: boolean
+      price_retail: string | null
+      price_wholesale: string | null
+      containers: SyncQty[]
+    }[]
+  }[]
+  containers: { id: string; name: string; deposit_price: string }[]
+  stock: { product_id: string; quantity_base: number; balances: { packaging_id: string; quantity: number }[] }[]
+  customers: { id: string; code: string; name: string; phone: string | null; containers: SyncQty[] }[]
+}
