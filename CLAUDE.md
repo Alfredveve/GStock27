@@ -50,7 +50,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 3. Périmètre Fonctionnel
 - **Stock & Achats :** produits/services, conditionnements, dépôts/magasins, seuils d'alerte, transferts, inventaires, fournisseurs, commandes, réceptions.
-- **Ventes & Commercial :** POS ventes rapides, devis, facturation, livraisons, retours/remboursements, clients, promotions & fidélité, vendeurs & commissions.
+- **Ventes & Commercial :** POS ventes rapides, devis, facturation (pas de livraisons : les clients emportent au comptoir), retours/remboursements, clients, promotions & fidélité, vendeurs & commissions.
 - **Finance & Pilotage :** caisse, trésorerie, créances & dettes, comptabilité (CUMP/marges), tableau de bord, rapports & statistiques, exports (PDF/Excel), sauvegardes.
 
 ## 4. Conventions Code & Économie de Tokens
