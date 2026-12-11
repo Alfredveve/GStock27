@@ -46,17 +46,29 @@ async function toError(res: Response): Promise<ApiError> {
 async function send(
   method: string,
   path: string,
-  opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {},
+  opts: { query?: Query; body?: unknown; headers?: Record<string, string>; timeoutMs?: number } = {},
 ) {
   const token = useAuth.getState().token
   const headers: Record<string, string> = { ...opts.headers }
   if (token) headers.Authorization = `Bearer ${token}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(url(path, opts.query), {
-    method,
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  })
+  // Délai maximal (lien à moitié mort : Wi-Fi associé, serveur injoignable) → TimeoutError,
+  // traitée comme une coupure réseau (`isNetworkError`) : la caisse bascule hors ligne.
+  const ctrl = opts.timeoutMs ? new AbortController() : null
+  const timer = ctrl
+    ? setTimeout(() => ctrl.abort(new DOMException('Délai dépassé', 'TimeoutError')), opts.timeoutMs)
+    : undefined
+  let res: Response
+  try {
+    res = await fetch(url(path, opts.query), {
+      method,
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: ctrl?.signal,
+    })
+  } finally {
+    clearTimeout(timer)
+  }
   // Déconnexion forcée : la file hors ligne (IndexedDB) est conservée pour un envoi ultérieur.
   if (res.status === 401 && token) useAuth.getState().logout()
   if (res.status === 304) return res
@@ -83,8 +95,8 @@ export const api = {
   async get<T>(path: string, query?: Query): Promise<T> {
     return json<T>(await send('GET', path, { query }))
   },
-  async post<T>(path: string, body?: unknown): Promise<T> {
-    return json<T>(await send('POST', path, { body }))
+  async post<T>(path: string, body?: unknown, opts: { timeoutMs?: number } = {}): Promise<T> {
+    return json<T>(await send('POST', path, { body, ...opts }))
   },
   async patch<T>(path: string, body?: unknown): Promise<T> {
     return json<T>(await send('PATCH', path, { body }))
@@ -96,8 +108,12 @@ export const api = {
     return json<T>(await send('DELETE', path))
   },
   /** GET conditionnel (`If-None-Match`) : `null` si inchangé (304), sinon corps et ETag. */
-  async getIfChanged<T>(path: string, etag: string | null): Promise<{ data: T; etag: string | null } | null> {
-    const res = await send('GET', path, { headers: etag ? { 'If-None-Match': etag } : {} })
+  async getIfChanged<T>(
+    path: string,
+    etag: string | null,
+    opts: { timeoutMs?: number } = {},
+  ): Promise<{ data: T; etag: string | null } | null> {
+    const res = await send('GET', path, { headers: etag ? { 'If-None-Match': etag } : {}, ...opts })
     if (res.status === 304) return null
     return { data: await json<T>(res), etag: res.headers.get('ETag') }
   },

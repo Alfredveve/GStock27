@@ -5,6 +5,7 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::{Ctx, R, id_of};
 use gstock27_backend::models::user::Role;
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -580,5 +581,152 @@ async fn sales_search_by_offline_ref(db: PgPool) -> R {
     let items = v["items"].as_array().ok_or("items")?;
     assert_eq!(items.len(), 1, "{v}");
     assert_eq!(items[0]["offline_ref"], "HL-1-0001");
+    Ok(())
+}
+
+/// Entrée de 12 bouteilles à 600 (≠ CUMP 500) : le stock revient exactement à zéro.
+async fn refill_12(c: &Ctx, admin: &str, s: &Shop) -> R {
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/stock/adjustments", s.depot),
+            admin,
+            Some(json!({
+                "idempotency_key": "refill-12-01", "reason": "réception tardive",
+                "lines": [{"packaging_id": s.bouteille, "quantity": 12, "unit_cost": "600"}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    Ok(())
+}
+
+async fn stock_totals(c: &Ctx, s: &Shop) -> R<(i64, Decimal)> {
+    Ok(
+        sqlx::query_as("SELECT quantity_base, stock_value FROM stock_items WHERE depot_id = $1")
+            .bind(s.depot)
+            .fetch_one(&c.db)
+            .await?,
+    )
+}
+
+#[sqlx::test]
+async fn offline_sale_cancel_after_entry(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let v = oversell(&c, &admin, &s).await?; // 60 vendues, 48 en stock : coût 30 000
+    refill_12(&c, &admin, &s).await?;
+    assert_eq!(stock_totals(&c, &s).await?, (0, Decimal::ZERO));
+    let id = result(&v, 0)["sale_id"].as_str().ok_or("sale_id")?;
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{id}/cancel"),
+            &admin,
+            Some(json!({"reason": "erreur de saisie"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(stock_totals(&c, &s).await?, (60, Decimal::from(30000)));
+    Ok(())
+}
+
+#[sqlx::test]
+async fn offline_sale_return_after_entry(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let v = oversell(&c, &admin, &s).await?;
+    refill_12(&c, &admin, &s).await?;
+    let id = result(&v, 0)["sale_id"].as_str().ok_or("sale_id")?;
+    let (_, sale) = c
+        .call(Method::GET, &format!("/sales/{id}"), &admin, None)
+        .await?;
+    let line = sale["lines"][0]["id"].as_str().ok_or("line")?;
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{id}/returns"),
+            &admin,
+            Some(json!({
+                "idempotency_key": "ret-offline-01", "reason": "client mécontent",
+                "refund_method": "cash",
+                "lines": [{"sale_line_id": line, "quantity": 10, "restock": true}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    assert_eq!(stock_totals(&c, &s).await?, (10, Decimal::from(5000)));
+    Ok(())
+}
+
+async fn rejection_logs(c: &Ctx) -> R<Vec<Value>> {
+    Ok(sqlx::query_scalar(
+        "SELECT new_values FROM audit_logs WHERE action = 'sale.offline_rejected' ORDER BY created_at",
+    )
+    .fetch_all(&c.db)
+    .await?)
+}
+
+#[sqlx::test]
+async fn final_rejection_is_audited_for_managers(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let id = Uuid::new_v4();
+    push(
+        &c,
+        &admin,
+        &s,
+        vec![op(
+            id,
+            "HL-1-0007",
+            bottles(&s, 2),
+            json!([{"method": "credit", "amount": "1300"}]),
+        )],
+    )
+    .await?;
+    let logs = rejection_logs(&c).await?;
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    assert_eq!(logs[0]["offline_ref"], "HL-1-0007");
+    assert_eq!(logs[0]["error_code"], "CREDIT_OFFLINE_FORBIDDEN");
+    assert_eq!(logs[0]["sale"]["payments"][0]["amount"], "1300");
+    let (st, v) = c
+        .call(Method::GET, "/audit-logs?category=sale", &admin, None)
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert!(v.to_string().contains("sale.offline_rejected"), "{v}");
+    Ok(())
+}
+
+#[sqlx::test]
+async fn retryable_rejection_is_not_audited(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let (_, cs) = c
+        .call(Method::GET, "/cash-sessions/current", &admin, None)
+        .await?;
+    c.call(
+        Method::POST,
+        &format!("/cash-sessions/{}/close", id_of(&cs)?),
+        &admin,
+        Some(json!({"counted_cash": "0"})),
+    )
+    .await?;
+    push(
+        &c,
+        &admin,
+        &s,
+        vec![op(
+            Uuid::new_v4(),
+            "HL-1-0001",
+            bottles(&s, 2),
+            cash("1300"),
+        )],
+    )
+    .await?;
+    assert!(rejection_logs(&c).await?.is_empty());
     Ok(())
 }

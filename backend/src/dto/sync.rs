@@ -37,7 +37,7 @@ pub struct SyncOperation {
 }
 
 /// Vente hors ligne : champs de `CreateSale` sans clé d'idempotence, avec le prix affiché.
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OfflineSale {
     #[serde(default = "default_price_type")]
@@ -56,7 +56,7 @@ fn default_price_type() -> PriceType {
     PriceType::Retail
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OfflineSaleLine {
     pub packaging_id: Uuid,

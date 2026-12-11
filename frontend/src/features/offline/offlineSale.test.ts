@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CreateSale, SyncSnapshot } from '../../api/types'
 import type { CartLine } from '../pos/cart'
-import { canSellOffline, newSaleKey, toOfflineSale } from './offlineSale'
+import { canSellOffline, newSaleKey, toOfflineSale, unqueueableReason } from './offlineSale'
 import { snapshotCustomers, snapshotProducts, snapshotStock } from './snapshot'
 
 const line = (over: Partial<CartLine> = {}): CartLine => ({
@@ -83,5 +83,14 @@ describe('snapshot mapping', () => {
   it('customers searchable by phone, no balance', () => {
     const [c] = snapshotCustomers(snap, '620')
     expect(c).toMatchObject({ id: 'c1', balance: '0', credit_limit: '0' })
+  })
+})
+
+describe('unqueueableReason', () => {
+  it('credit_sale_on_network_error_explains_why', () => {
+    expect(unqueueableReason([{ method: 'cash', amount: '1' }])).toBeNull()
+    expect(unqueueableReason([{ method: 'credit', amount: '1' }])).toBe(
+      'Connexion perdue : vente à crédit impossible hors ligne. Réessayez une fois le réseau revenu.',
+    )
   })
 })

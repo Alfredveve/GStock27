@@ -2,7 +2,7 @@
 //! Chaque opération passe par `sale_service::create_inner` en mode hors ligne, dans sa propre
 //! transaction : une vente rejetée ne bloque pas les suivantes.
 use chrono::Utc;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -20,7 +20,10 @@ use crate::{
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::sale::PaymentMethod,
-    repositories::sync_repo::{self as repo, ContainerLink},
+    repositories::{
+        audit_repo::{self, AuditEntry},
+        sync_repo::{self as repo, ContainerLink},
+    },
     services::sale_service::{self, OfflineMeta},
     state::AppState,
 };
@@ -42,13 +45,53 @@ pub async fn push(
     let mut results = Vec::with_capacity(req.operations.len());
     for op in req.operations {
         let operation_id = op.operation_id;
+        // Trace conservée avant consommation : une vente encaissée refusée définitivement
+        // doit rester visible du gérant (journal d'audit), pas seulement sur l'appareil.
+        let trace = json!({
+            "operation_id": operation_id,
+            "offline_ref": op.offline_ref,
+            "client_created_at": op.client_created_at,
+            "sale": op.sale,
+        });
         let result = match apply(state, auth, depot_id, op).await {
             Ok(body) => applied(operation_id, &body),
             Err(e) => rejected(operation_id, &e),
         };
+        if let Some(err) = result.error.as_ref().filter(|e| !e.retryable) {
+            audit_rejection(state, auth, depot_id, trace, err).await?;
+        }
         results.push(result);
     }
     Ok(SyncPushResponse { results })
+}
+
+async fn audit_rejection(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+    mut trace: Value,
+    err: &SyncError,
+) -> AppResult<()> {
+    trace["error_code"] = json!(err.code);
+    trace["error_message"] = json!(err.message);
+    let entity_id = trace["operation_id"].as_str().map(str::to_owned);
+    let mut conn = state.db.acquire().await?;
+    audit_repo::insert(
+        &mut conn,
+        AuditEntry {
+            user_id: Some(auth.id()),
+            depot_id: Some(depot_id),
+            action: "sale.offline_rejected",
+            entity_type: "offline_sale",
+            entity_id,
+            old_values: None,
+            new_values: Some(trace),
+            reason: None,
+            ip_address: None,
+        },
+    )
+    .await?;
+    Ok(())
 }
 
 fn valid_offline_ref(r: &str) -> bool {

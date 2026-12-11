@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuth } from '../../stores/auth'
 import { resetOfflineDb } from './db'
-import { countPending, enqueueSale, loadSnapshot, saveSnapshot } from './outbox'
+import { countPending, enqueueSale, listRejected, loadSnapshot, saveSnapshot } from './outbox'
 import { nextDelay, pushPending, refreshSnapshot } from './sync'
 import type { OutboxItem } from './types'
 
@@ -109,5 +109,37 @@ describe('sync', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
     expect(await refreshSnapshot('u1', 'd1')).toBe('offline')
     await saveSnapshot('u1', 'd1', '"e2"', data as never)
+  })
+
+  it('poison_operation_moved_to_rejected', async () => {
+    for (const n of [1, 2, 3]) await enqueueSale(item(n))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { operations: { operation_id: string }[] }
+        const bad = body.operations.some((o) => o.operation_id === 'op-0002')
+        if (bad) return json(400, { error: { code: 'BAD_REQUEST', message: 'montant invalide' } })
+        return applyAll([]).getMockImplementation()!(_url, init)
+      }),
+    )
+    const out = await pushPending('u1', 'd1')
+    expect(out.status).toBe('done')
+    expect(out.applied).toBe(2)
+    expect(await countPending('u1', 'd1')).toBe(0)
+    const rejected = await listRejected('u1', 'd1')
+    expect(rejected.map((r) => r.operation_id)).toEqual(['op-0002'])
+    expect(rejected[0].error.message).toBe('montant invalide')
+  })
+
+  it('forbidden_batch_reports_blocked_reason', async () => {
+    await enqueueSale(item(1))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json(403, { error: { code: 'FORBIDDEN', message: 'accès au dépôt refusé' } })),
+    )
+    const out = await pushPending('u1', 'd1')
+    expect(out.status).toBe('error')
+    expect(out.error).toBe('accès au dépôt refusé')
+    expect(await countPending('u1', 'd1')).toBe(1)
   })
 })

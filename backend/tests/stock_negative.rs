@@ -208,3 +208,148 @@ async fn inventory_count_accepts_negative_expected(db: PgPool) -> R {
     assert_eq!(line["expected_quantity"].as_i64(), Some(-6), "{v}");
     Ok(())
 }
+
+/// Somme des valeurs du journal = valeur du stock (aucune valeur perdue ni créée).
+async fn ledger_matches(c: &Ctx, s: &Shop) -> R {
+    let sum: Decimal = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(value_delta), 0) FROM stock_movements WHERE depot_id = $1 AND product_id = $2",
+    )
+    .bind(s.depot)
+    .bind(s.product)
+    .fetch_one(&c.db)
+    .await?;
+    assert_eq!(sum, totals(c, s).await?.1);
+    Ok(())
+}
+
+async fn add_bottles(c: &Ctx, s: &Shop, qty: i64, unit: i64) -> R<()> {
+    let pk = info(c, s.bouteille).await?;
+    let mut tx = c.db.begin().await?;
+    stock_service::add_stock(
+        &mut tx,
+        &ctx(s.depot, MovementType::Receipt),
+        &pk,
+        qty,
+        Valuation::PerPackage(Decimal::from(unit)),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[sqlx::test]
+async fn entry_landing_at_zero_at_other_cost(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    sell_30(&c, &s).await?; // −6 bouteilles, −3 000 (CUMP 500)
+    add_bottles(&c, &s, 6, 600).await?;
+    assert_eq!(totals(&c, &s).await?, (0, Decimal::ZERO));
+    ledger_matches(&c, &s).await
+}
+
+#[sqlx::test]
+async fn entry_staying_negative_at_higher_cost(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    sell_30(&c, &s).await?;
+    sell_30(&c, &s).await?; // −36 bouteilles, −18 000
+    let pk = info(&c, s.casier).await?;
+    let mut tx = c.db.begin().await?;
+    stock_service::add_stock(
+        &mut tx,
+        &ctx(s.depot, MovementType::Receipt),
+        &pk,
+        1,
+        Valuation::PerPackage(Decimal::from(24000)),
+    )
+    .await?;
+    tx.commit().await?;
+    let (q, v) = totals(&c, &s).await?;
+    assert_eq!(q, -12);
+    assert!(v <= Decimal::ZERO, "valeur {v} pour un stock négatif");
+    ledger_matches(&c, &s).await
+}
+
+#[sqlx::test]
+async fn entry_at_zero_with_inexact_cump_leaves_no_residue(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    // 24 bouteilles à 12 000 + 1 à 100 → CUMP 12 100 / 25 = 484 ; vendre 30 → −5.
+    add_bottles(&c, &s, 1, 100).await?;
+    // CUMP non décimal fini : 3 bouteilles à 100 de plus → 12 400 / 28.
+    add_bottles(&c, &s, 3, 100).await?;
+    let pk = info(&c, s.bouteille).await?;
+    let mut tx = c.db.begin().await?;
+    stock_service::remove_stock_allowing_shortage(
+        &mut tx,
+        &ctx(s.depot, MovementType::Sale),
+        &pk,
+        31,
+    )
+    .await?;
+    tx.commit().await?;
+    let (q, _) = totals(&c, &s).await?;
+    assert_eq!(q, -3);
+    // Entrée au CUMP courant (même coût) : retour exact à zéro.
+    let mut tx = c.db.begin().await?;
+    stock_service::add_stock(
+        &mut tx,
+        &ctx(s.depot, MovementType::Inventory),
+        &pk,
+        3,
+        Valuation::CurrentAverage,
+    )
+    .await?;
+    tx.commit().await?;
+    assert_eq!(totals(&c, &s).await?, (0, Decimal::ZERO));
+    ledger_matches(&c, &s).await
+}
+
+#[sqlx::test]
+async fn negative_packaging_behind_positive_total_is_flagged(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    // 1 casier → 24 bouteilles détaillées (+ 9) : 33 bouteilles, 0 casier.
+    let bt = info(&c, s.bouteille).await?;
+    let mut tx = c.db.begin().await?;
+    stock_service::remove_stock_allowing_shortage(
+        &mut tx,
+        &ctx(s.depot, MovementType::Sale),
+        &bt,
+        1,
+    )
+    .await?;
+    tx.commit().await?;
+    add_bottles(&c, &s, 10, 500).await?;
+    // Casier vendu hors ligne : casier −1, bouteilles +33, total +9.
+    let cs = info(&c, s.casier).await?;
+    let mut tx = c.db.begin().await?;
+    stock_service::remove_stock_allowing_shortage(
+        &mut tx,
+        &ctx(s.depot, MovementType::Sale),
+        &cs,
+        1,
+    )
+    .await?;
+    tx.commit().await?;
+    assert_eq!(balance(&c, &s, s.casier).await?, -1);
+    assert_eq!(totals(&c, &s).await?.0, 9);
+    let uri = format!("/depots/{}/stock?negative_only=true", s.depot);
+    let (st, v) = c.call(Method::GET, &uri, &admin, None).await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["items"][0]["to_regularize"], true, "{v}");
+    let (_, d) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{}/dashboard", s.depot),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(d["stock"]["to_regularize"], 1, "{d}");
+    Ok(())
+}

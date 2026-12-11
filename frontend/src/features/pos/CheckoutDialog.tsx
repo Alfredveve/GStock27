@@ -9,7 +9,7 @@ import { errorMessage, isNetworkError } from '../../lib/api'
 import { addDecimal, compareDecimal, formatMoney, parseAmountInput } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
 import { nextOfflineRef } from '../offline/device'
-import { canSellOffline, provisionalReceipt, toOfflineSale } from '../offline/offlineSale'
+import { canSellOffline, provisionalReceipt, toOfflineSale, unqueueableReason } from '../offline/offlineSale'
 import { enqueueSale } from '../offline/outbox'
 import { syncNow, useOffline } from '../offline/useOffline'
 import { useCart } from './cart'
@@ -136,7 +136,10 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
       onSuccess: onDone,
       // Coupure pendant l'envoi : même clé dans la file (le serveur rejoue si la vente existe).
       onError: (e) => {
-        if (isNetworkError(e) && canSellOffline(payload.payments)) void queue(payload)
+        if (!isNetworkError(e)) return
+        const reason = unqueueableReason(payload.payments)
+        if (reason) setQueueError(reason)
+        else void queue(payload)
       },
     })
   }

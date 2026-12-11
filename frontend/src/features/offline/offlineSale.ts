@@ -13,6 +13,13 @@ export function canSellOffline(payments: { method: PaymentMethod; amount?: strin
   return !payments.some((p) => p.method === 'credit')
 }
 
+/** Coupure pendant l'envoi d'une vente qui ne peut pas attendre en file : motif affiché. */
+export function unqueueableReason(payments: { method: PaymentMethod; amount?: string }[]): string | null {
+  return canSellOffline(payments)
+    ? null
+    : 'Connexion perdue : vente à crédit impossible hors ligne. Réessayez une fois le réseau revenu.'
+}
+
 /** Vente hors ligne : la requête en ligne sans clé, avec le prix affiché de chaque ligne. */
 export function toOfflineSale(payload: CreateSale, cart: CartLine[], priceType: PriceType): OfflineSale {
   const { idempotency_key: _key, ...rest } = payload

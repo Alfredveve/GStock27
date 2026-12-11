@@ -60,11 +60,17 @@ export function setCashierDevice(label: string | null): void {
   write({ ...read(), label })
 }
 
-/** Prochaine référence de ticket hors ligne : `HL-<poste>-0001` (séquence persistée). */
+/**
+ * Prochaine référence de ticket hors ligne (séquence persistée) : `HL-<poste>-<appareil>-0001`
+ * sur un poste déclaré, sinon `HL-<appareil>-0001`. Le fragment d'identifiant d'appareil évite
+ * qu'un libellé partagé ou redéclaré après effacement des données reproduise une référence
+ * déjà connue du serveur (unique par dépôt), ce qui ferait refuser une vente encaissée.
+ */
 export function nextOfflineRef(): string {
   const s = read()
   const seq = s.seq + 1
   write({ ...s, seq })
-  const who = s.label ?? s.id.slice(0, 6).toUpperCase()
+  const tag = s.id.slice(0, s.label ? 4 : 6).toUpperCase()
+  const who = s.label ? `${s.label}-${tag}` : tag
   return `HL-${who}-${String(seq).padStart(4, '0')}`
 }

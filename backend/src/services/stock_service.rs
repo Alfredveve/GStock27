@@ -144,6 +144,11 @@ pub async fn add_stock(
             .checked_mul(Decimal::from(qb))
             .ok_or_else(overflow)?,
     };
+    let new_q = q.checked_add(qb).ok_or_else(overflow)?;
+    let new_v = settle_value(new_q, v.checked_add(value_delta).ok_or_else(overflow)?);
+    // Valeur réellement entrée : l'écart de régularisation d'un stock négatif y est porté,
+    // le journal reste égal à `stock_value`.
+    let value_delta = new_v.checked_sub(v).ok_or_else(overflow)?;
     let mut movements = vec![
         ctx.record(
             conn,
@@ -158,8 +163,6 @@ pub async fn add_stock(
         )
         .await?,
     ];
-    let new_q = q.checked_add(qb).ok_or_else(overflow)?;
-    let new_v = v.checked_add(value_delta).ok_or_else(overflow)?;
     repo::set_item_totals(conn, ctx.depot_id, pk.product_id, new_q, new_v).await?;
 
     let (bals, base_id) = load_bals(conn, ctx.depot_id, pk.product_id).await?;
@@ -177,6 +180,20 @@ pub async fn add_stock(
         }
     }
     Ok(movements)
+}
+
+/// Valeur après une entrée, cohérente avec la quantité (`stock_items_value_sign`).
+///
+/// Le manque d'une vente hors ligne a été sorti au dernier CUMP connu ; l'entrée qui le
+/// couvre arrive à son propre coût. Valeur absorbée = ancienne valeur + entrée, ramenée à
+/// 0 si le stock retombe à zéro (aucun résidu d'arrondi), plafonnée à 0 s'il reste négatif
+/// (un manque ne porte jamais de valeur positive) et à 0 au plancher s'il redevient positif.
+fn settle_value(new_q: i64, absorbed: Decimal) -> Decimal {
+    match new_q.cmp(&0) {
+        std::cmp::Ordering::Equal => Decimal::ZERO,
+        std::cmp::Ordering::Less => absorbed.min(Decimal::ZERO),
+        std::cmp::Ordering::Greater => absorbed.max(Decimal::ZERO),
+    }
 }
 
 fn plan_error(e: PlanError) -> AppError {
@@ -393,6 +410,8 @@ fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
     let is_low = item
         .min_quantity_base
         .is_some_and(|min| item.quantity_base <= min);
+    // Négatif au total ou sur un conditionnement (casier vendu hors ligne sur bouteilles).
+    let to_regularize = item.quantity_base < 0 || balances.iter().any(|b| b.quantity < 0);
     StockView {
         depot_id: item.depot_id,
         product_id: item.product_id,
@@ -404,7 +423,7 @@ fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
         avg_cost,
         min_quantity_base: item.min_quantity_base,
         is_low,
-        to_regularize: item.quantity_base < 0,
+        to_regularize,
         updated_at: item.updated_at,
     }
 }

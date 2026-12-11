@@ -70,6 +70,13 @@ export async function listRejected(userId: string, depotId: string): Promise<Rej
   return items.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 
+/** Ventes refusées de tous les utilisateurs de ce dépôt sur l'appareil (vue du gérant). */
+export async function listRejectedForDepot(depotId: string): Promise<RejectedItem[]> {
+  const db = await openOfflineDb()
+  const items = (await db.getAll('rejected')).filter((r) => r.depotId === depotId)
+  return items.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+}
+
 /** Vente à traiter prise en charge (régularisée manuellement) : retirée de la liste. */
 export async function dismissRejected(operationId: string): Promise<void> {
   const db = await openOfflineDb()

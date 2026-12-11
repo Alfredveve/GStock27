@@ -16,6 +16,8 @@ interface OfflineStatus {
   rejected: number
   /** Ventes appliquées avec stock manquant lors du dernier envoi (notification). */
   lastShortages: SyncResult[]
+  /** Envoi refusé en bloc par le serveur (accès retiré…) : motif affiché, file conservée. */
+  blocked: string | null
 }
 
 export const useOfflineStatus = create<OfflineStatus>(() => ({
@@ -24,6 +26,7 @@ export const useOfflineStatus = create<OfflineStatus>(() => ({
   pending: 0,
   rejected: 0,
   lastShortages: [],
+  blocked: null,
 }))
 
 /** Réveille la boucle d'envoi (après une mise en file, un clic « Synchroniser »…). */
@@ -76,6 +79,7 @@ export function useOfflineEngine(): void {
       try {
         const out = await pushPending(userId, depotId)
         if (stopped) return
+        useOfflineStatus.setState({ blocked: out.status === 'error' ? (out.error ?? 'Envoi impossible') : null })
         if (out.status === 'offline' || out.status === 'error') {
           useOfflineStatus.setState({ online: out.status !== 'offline' })
           schedule(nextDelay(attempt++))

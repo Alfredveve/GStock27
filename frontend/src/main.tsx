@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { AppUpdate } from './components/AppUpdate'
 import './index.css'
+import { installSnapshotPurge } from './features/offline/privacy'
 import { ApiError } from './lib/api'
 
 const queryClient = new QueryClient({
@@ -15,6 +16,9 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+// Instantané hors ligne (données clients) effacé hors session.
+installSnapshotPurge()
 
 const root = document.getElementById('root')
 if (root) {

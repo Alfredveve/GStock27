@@ -7,6 +7,7 @@ import {
   countPending,
   enqueueSale,
   listRejected,
+  listRejectedForDepot,
   loadSnapshot,
   pendingFor,
   saveSnapshot,
@@ -74,6 +75,15 @@ describe('outbox', () => {
     const rejected = await listRejected('u1', 'd1')
     expect(rejected.map((r) => r.operation_id)).toEqual(['d'])
     expect(rejected[0].error.code).toBe('X')
+  })
+
+  it('manager_sees_rejections_of_every_user_of_the_depot', async () => {
+    await enqueueSale(item('a', '2026-12-11T10:00:01Z', 'u1', 'd1'))
+    await enqueueSale(item('b', '2026-12-11T10:00:02Z', 'u2', 'd1'))
+    await enqueueSale(item('c', '2026-12-11T10:00:03Z', 'u2', 'd2'))
+    await applyResults([res('a', 'rejected', false), res('b', 'rejected', false), res('c', 'rejected', false)])
+    const list = await listRejectedForDepot('d1')
+    expect(list.map((r) => r.operation_id)).toEqual(['a', 'b'])
   })
 
   it('clear_refused_while_pending', async () => {

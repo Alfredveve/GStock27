@@ -7,7 +7,7 @@ import { useOffline } from './useOffline'
 
 /** Indicateur permanent : en ligne, hors ligne avec ventes en attente, synchronisation. */
 export function OfflineStatus({ className }: { className?: string }) {
-  const { online, syncing, pending, rejected, syncNow } = useOffline()
+  const { online, syncing, pending, rejected, blocked, syncNow } = useOffline()
   const label = syncing
     ? 'Synchronisation…'
     : !online
@@ -32,6 +32,11 @@ export function OfflineStatus({ className }: { className?: string }) {
         <Icon className={clsx('size-3.5', syncing && 'animate-spin')} aria-hidden />
         <span>{label}</span>
       </button>
+      {blocked && pending > 0 && (
+        <span className="inline-flex min-h-8 items-center rounded-full bg-red-100 px-2.5 font-medium text-red-800">
+          Envoi bloqué : {blocked}. Prévenez le gérant.
+        </span>
+      )}
       {rejected > 0 && (
         <Link
           to="/offline/rejected"

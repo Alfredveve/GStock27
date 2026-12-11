@@ -246,7 +246,9 @@ export function useCompositions(lines: { productId: string; packagingId: string 
 export function useCreateSale(depotId: string | null) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: CreateSale) => api.post<SaleResponse>(`/depots/${depotId}/sales`, body),
+    // 15 s max : au-delà la caisse bascule hors ligne (même clé d'idempotence, sans doublon).
+    mutationFn: (body: CreateSale) =>
+      api.post<SaleResponse>(`/depots/${depotId}/sales`, body, { timeoutMs: 15_000 }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: posKeys.session })
       qc.invalidateQueries({ queryKey: posKeys.stock(depotId ?? '') })

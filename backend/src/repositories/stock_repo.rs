@@ -227,7 +227,8 @@ pub async fn list_items(
            AND ($2::uuid IS NULL OR si.product_id = $2) \
            AND (NOT $3 OR (si.min_quantity_base IS NOT NULL AND si.quantity_base <= si.min_quantity_base)) \
            AND ($6::text IS NULL OR p.name ILIKE $6 ESCAPE '\\' OR p.sku ILIKE $6 ESCAPE '\\') \
-           AND (NOT $7 OR si.quantity_base < 0) \
+           AND (NOT $7 OR si.quantity_base < 0 OR EXISTS (SELECT 1 FROM stock_balances b \
+                WHERE b.depot_id = si.depot_id AND b.product_id = si.product_id AND b.quantity < 0)) \
          ORDER BY p.name, p.id LIMIT $4 OFFSET $5",
     )
     .bind(depot_id)

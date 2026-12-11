@@ -6,7 +6,7 @@ import { OfflineStatus } from './OfflineStatus'
 import { useOfflineStatus } from './useOffline'
 
 beforeEach(() => {
-  useOfflineStatus.setState({ online: true, syncing: false, pending: 0, rejected: 0, lastShortages: [] })
+  useOfflineStatus.setState({ online: true, syncing: false, pending: 0, rejected: 0, lastShortages: [], blocked: null })
 })
 
 afterEach(cleanup)
@@ -38,6 +38,12 @@ describe('OfflineStatus', () => {
     useOfflineStatus.setState({ rejected: 3 })
     show()
     expect(screen.getByRole('link', { name: '3 ventes à traiter' })).toBeInTheDocument()
+  })
+
+  it('shows why sending is blocked', () => {
+    useOfflineStatus.setState({ pending: 2, blocked: 'accès au dépôt refusé' })
+    show()
+    expect(screen.getByText("Envoi bloqué : accès au dépôt refusé. Prévenez le gérant.")).toBeInTheDocument()
   })
 
   it('logout_blocked_while_pending', () => {

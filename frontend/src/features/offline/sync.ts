@@ -4,10 +4,15 @@ import { applyResults, loadSnapshot, pendingFor, saveSnapshot } from './outbox'
 import type { OutboxItem } from './types'
 
 export const BATCH_SIZE = 50
+/** Délais réseau : au-delà, coupure supposée (lien à moitié mort). */
+const PUSH_TIMEOUT_MS = 30_000
+const SNAPSHOT_TIMEOUT_MS = 30_000
 const MAX_DELAY_MS = 300_000
 
 export interface PushOutcome {
   status: 'done' | 'offline' | 'unauthorized' | 'error'
+  /** Motif d'un envoi refusé en bloc (403, 422…) : affiché, la file reste intacte. */
+  error?: string
   applied: number
   shortages: SyncResult[]
   rejected: number
@@ -47,14 +52,14 @@ export function pushPending(userId: string, depotId: string): Promise<PushOutcom
       const batch = pending.slice(i, i + BATCH_SIZE)
       let results: SyncResult[]
       try {
-        const res = await api.post<{ results: SyncResult[] }>(`/depots/${depotId}/sync/push`, {
-          operations: batch.map(toOperation),
-        })
-        results = res.results
+        results = await sendIsolating(depotId, batch)
       } catch (e) {
         if (isNetworkError(e)) out.status = 'offline'
         else if (e instanceof ApiError && e.status === 401) out.status = 'unauthorized'
-        else out.status = 'error'
+        else {
+          out.status = 'error'
+          out.error = e instanceof ApiError ? e.message : 'Envoi impossible'
+        }
         return out
       }
       const s = await applyResults(results)
@@ -66,6 +71,40 @@ export function pushPending(userId: string, depotId: string): Promise<PushOutcom
   })
 }
 
+/**
+ * Envoie un lot. Un 400 refuse le lot entier (une opération mal formée) : le lot est renvoyé
+ * opération par opération et celle que le serveur refuse seule devient une vente à traiter,
+ * au lieu de bloquer indéfiniment toute la file.
+ */
+async function sendIsolating(depotId: string, batch: OutboxItem[]): Promise<SyncResult[]> {
+  try {
+    const res = await api.post<{ results: SyncResult[] }>(
+      `/depots/${depotId}/sync/push`,
+      { operations: batch.map(toOperation) },
+      { timeoutMs: PUSH_TIMEOUT_MS },
+    )
+    return res.results
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 400) throw e
+    if (batch.length === 1) {
+      return [
+        {
+          operation_id: batch[0].operation_id,
+          status: 'rejected',
+          sale_id: null,
+          number: null,
+          shortages: [],
+          price_mismatches: [],
+          error: { code: e.code, message: e.message, retryable: false },
+        },
+      ]
+    }
+    const all: SyncResult[] = []
+    for (const one of batch) all.push(...(await sendIsolating(depotId, [one])))
+    return all
+  }
+}
+
 /** Rafraîchit l'instantané local (ETag → 304 si inchangé). */
 export async function refreshSnapshot(
   userId: string,
@@ -73,7 +112,9 @@ export async function refreshSnapshot(
 ): Promise<'updated' | 'unchanged' | 'offline'> {
   const current = await loadSnapshot(userId, depotId)
   try {
-    const res = await api.getIfChanged<SyncSnapshot>(`/depots/${depotId}/sync/snapshot`, current?.etag ?? null)
+    const res = await api.getIfChanged<SyncSnapshot>(`/depots/${depotId}/sync/snapshot`, current?.etag ?? null, {
+      timeoutMs: SNAPSHOT_TIMEOUT_MS,
+    })
     if (!res) return 'unchanged'
     await saveSnapshot(userId, depotId, res.etag ?? '', res.data)
     return 'updated'

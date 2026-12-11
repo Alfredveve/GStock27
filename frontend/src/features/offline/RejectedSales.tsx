@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { Button, Card, Spinner } from '../../components/ui'
 import { dateTime } from '../../lib/format'
 import { addDecimal, formatMoney } from '../../lib/money'
-import { useAuth } from '../../stores/auth'
-import { dismissRejected, listRejected } from './outbox'
+import { isManager, useAuth } from '../../stores/auth'
+import { dismissRejected, listRejected, listRejectedForDepot } from './outbox'
 import { refreshCounts } from './useOffline'
 
 /**
@@ -14,9 +14,14 @@ import { refreshCounts } from './useOffline'
 export function RejectedSalesPage() {
   const userId = useAuth((s) => s.user?.id ?? '')
   const depotId = useAuth((s) => s.depotId ?? '')
+  // Gérant : toutes les ventes refusées de l'appareil pour ce dépôt, et lui seul les retire.
+  const manager = isManager(useAuth((s) => s.user))
   const qc = useQueryClient()
-  const key = ['offline-rejected', userId, depotId]
-  const list = useQuery({ queryKey: key, queryFn: () => listRejected(userId, depotId) })
+  const key = ['offline-rejected', userId, depotId, manager]
+  const list = useQuery({
+    queryKey: key,
+    queryFn: () => (manager ? listRejectedForDepot(depotId) : listRejected(userId, depotId)),
+  })
   const [confirm, setConfirm] = useState<string | null>(null)
 
   const dismiss = async (id: string) => {
@@ -30,8 +35,10 @@ export function RejectedSalesPage() {
     <div className="space-y-3">
       <h1 className="text-2xl font-extrabold">Ventes à traiter</h1>
       <p className="text-sm text-slate-600">
-        Ventes encaissées hors ligne que le serveur a refusées. L'argent a été encaissé : régularisez
-        chaque vente (nouvelle vente, ajustement…) puis retirez-la de la liste.
+        Ventes encaissées hors ligne que le serveur a refusées (aussi inscrites au journal d'audit).
+        L'argent a été encaissé : {manager
+          ? 'régularisez chaque vente (nouvelle vente, ajustement…) puis retirez-la de la liste.'
+          : 'signalez-les au gérant, qui les régularise.'}
       </p>
       {list.isPending ? (
         <Spinner />
@@ -56,7 +63,7 @@ export function RejectedSalesPage() {
                 ))}
               </ul>
               <div className="mt-3">
-                {confirm === r.operation_id ? (
+                {!manager ? null : confirm === r.operation_id ? (
                   <div className="flex flex-wrap gap-2">
                     <Button variant="secondary" onClick={() => setConfirm(null)}>
                       Garder
