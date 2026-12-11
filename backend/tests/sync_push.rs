@@ -396,3 +396,96 @@ async fn online_sale_still_refuses_shortage(db: PgPool) -> R {
     assert_eq!(v["error"]["code"], "INSUFFICIENT_STOCK");
     Ok(())
 }
+
+/// Prix détail de la bouteille passé à 700.
+async fn reprice(c: &Ctx, admin: &str, s: &Shop) -> R {
+    let (st, v) = c
+        .call(
+            Method::PATCH,
+            &format!("/products/{}/packagings/{}", s.product, s.bouteille),
+            admin,
+            Some(json!({"price_retail": "700"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    Ok(())
+}
+
+#[sqlx::test]
+async fn push_accepts_recent_old_price(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    reprice(&c, &admin, &s).await?;
+    let (_, v) = push(
+        &c,
+        &admin,
+        &s,
+        vec![op(
+            Uuid::new_v4(),
+            "HL-1-0001",
+            bottles(&s, 2),
+            cash("1300"),
+        )],
+    )
+    .await?;
+    let r = result(&v, 0);
+    assert_eq!(r["status"], "applied", "{v}");
+    assert_eq!(r["price_mismatches"], json!([s.bouteille]), "{v}");
+    let (price, mismatch): (rust_decimal::Decimal, bool) =
+        sqlx::query_as("SELECT unit_price, price_mismatch FROM sale_lines")
+            .fetch_one(&c.db)
+            .await?;
+    assert_eq!((price, mismatch), (rust_decimal::Decimal::from(650), true));
+    Ok(())
+}
+
+#[sqlx::test]
+async fn push_rejects_unknown_price(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let lines = json!([{"packaging_id": s.bouteille, "quantity": 2, "unit_price": "100"}]);
+    let (_, v) = push(
+        &c,
+        &admin,
+        &s,
+        vec![op(Uuid::new_v4(), "HL-1-0001", lines, cash("200"))],
+    )
+    .await?;
+    let r = result(&v, 0);
+    assert_eq!(r["status"], "rejected", "{v}");
+    assert_eq!(r["error"]["code"], "PRICE_UNKNOWN");
+    assert_eq!(r["error"]["retryable"], false);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn push_rejects_price_older_than_36h(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    reprice(&c, &admin, &s).await?;
+    sqlx::query(
+        "UPDATE packaging_price_history SET valid_from = now() - interval '40 hours', \
+                valid_to = now() - interval '37 hours' WHERE valid_to IS NOT NULL",
+    )
+    .execute(&c.db)
+    .await?;
+    let (_, v) = push(
+        &c,
+        &admin,
+        &s,
+        vec![op(
+            Uuid::new_v4(),
+            "HL-1-0001",
+            bottles(&s, 2),
+            cash("1300"),
+        )],
+    )
+    .await?;
+    let r = result(&v, 0);
+    assert_eq!(r["status"], "rejected", "{v}");
+    assert_eq!(r["error"]["code"], "PRICE_UNKNOWN");
+    Ok(())
+}

@@ -23,6 +23,7 @@ use crate::{
     },
     repositories::{
         audit_repo::{self, AuditEntry},
+        catalog_repo,
         idempotency_repo::{self, Claim},
         quote_repo,
         sale_repo::{self as repo, NewLine, NewSale, SaleFilter, SellablePackaging},
@@ -42,6 +43,8 @@ const MAX_LINE_QTY: i64 = 100_000;
 const MAX_PAYMENTS: usize = 10;
 const DISCOUNTERS: &[Role] = &[Role::Admin, Role::Superuser];
 const CANCELLERS: &[Role] = &[Role::Admin, Role::Superuser];
+/// Fenêtre d'acceptation d'un ancien prix envoyé par une caisse hors ligne.
+const OFFLINE_PRICE_WINDOW_HOURS: i64 = 36;
 
 fn overflow() -> AppError {
     AppError::BadRequest("quantité ou montant hors limites".into())
@@ -325,14 +328,28 @@ pub(crate) async fn create_inner(
         };
         let (unit_price, price_mismatch) = match offline {
             Some(o) => {
+                // Prix affiché hors ligne : actuel, ou en vigueur dans les 36 dernières heures
+                // (coupure < 1 jour) ; jamais un prix arbitraire.
                 let sent = o.unit_prices.get(i).copied().unwrap_or_default();
-                if sent != catalog_price {
+                if sent == catalog_price {
+                    (sent, false)
+                } else if frozen.is_none()
+                    && catalog_repo::price_seen_since(
+                        &mut tx,
+                        pk.packaging_id,
+                        req.price_type,
+                        sent,
+                        Utc::now() - chrono::Duration::hours(OFFLINE_PRICE_WINDOW_HOURS),
+                    )
+                    .await?
+                {
+                    (sent, true)
+                } else {
                     return Err(AppError::PriceUnknown(format!(
                         "prix hors ligne non reconnu pour : {}",
                         pk.name
                     )));
                 }
-                (sent, false)
             }
             None => (catalog_price, false),
         };

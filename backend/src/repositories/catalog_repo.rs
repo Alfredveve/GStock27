@@ -277,3 +277,25 @@ pub async fn update_packaging(
     .fetch_one(conn)
     .await
 }
+
+/// Ce prix a-t-il été en vigueur pour ce conditionnement depuis `since` ? (historique des prix,
+/// comparaison décimale exacte : `650` = `650.00`).
+pub async fn price_seen_since(
+    conn: &mut PgConnection,
+    packaging_id: Uuid,
+    price_type: crate::models::sale::PriceType,
+    price: Decimal,
+    since: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM packaging_price_history \
+                         WHERE packaging_id = $1 AND price_type = $2 AND price = $3 \
+                           AND (valid_to IS NULL OR valid_to >= $4))",
+    )
+    .bind(packaging_id)
+    .bind(price_type.as_str())
+    .bind(price)
+    .bind(since)
+    .fetch_one(conn)
+    .await
+}
