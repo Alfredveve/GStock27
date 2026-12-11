@@ -28,3 +28,7 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 [dev-dependencies]
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
+
+[profile.dev]
+# Symboles de débogage allégés : target/ grossit beaucoup moins vite.
+debug = "line-tables-only"
