@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CreateSale, SyncSnapshot } from '../../api/types'
 import type { CartLine } from '../pos/cart'
-import { canSellOffline, newSaleKey, toOfflineSale, unqueueableReason } from './offlineSale'
+import { canSellOffline, newSaleKey, provisionalReceipt, toOfflineSale, unqueueableReason } from './offlineSale'
 import { snapshotCustomers, snapshotProducts, snapshotStock } from './snapshot'
 
 const line = (over: Partial<CartLine> = {}): CartLine => ({
@@ -92,5 +92,31 @@ describe('unqueueableReason', () => {
     expect(unqueueableReason([{ method: 'credit', amount: '1' }])).toBe(
       'Connexion perdue : vente à crédit impossible hors ligne. Réessayez une fois le réseau revenu.',
     )
+  })
+})
+
+describe('provisionalReceipt', () => {
+  it('provisional_receipt_keeps_deposit_container_lines', () => {
+    const r = provisionalReceipt({
+      offlineRef: 'HL-C1-AB12-0001',
+      sale: { price_type: 'retail', lines: [], payments: [{ method: 'cash', amount: '20000' }], containers_returned: [] },
+      cart: [],
+      sellerName: 'Caissier',
+      customerName: null,
+      total: '15600',
+      discount: '0',
+      deposit: '3600',
+      createdAt: '2026-12-11T10:00:00Z',
+      flows: [
+        { containerId: 'k1', code: 'CAS', name: 'Casier', depositPrice: '3000', out: 1, returned: 0, deposit: '3000' },
+        { containerId: 'k2', code: 'BTL', name: 'Bouteille', depositPrice: '50', out: 24, returned: 12, deposit: '600' },
+      ],
+    })
+    expect(r.containers).toEqual([
+      { container_id: 'k1', quantity_out: 1, quantity_returned: 0, deposit_amount: '3000' },
+      { container_id: 'k2', quantity_out: 24, quantity_returned: 12, deposit_amount: '600' },
+    ])
+    expect(r.deposit_total).toBe('3600')
+    expect(r.change_due).toBe('800')
   })
 })

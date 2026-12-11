@@ -178,6 +178,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
           discount: sum.discount,
           deposit: sum.deposit,
           createdAt,
+          flows: sum.flows,
         }),
       )
     } catch (e) {

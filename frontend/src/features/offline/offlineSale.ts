@@ -1,7 +1,7 @@
 import type { CreateSale, OfflineSale, PaymentMethod, PriceType, SaleResponse } from '../../api/types'
 import { addDecimal, subtractDecimal } from '../../lib/money'
 import { type CartLine, unitPrice } from '../pos/cart'
-import { lineNet } from '../pos/totals'
+import { type ContainerFlow, lineNet } from '../pos/totals'
 
 /** Clé de vente : UUID, sert aussi d'`operation_id` si la vente part hors ligne. */
 export function newSaleKey(): string {
@@ -46,6 +46,8 @@ export function provisionalReceipt(args: {
   discount: string
   deposit: string
   createdAt: string
+  /** Emballages partis / rendus estimés par le panier (détail de la consigne). */
+  flows?: ContainerFlow[]
 }): ProvisionalSale {
   const { sale, cart } = args
   const paid = sale.payments.reduce((s, p) => addDecimal(s, p.amount), '0')
@@ -82,7 +84,14 @@ export function provisionalReceipt(args: {
       returned_quantity: 0,
     })),
     payments: sale.payments.map((p) => ({ ...p, reference: null })),
-    containers: [],
+    containers: (args.flows ?? [])
+      .filter((f) => f.out > 0 || f.returned > 0)
+      .map((f) => ({
+        container_id: f.containerId,
+        quantity_out: f.out,
+        quantity_returned: f.returned,
+        deposit_amount: f.deposit,
+      })),
   }
 }
 
