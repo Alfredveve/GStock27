@@ -1,14 +1,97 @@
+use std::path::Path;
+
 use axum::{
     Router,
+    extract::Request,
     http::{HeaderValue, header},
+    middleware::{self, Next},
+    response::Response,
     routing::{get, patch, post, put},
 };
-use tower_http::{set_header::SetResponseHeaderLayer, trace::TraceLayer};
+use tower_http::{
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
+    trace::TraceLayer,
+};
 
 use crate::{errors::AppError, handlers, state::AppState};
 
+/// API seule (développement, tests) : toute route inconnue répond 404 JSON.
 pub fn router(state: AppState) -> Router {
-    let v1 = Router::new()
+    finish(
+        Router::new()
+            .nest("/api", api())
+            .fallback(|| async { AppError::NotFound("route introuvable".into()) }),
+        state,
+    )
+}
+
+/// API + interface web compilée (`frontend/dist`) servies par le même binaire (production) :
+/// fichiers statiques, puis `index.html` pour les routes de l'application (React Router).
+/// Sous `/api`, une route inconnue reste un 404 JSON (jamais la page HTML).
+pub fn router_with_static(state: AppState, static_dir: &Path) -> Router {
+    let index = static_dir.join("index.html");
+    let spa = ServeDir::new(static_dir).fallback(ServeFile::new(index));
+    finish(
+        Router::new()
+            .nest("/api", api())
+            .fallback_service(spa)
+            .layer(middleware::from_fn(static_headers)),
+        state,
+    )
+}
+
+fn finish(app: Router<AppState>, state: AppState) -> Router {
+    app
+        // Réponses JSON / pièces jointes : pas d'interprétation du type par le navigateur.
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+/// En-têtes des pages servies : fichiers `assets/` (nom haché par Vite) en cache permanent,
+/// le reste (`index.html`) toujours revalidé pour qu'une mise à jour soit vue aussitôt ;
+/// politique de sécurité du contenu (ressources du même site uniquement, pas d'iframe tierce).
+async fn static_headers(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let mut res = next.run(req).await;
+    if path.starts_with("/api/") {
+        return res;
+    }
+    let headers = res.headers_mut();
+    let cache = if path.starts_with("/assets/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(concat!(
+            "default-src 'self'; img-src 'self' data: blob:; ",
+            "style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; ",
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+        )),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    res
+}
+
+/// `/api/v1/...` ; toute autre route sous `/api` répond 404 JSON (aussi en mode statique).
+fn api() -> Router<AppState> {
+    Router::new()
+        .nest("/v1", api_v1())
+        .fallback(|| async { AppError::NotFound("route introuvable".into()) })
+}
+
+fn api_v1() -> Router<AppState> {
+    Router::new()
         .route("/health", get(handlers::health::health))
         .route("/auth/login", post(handlers::auth::login))
         .route("/auth/register", post(handlers::account::register))
@@ -319,16 +402,5 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/depots/{depot_id}/reports/stock/export",
             get(handlers::reports::export_stock),
-        );
-
-    Router::new()
-        .nest("/api/v1", v1)
-        .fallback(|| async { AppError::NotFound("route introuvable".into()) })
-        // Réponses JSON / pièces jointes : pas d'interprétation du type par le navigateur.
-        .layer(SetResponseHeaderLayer::overriding(
-            header::X_CONTENT_TYPE_OPTIONS,
-            HeaderValue::from_static("nosniff"),
-        ))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+        )
 }

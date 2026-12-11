@@ -51,7 +51,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             tracing::warn!(error = %e, "préchargement des fuseaux horaires impossible");
         }
     });
-    let app = routes::router(state);
+    let app = match &config.static_dir {
+        Some(dir) => {
+            tracing::info!(dir = %dir.display(), "interface web servie par l'API");
+            routes::router_with_static(state, dir)
+        }
+        None => routes::router(state),
+    };
     let addr = format!("{}:{}", config.host, config.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("GStock27 API en écoute sur http://{addr}");
