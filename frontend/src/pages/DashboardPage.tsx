@@ -177,6 +177,7 @@ function Balance({
 /** Soldes à l'instant (indépendants de la période). */
 function Situation({ d }: { d: Dashboard }) {
   const low = d.stock.low_stock_count
+  const regularize = d.stock.to_regularize ?? 0
   return (
     <section aria-labelledby="situation-title" className="space-y-3">
       <h2 id="situation-title" className="text-[0.9375rem] font-bold text-slate-900">
@@ -188,12 +189,14 @@ function Situation({ d }: { d: Dashboard }) {
           label="Valeur du stock"
           value={formatMoney(d.stock.stock_value)}
           hint={
-            low > 0
-              ? `${formatInt(low)} produit(s) sous le seuil`
-              : `${formatInt(d.stock.products_in_stock)} produit(s) en stock`
+            regularize > 0
+              ? `${formatInt(regularize)} produit(s) à régulariser`
+              : low > 0
+                ? `${formatInt(low)} produit(s) sous le seuil`
+                : `${formatInt(d.stock.products_in_stock)} produit(s) en stock`
           }
-          alert={low > 0}
-          to="/stock"
+          alert={low > 0 || regularize > 0}
+          to={regularize > 0 ? '/stock?filter=regularize' : '/stock'}
         />
         <Balance
           icon={Wallet}

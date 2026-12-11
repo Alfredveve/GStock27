@@ -6,10 +6,16 @@ const line = (o: Partial<AdjustLineForm>): AdjustLineForm => ({
 })
 
 describe('breakdown', () => {
+  const b = (name: string, quantity: number) => ({ packaging_id: name, name, units_per_package: 1, quantity })
   it('soldes non nuls, rupture sinon', () => {
-    const b = (name: string, quantity: number) => ({ packaging_id: name, name, units_per_package: 1, quantity })
     expect(breakdown([b('casier', 9), b('pack', 0), b('bouteille', 1200)])).toBe('9 × casier · 1 200 × bouteille')
     expect(breakdown([])).toBe('Rupture')
+  })
+
+  it('breakdown_formats_negative_balances', () => {
+    // Vendu hors ligne sans stock : solde négatif affiché avec un vrai signe moins.
+    expect(breakdown([b('casier', 0), b('bouteille', -6)])).toBe('−6 × bouteille')
+    expect(breakdown([b('casier', 1), b('bouteille', -1234)])).toBe('1 × casier · \u22121\u202f234 × bouteille')
   })
 })
 

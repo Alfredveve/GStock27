@@ -18,7 +18,9 @@ export const MOVEMENT_LABEL: Record<StockMovementType, string> = {
 
 /** « 9 × casier · 12 × bouteille » (soldes non nuls, du plus grand au plus petit). */
 export function breakdown(balances: StockBalance[]): string {
-  const parts = balances.filter((b) => b.quantity !== 0).map((b) => `${formatInt(b.quantity)} × ${b.name}`)
+  // Solde négatif (vendu hors ligne sans stock) : vrai signe moins.
+  const qty = (n: number) => (n < 0 ? `\u2212${formatInt(-n)}` : formatInt(n))
+  const parts = balances.filter((b) => b.quantity !== 0).map((b) => `${qty(b.quantity)} × ${b.name}`)
   return parts.length ? parts.join(' · ') : 'Rupture'
 }
 

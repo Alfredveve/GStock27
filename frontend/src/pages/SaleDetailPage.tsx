@@ -86,6 +86,12 @@ function SaleView({ sale }: { sale: SaleResponse }) {
             {sale.number} <StatusBadge status={sale.status} />
           </h1>
           <p className="text-sm text-slate-500">{dateTime(sale.created_at)}</p>
+          {sale.is_offline && (
+            <p className="text-sm text-amber-800">
+              Vendue hors ligne ({sale.offline_ref})
+              {sale.client_created_at && `, le ${dateTime(sale.client_created_at)} sur l'appareil`}
+            </p>
+          )}
           <p className="text-sm text-slate-500">
             {sale.customer_name ?? 'Client anonyme'} · vendeur : {sale.seller_name}
           </p>
@@ -149,6 +155,12 @@ function SaleView({ sale }: { sale: SaleResponse }) {
                 {l.returned_quantity > 0 && (
                   <p className="text-xs text-amber-700">{formatInt(l.returned_quantity)} retourné(s)</p>
                 )}
+                {(l.shortage_base ?? 0) > 0 && (
+                  <p className="text-xs text-red-700">
+                    {formatInt(l.shortage_base ?? 0)} unité(s) vendue(s) sans stock, à régulariser
+                  </p>
+                )}
+                {l.price_mismatch && <p className="text-xs text-amber-700">Prix différent du catalogue</p>}
               </div>
               <p className="font-semibold tabular-nums">{formatMoney(l.line_total)}</p>
             </li>

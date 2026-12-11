@@ -96,7 +96,7 @@ export function SalesPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Numéro de vente (ex. 000123)"
+            placeholder="Numéro de vente ou ticket hors ligne (ex. 000123, HL-…)"
             aria-label="Rechercher par numéro"
             className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 outline-brand-500"
           />
@@ -124,6 +124,7 @@ export function SalesPage() {
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{s.number}</span>
+                    {s.offline_ref && <span className="text-xs text-amber-800">hors ligne {s.offline_ref}</span>}
                     {s.status === 'cancelled' && <StatusBadge status={s.status} />}
                   </p>
                   <p className="truncate text-sm text-slate-700">{s.customer_name ?? 'Client anonyme'}</p>

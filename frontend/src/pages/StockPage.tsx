@@ -19,8 +19,10 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   const depotId = useAuth((s) => s.depotId)
   const manager = isManager(useAuth((s) => s.user))
   const [search, setSearch] = useState('')
+  const [params] = useSearchParams()
   const [lowOnly, setLowOnly] = useState(false)
-  const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly)
+  const [negativeOnly, setNegativeOnly] = useState(params.get('filter') === 'regularize')
+  const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly, negativeOnly)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <div className="space-y-3">
@@ -35,14 +37,21 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
           className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 outline-brand-500"
         />
       </label>
-      <Check label="Uniquement sous le seuil d'alerte" checked={lowOnly} onChange={setLowOnly} />
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        <Check label="Uniquement sous le seuil d'alerte" checked={lowOnly} onChange={setLowOnly} />
+        <Check label="À régulariser (vendu sans stock)" checked={negativeOnly} onChange={setNegativeOnly} />
+      </div>
       {list.isPending ? (
         <Spinner />
       ) : list.isError ? (
         <ErrorBox message={errorMessage(list.error)} />
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">
-          {lowOnly ? 'Aucun produit sous le seuil.' : 'Aucun produit en stock.'}
+          {negativeOnly
+            ? 'Aucun produit à régulariser.'
+            : lowOnly
+              ? 'Aucun produit sous le seuil.'
+              : 'Aucun produit en stock.'}
         </p>
       ) : (
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -52,14 +61,19 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 font-medium">
                     {s.name}
-                    {s.is_low && (
+                    {s.to_regularize && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-normal text-red-800">
+                        <AlertTriangle className="size-3" aria-hidden /> À régulariser
+                      </span>
+                    )}
+                    {s.is_low && !s.to_regularize && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-800">
                         <AlertTriangle className="size-3" aria-hidden /> Seuil
                       </span>
                     )}
                   </p>
                   <p className="text-xs text-slate-500">{s.sku}</p>
-                  <p className={clsx('text-sm', s.quantity_base === 0 && 'text-red-700')}>{breakdown(s.balances)}</p>
+                  <p className={clsx('text-sm', s.quantity_base <= 0 && 'text-red-700')}>{breakdown(s.balances)}</p>
                 </div>
                 {manager && <p className="text-right text-sm tabular-nums text-slate-600">{formatMoney(s.stock_value)}</p>}
                 <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />

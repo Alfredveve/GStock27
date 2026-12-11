@@ -58,7 +58,13 @@ export interface Dashboard {
     payments: Record<string, string>
   }
   purchases: CountValue
-  stock: { stock_value: string; products_in_stock: number; low_stock_count: number }
+  stock: {
+    stock_value: string
+    products_in_stock: number
+    low_stock_count: number
+    /** Produits en stock négatif (vendus hors ligne sans stock). */
+    to_regularize: number
+  }
   open_cash: CountValue
   receivables: CountValue
   payables: CountValue
@@ -148,6 +154,8 @@ export interface StockView {
   /** Seuil d'alerte en unité de base. */
   min_quantity_base: number | null
   is_low: boolean
+  /** Stock négatif : à régulariser. */
+  to_regularize: boolean
   updated_at: string
 }
 
@@ -278,6 +286,8 @@ export interface SaleSummary {
   paid_total: string
   change_due: string
   cancelled_at: string | null
+  /** Ticket provisoire d'une vente hors ligne. */
+  offline_ref: string | null
 }
 
 export interface SaleResponse {
@@ -300,6 +310,11 @@ export interface SaleResponse {
   paid_total: string
   change_due: string
   created_at: string
+  /** Vente encaissée hors ligne puis synchronisée. */
+  is_offline?: boolean
+  offline_ref?: string | null
+  /** Heure de la vente sur l'appareil. */
+  client_created_at?: string | null
   lines: {
     id: string
     packaging_id: string
@@ -311,6 +326,10 @@ export interface SaleResponse {
     line_total: string
     /** Déjà retournée (retours partiels). */
     returned_quantity: number
+    /** Unités de base vendues sans stock (hors ligne). */
+    shortage_base?: number
+    /** Prix hors ligne différent du catalogue à la synchronisation. */
+    price_mismatch?: boolean
   }[]
   payments: { method: PaymentMethod; amount: string; reference: string | null }[]
   containers: {
