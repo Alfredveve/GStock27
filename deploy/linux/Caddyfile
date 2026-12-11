@@ -1,0 +1,21 @@
+# /etc/caddy/Caddyfile — HTTPS automatique (Let's Encrypt) devant GStock27.
+# Remplacer gstock.example.com par le nom de domaine pointant vers ce serveur (DNS A/AAAA),
+# ports 80 et 443 ouverts. Le binaire écoute en local seulement (HOST=127.0.0.1).
+gstock.example.com {
+	encode zstd gzip
+
+	header {
+		# Navigateurs : HTTPS uniquement pendant 1 an pour ce domaine.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:8081
+
+	log {
+		output file /var/log/caddy/gstock27.log {
+			roll_size 20MiB
+			roll_keep 10
+		}
+	}
+}

@@ -49,6 +49,7 @@ lignes. Les autres comptes s'inscrivent (`/register`) et sont activés par l'Adm
 | `DB_MAX_CONNECTIONS` | `10` | Taille du pool PostgreSQL |
 | `BUSINESS_TIMEZONE` | `UTC` | Fuseau métier IANA (journées, mois de commissions) |
 | `BOOTSTRAP_ADMIN_USERNAME` / `_PASSWORD` | — | Premier Admin (voir ci-dessus) |
+| `STATIC_DIR` | — | Interface compilée servie par l'API (production : `web`) |
 | `RUST_LOG` | — | Niveau de journalisation |
 
 ## Contrôles qualité
@@ -63,6 +64,8 @@ Les mêmes contrôles tournent en CI (`.github/workflows/ci.yml`). Spécificatio
 
 ## Exploitation
 
+- **Mise en production :** [docs/deploiement.md](docs/deploiement.md) — PC Windows au dépôt
+  (paquet `deploy\package.ps1`, `install-windows.ps1`) ou serveur Linux (systemd + Caddy HTTPS).
 - **Sauvegardes et restauration :** [docs/sauvegardes.md](docs/sauvegardes.md)
   (quotidiennes, vérifiées, copie hors machine, exercice de restauration mensuel).
 
