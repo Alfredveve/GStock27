@@ -1,0 +1,120 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { create } from 'zustand'
+import type { SyncResult } from '../../api/types'
+import { isAuthenticated, useAuth } from '../../stores/auth'
+import { countPending, listRejected } from './outbox'
+import { nextDelay, pushPending, refreshSnapshot } from './sync'
+
+const REFRESH_MS = 120_000
+const WAKE = 'gstock27-sync-now'
+
+interface OfflineStatus {
+  online: boolean
+  syncing: boolean
+  pending: number
+  rejected: number
+  /** Ventes appliquées avec stock manquant lors du dernier envoi (notification). */
+  lastShortages: SyncResult[]
+}
+
+export const useOfflineStatus = create<OfflineStatus>(() => ({
+  online: typeof navigator === 'undefined' ? true : navigator.onLine,
+  syncing: false,
+  pending: 0,
+  rejected: 0,
+  lastShortages: [],
+}))
+
+/** Réveille la boucle d'envoi (après une mise en file, un clic « Synchroniser »…). */
+export function syncNow(): void {
+  window.dispatchEvent(new Event(WAKE))
+}
+
+/** État de la caisse hors ligne, lu par l'indicateur et les garde-fous. */
+export function useOffline() {
+  const s = useOfflineStatus()
+  return { ...s, syncNow }
+}
+
+/** Recompte la file et les ventes à traiter de l'utilisateur courant. */
+export async function refreshCounts(userId: string, depotId: string): Promise<void> {
+  const [pending, rejected] = await Promise.all([
+    countPending(userId, depotId),
+    listRejected(userId, depotId).then((r) => r.length),
+  ])
+  useOfflineStatus.setState({ pending, rejected })
+}
+
+/**
+ * Boucle de synchronisation (monter une seule fois, dans la mise en page) : au démarrage, au
+ * retour du réseau, toutes les 2 min et après chaque mise en file ; nouvel essai à délai
+ * croissant (2 s → 5 min) tant que le serveur est injoignable.
+ */
+export function useOfflineEngine(): void {
+  const qc = useQueryClient()
+  const userId = useAuth((s) => s.user?.id ?? null)
+  const depotId = useAuth((s) => s.depotId)
+  const authed = useAuth((s) => isAuthenticated(s))
+
+  useEffect(() => {
+    if (!userId || !depotId) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let attempt = 0
+
+    const schedule = (ms: number) => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void run(), ms)
+    }
+
+    const run = async () => {
+      if (stopped) return
+      await refreshCounts(userId, depotId)
+      if (!authed) return // file conservée : envoi après reconnexion
+      useOfflineStatus.setState({ syncing: true })
+      try {
+        const out = await pushPending(userId, depotId)
+        if (stopped) return
+        if (out.status === 'offline' || out.status === 'error') {
+          useOfflineStatus.setState({ online: out.status !== 'offline' })
+          schedule(nextDelay(attempt++))
+          return
+        }
+        if (out.status === 'unauthorized') return
+        const snap = await refreshSnapshot(userId, depotId)
+        attempt = 0
+        useOfflineStatus.setState({ online: snap !== 'offline' })
+        if (out.shortages.length) useOfflineStatus.setState({ lastShortages: out.shortages })
+        if (out.applied > 0 || snap === 'updated') {
+          void qc.invalidateQueries({ queryKey: ['snapshot', userId, depotId] })
+        }
+        if (out.applied > 0) {
+          void qc.invalidateQueries({ queryKey: ['stock'] })
+          void qc.invalidateQueries({ queryKey: ['sales'] })
+        }
+        schedule(snap === 'offline' ? nextDelay(attempt++) : REFRESH_MS)
+      } finally {
+        useOfflineStatus.setState({ syncing: false })
+        await refreshCounts(userId, depotId)
+      }
+    }
+
+    const wake = () => {
+      attempt = 0
+      schedule(0)
+    }
+    const offline = () => useOfflineStatus.setState({ online: false })
+    window.addEventListener('online', wake)
+    window.addEventListener('offline', offline)
+    window.addEventListener(WAKE, wake)
+    schedule(0)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      window.removeEventListener('online', wake)
+      window.removeEventListener('offline', offline)
+      window.removeEventListener(WAKE, wake)
+    }
+  }, [qc, userId, depotId, authed])
+}

@@ -43,9 +43,13 @@ async function toError(res: Response): Promise<ApiError> {
   }
 }
 
-async function send(method: string, path: string, opts: { query?: Query; body?: unknown } = {}) {
+async function send(
+  method: string,
+  path: string,
+  opts: { query?: Query; body?: unknown; headers?: Record<string, string> } = {},
+) {
   const token = useAuth.getState().token
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...opts.headers }
   if (token) headers.Authorization = `Bearer ${token}`
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   const res = await fetch(url(path, opts.query), {
@@ -53,7 +57,9 @@ async function send(method: string, path: string, opts: { query?: Query; body?: 
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   })
+  // Déconnexion forcée : la file hors ligne (IndexedDB) est conservée pour un envoi ultérieur.
   if (res.status === 401 && token) useAuth.getState().logout()
+  if (res.status === 304) return res
   if (!res.ok) {
     const err = await toError(res)
     // Mot de passe réinitialisé par un Admin pendant la session : écran de changement.
@@ -89,6 +95,12 @@ export const api = {
   async delete<T>(path: string): Promise<T> {
     return json<T>(await send('DELETE', path))
   },
+  /** GET conditionnel (`If-None-Match`) : `null` si inchangé (304), sinon corps et ETag. */
+  async getIfChanged<T>(path: string, etag: string | null): Promise<{ data: T; etag: string | null } | null> {
+    const res = await send('GET', path, { headers: etag ? { 'If-None-Match': etag } : {} })
+    if (res.status === 304) return null
+    return { data: await json<T>(res), etag: res.headers.get('ETag') }
+  },
   /** Téléchargement d'un export (PDF/Excel) avec le jeton, nom issu de Content-Disposition. */
   async download(path: string, query?: Query): Promise<void> {
     const res = await send('GET', path, { query })
@@ -107,4 +119,11 @@ export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message
   if (e instanceof Error) return e.message
   return 'Erreur inattendue'
+}
+
+/** Coupure : réseau injoignable, passerelle (502/503/504) ou délai dépassé. */
+export function isNetworkError(e: unknown): boolean {
+  if (e instanceof ApiError) return e.status === 502 || e.status === 503 || e.status === 504
+  if (e instanceof TypeError) return true // fetch : réseau indisponible
+  return e instanceof DOMException && (e.name === 'AbortError' || e.name === 'TimeoutError' || e.name === 'NetworkError')
 }
