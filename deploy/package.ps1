@@ -56,7 +56,15 @@ try {
         if (-not $SkipChecks) {
             Invoke-Step 'cargo fmt --check' { cargo fmt --check }
             Invoke-Step 'cargo clippy' { cargo clippy --all-targets -- -D warnings }
-            Invoke-Step 'cargo test' { cargo test }
+            # La copie propre n'a pas de .env (non versionné) : les tests avec base reprennent
+            # uniquement DATABASE_URL du dossier de travail, le temps de cette étape.
+            $hadUrl = [bool]$env:DATABASE_URL
+            if (-not $hadUrl) {
+                . (Join-Path $root 'backend\scripts\pg-common.ps1')
+                $env:DATABASE_URL = Get-DatabaseUrl -EnvFile (Join-Path $root 'backend\.env')
+            }
+            try { Invoke-Step 'cargo test' { cargo test } }
+            finally { if (-not $hadUrl) { Remove-Item Env:DATABASE_URL } }
         }
         Invoke-Step 'cargo build --release' { cargo build --release }
     }
