@@ -1,4 +1,4 @@
-﻿﻿<#
+﻿<#
 .SYNOPSIS
     Construit le paquet d'installation Windows de GStock27 (binaire + interface + scripts).
 
