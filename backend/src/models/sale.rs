@@ -68,6 +68,12 @@ pub struct Sale {
     pub customer_id: Option<Uuid>,
     /// Consigne d'emballages facturée (vente anonyme), hors total et hors marge.
     pub deposit_total: Decimal,
+    /// Vente encaissée hors ligne puis synchronisée.
+    pub is_offline: bool,
+    /// Référence du ticket provisoire imprimé hors ligne (`HL-…`).
+    pub offline_ref: Option<String>,
+    /// Heure de la vente sur l'appareil (informative ; la date comptable est `created_at`).
+    pub client_created_at: Option<DateTime<Utc>>,
 }
 
 /// Emballages d'une vente : partis, rendus en échange, facturés en consigne.
@@ -97,6 +103,10 @@ pub struct SaleLine {
     pub cost_amount: Decimal,
     /// Quantité déjà retournée (retours partiels).
     pub returned_quantity: i64,
+    /// Unités de base vendues sans stock (vente hors ligne, à régulariser).
+    pub shortage_base: i64,
+    /// Prix hors ligne accepté mais différent du prix catalogue à la synchronisation.
+    pub price_mismatch: bool,
     pub product_name: String,
     pub packaging_name: String,
 }

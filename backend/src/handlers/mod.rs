@@ -19,6 +19,7 @@ pub mod reports;
 pub mod sale_returns;
 pub mod sales;
 pub mod stock;
+pub mod sync;
 pub mod transfers;
 pub mod treasury;
 pub mod users;

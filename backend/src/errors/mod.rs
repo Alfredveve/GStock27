@@ -20,6 +20,9 @@ pub enum AppError {
     /// Coffre du dépôt insuffisant (fond de caisse, apport, dépense, versement) : HTTP 400.
     #[error("{0}")]
     SafeInsufficient(String),
+    /// Prix envoyé par une caisse hors ligne ni actuel ni récent : HTTP 400.
+    #[error("{0}")]
+    PriceUnknown(String),
     /// Encours client dépassé (vente à crédit) : HTTP 400.
     #[error("{0}")]
     CreditLimitExceeded(String),
@@ -63,6 +66,30 @@ fn pg_constraint(e: &sqlx::Error) -> Option<(StatusCode, &'static str, &'static 
 }
 
 impl AppError {
+    /// Code d'erreur public (ex. `INSUFFICIENT_STOCK`), identique à la réponse HTTP.
+    pub fn code(&self) -> &'static str {
+        self.status_and_code().1
+    }
+
+    /// Message public : jamais le détail d'une erreur interne/SQL.
+    pub fn public_message(&self) -> String {
+        match self {
+            Self::Database(sqlx::Error::RowNotFound) => "ressource introuvable".to_string(),
+            Self::Database(e) if pg_constraint(e).is_some() => pg_constraint(e)
+                .map(|(_, _, m)| m.to_string())
+                .unwrap_or_default(),
+            Self::Database(e) => {
+                tracing::error!(error = %e, "erreur base de données");
+                "erreur interne".to_string()
+            }
+            Self::Internal(e) => {
+                tracing::error!(error = %e, "erreur interne");
+                "erreur interne".to_string()
+            }
+            other => other.to_string(),
+        }
+    }
+
     fn status_and_code(&self) -> (StatusCode, &'static str) {
         if let Self::Database(e) = self
             && let Some((status, code, _)) = pg_constraint(e)
@@ -74,6 +101,7 @@ impl AppError {
             Self::InsufficientStock(_) => (StatusCode::BAD_REQUEST, "INSUFFICIENT_STOCK"),
             Self::CashSessionRequired => (StatusCode::BAD_REQUEST, "CASH_SESSION_REQUIRED"),
             Self::CreditLimitExceeded(_) => (StatusCode::BAD_REQUEST, "CREDIT_LIMIT_EXCEEDED"),
+            Self::PriceUnknown(_) => (StatusCode::BAD_REQUEST, "PRICE_UNKNOWN"),
             Self::SafeInsufficient(_) => (StatusCode::BAD_REQUEST, "SAFE_INSUFFICIENT"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
             Self::InvalidCredentials => (StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS"),
@@ -95,22 +123,7 @@ impl AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code) = self.status_and_code();
-        // Ne jamais exposer le détail des erreurs internes/SQL au client.
-        let message = match &self {
-            Self::Database(sqlx::Error::RowNotFound) => "ressource introuvable".to_string(),
-            Self::Database(e) if pg_constraint(e).is_some() => pg_constraint(e)
-                .map(|(_, _, m)| m.to_string())
-                .unwrap_or_default(),
-            Self::Database(e) => {
-                tracing::error!(error = %e, "erreur base de données");
-                "erreur interne".to_string()
-            }
-            Self::Internal(e) => {
-                tracing::error!(error = %e, "erreur interne");
-                "erreur interne".to_string()
-            }
-            other => other.to_string(),
-        };
+        let message = self.public_message();
         (
             status,
             Json(json!({ "error": { "code": code, "message": message } })),

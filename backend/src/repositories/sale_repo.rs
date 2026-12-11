@@ -175,13 +175,15 @@ pub struct NewLine {
     pub discount: Decimal,
     pub line_total: Decimal,
     pub cost_amount: Decimal,
+    pub shortage_base: i64,
+    pub price_mismatch: bool,
 }
 
 pub async fn insert_line(conn: &mut PgConnection, l: NewLine) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO sale_lines (sale_id, line_no, product_id, packaging_id, quantity, quantity_base, \
-                unit_price, discount, line_total, cost_amount) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                unit_price, discount, line_total, cost_amount, shortage_base, price_mismatch) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(l.sale_id)
     .bind(l.line_no)
@@ -193,9 +195,44 @@ pub async fn insert_line(conn: &mut PgConnection, l: NewLine) -> Result<(), sqlx
     .bind(l.discount)
     .bind(l.line_total)
     .bind(l.cost_amount)
+    .bind(l.shortage_base)
+    .bind(l.price_mismatch)
     .execute(conn)
     .await
     .map(|_| ())
+}
+
+/// Marque une vente comme encaissée hors ligne (référence du ticket provisoire, heure appareil).
+pub async fn set_offline(
+    conn: &mut PgConnection,
+    sale_id: Uuid,
+    offline_ref: &str,
+    client_created_at: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE sales SET is_offline = true, offline_ref = $2, client_created_at = $3 WHERE id = $1",
+    )
+    .bind(sale_id)
+    .bind(offline_ref)
+    .bind(client_created_at)
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+/// Référence hors ligne déjà utilisée dans ce dépôt ?
+pub async fn offline_ref_taken(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    offline_ref: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sales WHERE depot_id = $1 AND offline_ref = $2)",
+    )
+    .bind(depot_id)
+    .bind(offline_ref)
+    .fetch_one(conn)
+    .await
 }
 
 pub async fn insert_payment(
@@ -221,7 +258,8 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sale>, sql
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id, deposit_total \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id, deposit_total, \
+                is_offline, offline_ref, client_created_at \
          FROM sales WHERE id = $1",
     )
     .bind(id)
@@ -263,7 +301,8 @@ pub async fn lines(conn: &mut PgConnection, sale_id: Uuid) -> Result<Vec<SaleLin
     sqlx::query_as::<_, SaleLine>(
         "SELECT l.id, l.sale_id, l.line_no, l.product_id, l.packaging_id, l.quantity, \
                 l.quantity_base, l.unit_price, l.discount, l.line_total, l.cost_amount, \
-                l.returned_quantity, p.name AS product_name, k.name AS packaging_name \
+                l.returned_quantity, l.shortage_base, l.price_mismatch, \
+                p.name AS product_name, k.name AS packaging_name \
          FROM sale_lines l \
          JOIN products p ON p.id = l.product_id \
          JOIN product_packagings k ON k.id = l.packaging_id \

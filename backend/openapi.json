@@ -2557,6 +2557,54 @@
         }
       }
     },
+    "/api/v1/depots/{depot_id}/sync/push": {
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "POST /api/v1/depots/{depot_id}/sync/push — ventes encaissées hors ligne, 1 à 50 par lot,\nstatut par vente (appliquée, appliquée avec stock manquant, rejetée).",
+        "operationId": "push",
+        "parameters": [
+          {
+            "name": "depot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncPush"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Résultat par opération",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPushResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Lot vide ou de plus de 50 opérations"
+          },
+          "403": {
+            "description": "Pas d'accès au dépôt"
+          }
+        }
+      }
+    },
     "/api/v1/sales/{sale_id}/returns": {
       "get": {
         "tags": [
@@ -5947,6 +5995,80 @@
         },
         "additionalProperties": false
       },
+      "OfflineSale": {
+        "type": "object",
+        "description": "Vente hors ligne : champs de `CreateSale` sans clé d'idempotence, avec le prix affiché.",
+        "required": [
+          "lines",
+          "payments"
+        ],
+        "properties": {
+          "price_type": {
+            "$ref": "#/components/schemas/PriceType"
+          },
+          "customer_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineSaleLine"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreatePayment"
+            }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers_returned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerOpLine"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OfflineSaleLine": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "quantity",
+          "unit_price"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_price": {
+            "type": "string",
+            "description": "Prix unitaire affiché sur l'appareil (actuel ou en vigueur dans les 36 dernières heures)."
+          }
+        },
+        "additionalProperties": false
+      },
       "OpenInventory": {
         "type": "object",
         "properties": {
@@ -6293,6 +6415,29 @@
         },
         "additionalProperties": false
       },
+      "Shortage": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "packaging_id",
+          "missing_base"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "missing_base": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unités de base vendues sans stock."
+          }
+        }
+      },
       "SupplierPayment": {
         "type": "object",
         "description": "Règlement fournisseur ultérieur (≤ solde dû). Idempotent.",
@@ -6324,6 +6469,158 @@
           }
         },
         "additionalProperties": false
+      },
+      "SyncError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "Vrai : la vente reste en file et sera renvoyée (ex. session de caisse fermée)."
+          }
+        }
+      },
+      "SyncKind": {
+        "type": "string",
+        "enum": [
+          "sale"
+        ]
+      },
+      "SyncOperation": {
+        "type": "object",
+        "required": [
+          "operation_id",
+          "kind",
+          "client_created_at",
+          "offline_ref",
+          "sale"
+        ],
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Généré par l'appareil ; clé d'idempotence de la vente (même portée que `POST /sales`)."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SyncKind"
+          },
+          "client_created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Heure de la vente sur l'appareil (informative)."
+          },
+          "offline_ref": {
+            "type": "string",
+            "description": "Référence du ticket provisoire (`HL-…`), 1 à 40 caractères `[A-Za-z0-9-]`."
+          },
+          "sale": {
+            "$ref": "#/components/schemas/OfflineSale"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncPush": {
+        "type": "object",
+        "description": "Lot de 1 à 50 opérations, traitées dans l'ordre, chacune dans sa propre transaction.",
+        "required": [
+          "operations"
+        ],
+        "properties": {
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncOperation"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SyncPushResponse": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncResult"
+            }
+          }
+        }
+      },
+      "SyncResult": {
+        "type": "object",
+        "required": [
+          "operation_id",
+          "status",
+          "shortages",
+          "price_mismatches"
+        ],
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SyncStatus"
+          },
+          "sale_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shortages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Shortage"
+            }
+          },
+          "price_mismatches": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Conditionnements vendus à un prix récent différent du prix actuel."
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SyncError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SyncStatus": {
+        "type": "string",
+        "enum": [
+          "applied",
+          "applied_with_shortage",
+          "rejected"
+        ]
       },
       "ThresholdRequest": {
         "type": "object",

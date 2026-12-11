@@ -1,6 +1,6 @@
 //! Ventes POS (comptant ou à crédit) : une seule transaction pour numérotation, sorties de stock
 //! (déconditionnement compris), lignes, paiements et réponse idempotente.
-use chrono::{Datelike, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -188,19 +188,32 @@ pub async fn create(
     depot_id: Uuid,
     req: CreateSale,
 ) -> AppResult<(bool, Value)> {
-    create_inner(state, auth, depot_id, req, None).await
+    create_inner(state, auth, depot_id, req, None, None).await
+}
+
+/// Métadonnées d'une vente encaissée hors ligne (`sync/push`).
+pub struct OfflineMeta {
+    pub offline_ref: String,
+    pub client_created_at: DateTime<Utc>,
+    /// Prix unitaire affiché sur l'appareil, par ligne (même ordre que `CreateSale.lines`).
+    pub unit_prices: Vec<Decimal>,
 }
 
 /// Vente POS, ou transformation d'un devis (`quote_id`) : prix et remises du devis, verrouillé
-/// et marqué transformé dans la même transaction.
+/// et marqué transformé dans la même transaction. Vente hors ligne (`offline`) : prix envoyés
+/// vérifiés, stock insuffisant accepté (solde négatif, manque par ligne), vente marquée.
 pub(crate) async fn create_inner(
     state: &AppState,
     auth: &AuthUser,
     depot_id: Uuid,
     req: CreateSale,
     quote_id: Option<Uuid>,
+    offline: Option<&OfflineMeta>,
 ) -> AppResult<(bool, Value)> {
     auth.ensure_depot_access(state, depot_id).await?;
+    if offline.is_some_and(|o| o.unit_prices.len() != req.lines.len()) {
+        return Err(AppError::Internal("prix hors ligne incomplets".into()));
+    }
 
     let key = req.idempotency_key.trim();
     if !(8..=100).contains(&key.len()) {
@@ -279,6 +292,7 @@ pub(crate) async fn create_inner(
         unit_price: Decimal,
         discount: Decimal,
         line_total: Decimal,
+        price_mismatch: bool,
     }
     let mut priced = Vec::with_capacity(req.lines.len());
     let (mut subtotal, mut discount_total) = (Decimal::ZERO, Decimal::ZERO);
@@ -292,7 +306,7 @@ pub(crate) async fn create_inner(
                 pk.name
             )));
         }
-        let (unit_price, discount) = match &frozen {
+        let (catalog_price, discount) = match &frozen {
             // Devis : prix et remise garantis (remise déjà accordée par un Admin/Superuser).
             Some(f) => f
                 .get(i)
@@ -309,6 +323,19 @@ pub(crate) async fn create_inner(
                 discount,
             ),
         };
+        let (unit_price, price_mismatch) = match offline {
+            Some(o) => {
+                let sent = o.unit_prices.get(i).copied().unwrap_or_default();
+                if sent != catalog_price {
+                    return Err(AppError::PriceUnknown(format!(
+                        "prix hors ligne non reconnu pour : {}",
+                        pk.name
+                    )));
+                }
+                (sent, false)
+            }
+            None => (catalog_price, false),
+        };
         let total = line_total(unit_price, l.quantity, discount)?;
         subtotal = subtotal
             .checked_add(total + discount)
@@ -321,6 +348,7 @@ pub(crate) async fn create_inner(
             unit_price,
             discount,
             line_total: total,
+            price_mismatch,
         });
     }
     let total = subtotal - discount_total;
@@ -388,6 +416,15 @@ pub(crate) async fn create_inner(
     if let Some(id) = quote_id {
         quote_repo::mark_converted(&mut tx, id, sale_id, auth.id()).await?;
     }
+    if let Some(o) = offline {
+        if repo::offline_ref_taken(&mut tx, depot_id, &o.offline_ref).await? {
+            return Err(AppError::Conflict(format!(
+                "référence hors ligne déjà utilisée : {}",
+                o.offline_ref
+            )));
+        }
+        repo::set_offline(&mut tx, sale_id, &o.offline_ref, o.client_created_at).await?;
+    }
 
     // Sorties de stock par produit (ordre déterministe → pas d'interblocage entre POS).
     let sale_ref = sale_id.to_string();
@@ -403,8 +440,10 @@ pub(crate) async fn create_inner(
     let mut order: Vec<&Priced> = priced.iter().collect();
     order.sort_by_key(|p| (p.pk.product_id, p.line_no));
     let mut cost_total = Decimal::ZERO;
+    let mut shortages = Vec::new();
     for p in order {
         let factor = i64::from(p.pk.units_per_package);
+        let mut shortage_base = 0;
         let cost_amount = if p.pk.track_stock {
             let info = PackagingInfo {
                 packaging_id: p.pk.packaging_id,
@@ -414,8 +453,23 @@ pub(crate) async fn create_inner(
                 track_stock: true,
                 product_active: p.pk.product_active,
             };
-            let ms = stock_service::remove_stock(&mut tx, &ctx, &info, p.quantity).await?;
-            -ms.iter().map(|m| m.value_delta).sum::<Decimal>()
+            if offline.is_some() {
+                let r =
+                    stock_service::remove_stock_allowing_shortage(&mut tx, &ctx, &info, p.quantity)
+                        .await?;
+                shortage_base = r.shortage_base;
+                if shortage_base > 0 {
+                    shortages.push(json!({
+                        "product_id": p.pk.product_id,
+                        "packaging_id": p.pk.packaging_id,
+                        "missing_base": shortage_base,
+                    }));
+                }
+                r.value_out
+            } else {
+                let ms = stock_service::remove_stock(&mut tx, &ctx, &info, p.quantity).await?;
+                -ms.iter().map(|m| m.value_delta).sum::<Decimal>()
+            }
         } else {
             Decimal::ZERO // service : pas de stock, pas de coût
         };
@@ -433,6 +487,8 @@ pub(crate) async fn create_inner(
                 discount: p.discount,
                 line_total: p.line_total,
                 cost_amount,
+                shortage_base,
+                price_mismatch: p.price_mismatch,
             },
         )
         .await?;
@@ -503,6 +559,35 @@ pub(crate) async fn create_inner(
             .map(str::trim)
             .filter(|r| !r.is_empty());
         repo::insert_payment(&mut tx, sale_id, method.as_str(), *amount, reference).await?;
+    }
+
+    if let Some(o) = offline {
+        let mismatches: Vec<Uuid> = priced
+            .iter()
+            .filter(|p| p.price_mismatch)
+            .map(|p| p.pk.packaging_id)
+            .collect();
+        audit_repo::insert(
+            &mut tx,
+            AuditEntry {
+                user_id: Some(auth.id()),
+                depot_id: Some(depot_id),
+                action: "sale.offline_sync",
+                entity_type: "sale",
+                entity_id: Some(sale_ref.clone()),
+                old_values: None,
+                new_values: Some(json!({
+                    "number": number,
+                    "offline_ref": o.offline_ref,
+                    "client_created_at": o.client_created_at,
+                    "shortages": shortages,
+                    "price_mismatches": mismatches,
+                })),
+                reason: None,
+                ip_address: None,
+            },
+        )
+        .await?;
     }
 
     let response = serde_json::to_value(load(&mut tx, sale_id).await?)

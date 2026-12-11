@@ -324,7 +324,7 @@ pub async fn convert(
         notes: req.notes,
         containers_returned: req.containers_returned,
     };
-    sale_service::create_inner(state, auth, quote.quote.depot_id, sale, Some(id)).await
+    sale_service::create_inner(state, auth, quote.quote.depot_id, sale, Some(id), None).await
 }
 
 /// Verrouille un devis transformable et renvoie (prix unitaire, remise) par ligne, dans l'ordre.
