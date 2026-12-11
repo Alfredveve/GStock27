@@ -21,7 +21,7 @@ pub fn router(state: AppState) -> Router {
             get(handlers::account::list_reset_requests),
         )
         .route(
-            "/password-reset-requests/{id}/dismiss",
+            "/password-reset-requests/{reset_request_id}/dismiss",
             post(handlers::account::dismiss_reset_request),
         )
         .route("/audit-logs", get(handlers::audit::list))
@@ -32,7 +32,7 @@ pub fn router(state: AppState) -> Router {
             get(handlers::depots::list).post(handlers::depots::create),
         )
         .route(
-            "/depots/{id}",
+            "/depots/{depot_id}",
             get(handlers::depots::get).patch(handlers::depots::update),
         )
         .route(
@@ -40,35 +40,41 @@ pub fn router(state: AppState) -> Router {
             get(handlers::users::list).post(handlers::users::create),
         )
         .route(
-            "/users/{id}",
+            "/users/{user_id}",
             get(handlers::users::get)
                 .patch(handlers::users::update)
                 .delete(handlers::account::reject_registration),
         )
-        .route("/users/{id}/password", put(handlers::users::reset_password))
         .route(
-            "/users/{id}/commission-rate",
+            "/users/{user_id}/password",
+            put(handlers::users::reset_password),
+        )
+        .route(
+            "/users/{user_id}/commission-rate",
             put(handlers::commissions::set_rate),
         )
         .route(
-            "/users/{id}/commission-rates",
+            "/users/{user_id}/commission-rates",
             get(handlers::commissions::rates),
         )
-        .route("/depots/{id}/commissions", get(handlers::commissions::list))
+        .route(
+            "/depots/{depot_id}/commissions",
+            get(handlers::commissions::list),
+        )
         .route(
             "/treasury/accounts",
             get(handlers::treasury::list_accounts).post(handlers::treasury::create_bank),
         )
         .route(
-            "/treasury/accounts/{id}",
+            "/treasury/accounts/{account_id}",
             patch(handlers::treasury::update_account),
         )
         .route(
-            "/treasury/accounts/{id}/movements",
+            "/treasury/accounts/{account_id}/movements",
             get(handlers::treasury::movements),
         )
         .route(
-            "/treasury/accounts/{id}/entries",
+            "/treasury/accounts/{account_id}/entries",
             post(handlers::treasury::manual_entry),
         )
         .route("/treasury/transfers", post(handlers::treasury::transfer))
@@ -77,25 +83,28 @@ pub fn router(state: AppState) -> Router {
             get(handlers::expenses::categories).post(handlers::expenses::create_category),
         )
         .route(
-            "/expense-categories/{id}",
+            "/expense-categories/{expense_category_id}",
             patch(handlers::expenses::update_category),
         )
         .route(
-            "/depots/{id}/expenses",
+            "/depots/{depot_id}/expenses",
             get(handlers::expenses::list).post(handlers::expenses::create),
         )
         .route(
-            "/depots/{id}/expenses/summary",
+            "/depots/{depot_id}/expenses/summary",
             get(handlers::expenses::summary),
         )
-        .route("/expenses/{id}", get(handlers::expenses::get))
-        .route("/expenses/{id}/cancel", post(handlers::expenses::cancel))
+        .route("/expenses/{expense_id}", get(handlers::expenses::get))
         .route(
-            "/depots/{id}/commissions/{seller_id}",
+            "/expenses/{expense_id}/cancel",
+            post(handlers::expenses::cancel),
+        )
+        .route(
+            "/depots/{depot_id}/commissions/{seller_id}",
             get(handlers::commissions::statement),
         )
         .route(
-            "/depots/{id}/commissions/{seller_id}/payouts",
+            "/depots/{depot_id}/commissions/{seller_id}/payouts",
             post(handlers::commissions::pay),
         )
         .route(
@@ -103,7 +112,7 @@ pub fn router(state: AppState) -> Router {
             get(handlers::catalog::list_categories).post(handlers::catalog::create_category),
         )
         .route(
-            "/categories/{id}",
+            "/categories/{category_id}",
             patch(handlers::catalog::update_category),
         )
         .route(
@@ -111,165 +120,204 @@ pub fn router(state: AppState) -> Router {
             get(handlers::catalog::list_products).post(handlers::catalog::create_product),
         )
         .route(
-            "/products/{id}",
+            "/products/{product_id}",
             get(handlers::catalog::get_product).patch(handlers::catalog::update_product),
         )
         .route(
-            "/products/{id}/packagings",
+            "/products/{product_id}/packagings",
             post(handlers::catalog::add_packaging),
         )
         .route(
-            "/products/{id}/packagings/{packaging_id}",
+            "/products/{product_id}/packagings/{packaging_id}",
             patch(handlers::catalog::update_packaging),
         )
-        .route("/depots/{id}/stock", get(handlers::stock::list))
+        .route("/depots/{depot_id}/stock", get(handlers::stock::list))
         .route(
-            "/depots/{id}/stock/movements",
+            "/depots/{depot_id}/stock/movements",
             get(handlers::stock::movements),
         )
         .route(
-            "/depots/{id}/stock/adjustments",
+            "/depots/{depot_id}/stock/adjustments",
             post(handlers::stock::adjust),
         )
         .route(
-            "/depots/{id}/stock/{product_id}/threshold",
+            "/depots/{depot_id}/stock/{product_id}/threshold",
             put(handlers::stock::set_threshold),
         )
         .route(
-            "/depots/{id}/sales",
+            "/depots/{depot_id}/sales",
             get(handlers::sales::list).post(handlers::sales::create),
         )
         .route(
-            "/depots/{id}/quotes",
+            "/depots/{depot_id}/quotes",
             get(handlers::quotes::list).post(handlers::quotes::create),
         )
-        .route("/quotes/{id}", get(handlers::quotes::get))
-        .route("/quotes/{id}/cancel", post(handlers::quotes::cancel))
-        .route("/quotes/{id}/convert", post(handlers::quotes::convert))
-        .route("/sales/{id}/invoice", post(handlers::invoices::issue))
-        .route("/depots/{id}/invoices", get(handlers::invoices::list))
-        .route("/invoices/{id}", get(handlers::invoices::get))
-        .route("/invoices/{id}/pdf", get(handlers::invoices::pdf))
+        .route("/quotes/{quote_id}", get(handlers::quotes::get))
+        .route("/quotes/{quote_id}/cancel", post(handlers::quotes::cancel))
         .route(
-            "/depots/{id}/credit-notes",
+            "/quotes/{quote_id}/convert",
+            post(handlers::quotes::convert),
+        )
+        .route("/sales/{sale_id}/invoice", post(handlers::invoices::issue))
+        .route("/depots/{depot_id}/invoices", get(handlers::invoices::list))
+        .route("/invoices/{invoice_id}", get(handlers::invoices::get))
+        .route("/invoices/{invoice_id}/pdf", get(handlers::invoices::pdf))
+        .route(
+            "/depots/{depot_id}/credit-notes",
             get(handlers::credit_notes::list),
         )
-        .route("/credit-notes/{id}", get(handlers::credit_notes::get))
-        .route("/credit-notes/{id}/pdf", get(handlers::credit_notes::pdf))
-        .route("/sales/{id}", get(handlers::sales::get))
-        .route("/sales/{id}/cancel", post(handlers::sales::cancel))
         .route(
-            "/sales/{id}/returns",
+            "/credit-notes/{credit_note_id}",
+            get(handlers::credit_notes::get),
+        )
+        .route(
+            "/credit-notes/{credit_note_id}/pdf",
+            get(handlers::credit_notes::pdf),
+        )
+        .route("/sales/{sale_id}", get(handlers::sales::get))
+        .route("/sales/{sale_id}/cancel", post(handlers::sales::cancel))
+        .route(
+            "/sales/{sale_id}/returns",
             get(handlers::sale_returns::list).post(handlers::sale_returns::create),
         )
         .route(
-            "/depots/{id}/cash-sessions",
+            "/depots/{depot_id}/cash-sessions",
             get(handlers::cash::list).post(handlers::cash::open),
         )
         .route("/cash-sessions/current", get(handlers::cash::current))
-        .route("/cash-sessions/{id}", get(handlers::cash::get))
+        .route("/cash-sessions/{cash_session_id}", get(handlers::cash::get))
         .route(
-            "/cash-sessions/{id}/movements",
+            "/cash-sessions/{cash_session_id}/movements",
             post(handlers::cash::add_movement),
         )
-        .route("/cash-sessions/{id}/close", post(handlers::cash::close))
+        .route(
+            "/cash-sessions/{cash_session_id}/close",
+            post(handlers::cash::close),
+        )
         .route(
             "/customers",
             get(handlers::customers::list).post(handlers::customers::create),
         )
         .route(
-            "/customers/{id}",
+            "/customers/{customer_id}",
             get(handlers::customers::get).patch(handlers::customers::update),
         )
-        .route("/customers/{id}/ledger", get(handlers::customers::ledger))
-        .route("/customers/{id}/payments", post(handlers::customers::pay))
+        .route(
+            "/customers/{customer_id}/ledger",
+            get(handlers::customers::ledger),
+        )
+        .route(
+            "/customers/{customer_id}/payments",
+            post(handlers::customers::pay),
+        )
         .route(
             "/suppliers",
             get(handlers::purchases::list_suppliers).post(handlers::purchases::create_supplier),
         )
         .route(
-            "/suppliers/{id}",
+            "/suppliers/{supplier_id}",
             get(handlers::purchases::get_supplier).patch(handlers::purchases::update_supplier),
         )
-        .route("/suppliers/{id}/ledger", get(handlers::purchases::ledger))
-        .route("/suppliers/{id}/payments", post(handlers::purchases::pay))
         .route(
-            "/depots/{id}/purchases",
+            "/suppliers/{supplier_id}/ledger",
+            get(handlers::purchases::ledger),
+        )
+        .route(
+            "/suppliers/{supplier_id}/payments",
+            post(handlers::purchases::pay),
+        )
+        .route(
+            "/depots/{depot_id}/purchases",
             get(handlers::purchases::list).post(handlers::purchases::create),
         )
-        .route("/purchases/{id}", get(handlers::purchases::get))
+        .route("/purchases/{purchase_id}", get(handlers::purchases::get))
         .route(
-            "/depots/{id}/purchase-orders",
+            "/depots/{depot_id}/purchase-orders",
             get(handlers::purchase_orders::list).post(handlers::purchase_orders::create),
         )
-        .route("/purchase-orders/{id}", get(handlers::purchase_orders::get))
         .route(
-            "/purchase-orders/{id}/receive",
+            "/purchase-orders/{purchase_order_id}",
+            get(handlers::purchase_orders::get),
+        )
+        .route(
+            "/purchase-orders/{purchase_order_id}/receive",
             post(handlers::purchase_orders::receive),
         )
         .route(
-            "/purchase-orders/{id}/close",
+            "/purchase-orders/{purchase_order_id}/close",
             post(handlers::purchase_orders::close),
         )
         .route(
-            "/purchase-orders/{id}/cancel",
+            "/purchase-orders/{purchase_order_id}/cancel",
             post(handlers::purchase_orders::cancel),
         )
         .route(
-            "/depots/{id}/transfers",
+            "/depots/{depot_id}/transfers",
             get(handlers::transfers::list).post(handlers::transfers::create),
         )
-        .route("/transfers/{id}", get(handlers::transfers::get))
+        .route("/transfers/{transfer_id}", get(handlers::transfers::get))
         .route(
-            "/depots/{id}/inventories",
+            "/depots/{depot_id}/inventories",
             get(handlers::inventories::list).post(handlers::inventories::open),
         )
-        .route("/inventories/{id}", get(handlers::inventories::get))
         .route(
-            "/inventories/{id}/counts",
+            "/inventories/{inventory_id}",
+            get(handlers::inventories::get),
+        )
+        .route(
+            "/inventories/{inventory_id}/counts",
             put(handlers::inventories::count),
         )
         .route(
-            "/inventories/{id}/validate",
+            "/inventories/{inventory_id}/validate",
             post(handlers::inventories::validate),
         )
         .route(
-            "/inventories/{id}/cancel",
+            "/inventories/{inventory_id}/cancel",
             post(handlers::inventories::cancel),
         )
         .route(
             "/containers",
             get(handlers::containers::list).post(handlers::containers::create),
         )
-        .route("/containers/{id}", patch(handlers::containers::update))
         .route(
-            "/products/{id}/packagings/{packaging_id}/containers",
+            "/containers/{container_id}",
+            patch(handlers::containers::update),
+        )
+        .route(
+            "/products/{product_id}/packagings/{packaging_id}/containers",
             get(handlers::containers::get_composition).put(handlers::containers::set_composition),
         )
         .route(
-            "/depots/{id}/containers",
+            "/depots/{depot_id}/containers",
             get(handlers::containers::depot_balances),
         )
         .route(
-            "/depots/{id}/containers/movements",
+            "/depots/{depot_id}/containers/movements",
             get(handlers::containers::movements).post(handlers::containers::operate),
         )
         .route(
-            "/customers/{id}/containers",
+            "/customers/{customer_id}/containers",
             get(handlers::containers::customer_balances),
         )
         .route(
-            "/suppliers/{id}/containers",
+            "/suppliers/{supplier_id}/containers",
             get(handlers::containers::supplier_balances),
         )
-        .route("/depots/{id}/dashboard", get(handlers::reports::dashboard))
-        .route("/depots/{id}/reports/sales", get(handlers::reports::sales))
         .route(
-            "/depots/{id}/reports/sales/export",
+            "/depots/{depot_id}/dashboard",
+            get(handlers::reports::dashboard),
+        )
+        .route(
+            "/depots/{depot_id}/reports/sales",
+            get(handlers::reports::sales),
+        )
+        .route(
+            "/depots/{depot_id}/reports/sales/export",
             get(handlers::reports::export_sales),
         )
         .route(
-            "/depots/{id}/reports/stock/export",
+            "/depots/{depot_id}/reports/stock/export",
             get(handlers::reports::export_stock),
         );
 

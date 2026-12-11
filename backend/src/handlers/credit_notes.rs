@@ -19,9 +19,9 @@ use crate::{
     state::AppState,
 };
 
-/// GET /api/v1/depots/{id}/credit-notes?q&customer_id&from&to&limit&offset
+/// GET /api/v1/depots/{depot_id}/credit-notes?q&customer_id&from&to&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/credit-notes", tag = "invoices", params(("id" = Uuid, Path), CreditNoteListParams),
+    get, path = "/depots/{depot_id}/credit-notes", tag = "invoices", params(("depot_id" = Uuid, Path), CreditNoteListParams),
     responses((status = 200, description = "Avoirs"))
 )]
 pub async fn list(
@@ -33,9 +33,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// GET /api/v1/credit-notes/{id}
+/// GET /api/v1/credit-notes/{credit_note_id}
 #[utoipa::path(
-    get, path = "/credit-notes/{id}", tag = "invoices", params(("id" = Uuid, Path)),
+    get, path = "/credit-notes/{credit_note_id}", tag = "invoices", params(("credit_note_id" = Uuid, Path)),
     responses((status = 200, description = "Avoir"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -46,9 +46,9 @@ pub async fn get(
     svc::get(&state, &auth, id).await.map(Json)
 }
 
-/// GET /api/v1/credit-notes/{id}/pdf — pièce jointe A4.
+/// GET /api/v1/credit-notes/{credit_note_id}/pdf — pièce jointe A4.
 #[utoipa::path(
-    get, path = "/credit-notes/{id}/pdf", tag = "invoices", params(("id" = Uuid, Path)),
+    get, path = "/credit-notes/{credit_note_id}/pdf", tag = "invoices", params(("credit_note_id" = Uuid, Path)),
     responses((status = 200, description = "PDF de l'avoir", content_type = "application/pdf"), (status = 404, description = "Introuvable"))
 )]
 pub async fn pdf(

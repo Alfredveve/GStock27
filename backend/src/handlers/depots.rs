@@ -30,9 +30,9 @@ pub async fn list(
     depot_service::list(&state, &auth, p).await.map(Json)
 }
 
-/// GET /api/v1/depots/{id}
+/// GET /api/v1/depots/{depot_id}
 #[utoipa::path(
-    get, path = "/depots/{id}", tag = "depots", params(("id" = Uuid, Path)),
+    get, path = "/depots/{depot_id}", tag = "depots", params(("depot_id" = Uuid, Path)),
     responses((status = 200, description = "Dépôt"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -57,9 +57,9 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(d)))
 }
 
-/// PATCH /api/v1/depots/{id} — Admin. `is_active: false` = désactivation (pas de suppression).
+/// PATCH /api/v1/depots/{depot_id} — Admin. `is_active: false` = désactivation (pas de suppression).
 #[utoipa::path(
-    patch, path = "/depots/{id}", tag = "depots", params(("id" = Uuid, Path)), request_body = UpdateDepot,
+    patch, path = "/depots/{depot_id}", tag = "depots", params(("depot_id" = Uuid, Path)), request_body = UpdateDepot,
     responses((status = 200, description = "Dépôt modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update(

@@ -59,9 +59,9 @@ pub async fn create_supplier(
     Ok((StatusCode::CREATED, Json(s)))
 }
 
-/// GET /api/v1/suppliers/{id}
+/// GET /api/v1/suppliers/{supplier_id}
 #[utoipa::path(
-    get, path = "/suppliers/{id}", tag = "purchases", params(("id" = Uuid, Path)),
+    get, path = "/suppliers/{supplier_id}", tag = "purchases", params(("supplier_id" = Uuid, Path)),
     responses((status = 200, description = "Fournisseur"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get_supplier(
@@ -72,9 +72,9 @@ pub async fn get_supplier(
     svc::get_supplier(&state, id).await.map(Json)
 }
 
-/// PATCH /api/v1/suppliers/{id} — Admin/Superuser.
+/// PATCH /api/v1/suppliers/{supplier_id} — Admin/Superuser.
 #[utoipa::path(
-    patch, path = "/suppliers/{id}", tag = "purchases", params(("id" = Uuid, Path)), request_body = UpdateSupplier,
+    patch, path = "/suppliers/{supplier_id}", tag = "purchases", params(("supplier_id" = Uuid, Path)), request_body = UpdateSupplier,
     responses((status = 200, description = "Fournisseur modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update_supplier(
@@ -86,9 +86,9 @@ pub async fn update_supplier(
     svc::update_supplier(&state, &auth, id, req).await.map(Json)
 }
 
-/// GET /api/v1/suppliers/{id}/ledger — grand livre, plus récent d'abord.
+/// GET /api/v1/suppliers/{supplier_id}/ledger — grand livre, plus récent d'abord.
 #[utoipa::path(
-    get, path = "/suppliers/{id}/ledger", tag = "purchases", params(("id" = Uuid, Path), LedgerParams),
+    get, path = "/suppliers/{supplier_id}/ledger", tag = "purchases", params(("supplier_id" = Uuid, Path), LedgerParams),
     responses((status = 200, description = "Grand livre fournisseur"))
 )]
 pub async fn ledger(
@@ -100,9 +100,9 @@ pub async fn ledger(
     svc::ledger(&state, id, p).await.map(Json)
 }
 
-/// POST /api/v1/suppliers/{id}/payments — règlement idempotent, audité. 201 / 200 au rejeu.
+/// POST /api/v1/suppliers/{supplier_id}/payments — règlement idempotent, audité. 201 / 200 au rejeu.
 #[utoipa::path(
-    post, path = "/suppliers/{id}/payments", tag = "purchases", params(("id" = Uuid, Path)), request_body = SupplierPayment,
+    post, path = "/suppliers/{supplier_id}/payments", tag = "purchases", params(("supplier_id" = Uuid, Path)), request_body = SupplierPayment,
     responses((status = 201, description = "Paiement enregistré"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Montant supérieur au solde dû"))
 )]
 pub async fn pay(
@@ -115,9 +115,9 @@ pub async fn pay(
     Ok(created_or_replayed(created, body))
 }
 
-/// GET /api/v1/depots/{id}/purchases?from&to&supplier_id&limit&offset
+/// GET /api/v1/depots/{depot_id}/purchases?from&to&supplier_id&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/purchases", tag = "purchases", params(("id" = Uuid, Path), PurchaseListParams),
+    get, path = "/depots/{depot_id}/purchases", tag = "purchases", params(("depot_id" = Uuid, Path), PurchaseListParams),
     responses((status = 200, description = "Achats"))
 )]
 pub async fn list(
@@ -129,9 +129,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// POST /api/v1/depots/{id}/purchases — achat réceptionné, idempotent. 201 / 200 au rejeu.
+/// POST /api/v1/depots/{depot_id}/purchases — achat réceptionné, idempotent. 201 / 200 au rejeu.
 #[utoipa::path(
-    post, path = "/depots/{id}/purchases", tag = "purchases", params(("id" = Uuid, Path)), request_body = CreatePurchase,
+    post, path = "/depots/{depot_id}/purchases", tag = "purchases", params(("depot_id" = Uuid, Path)), request_body = CreatePurchase,
     responses((status = 201, description = "Achat réceptionné"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Saisie invalide"))
 )]
 pub async fn create(
@@ -144,9 +144,9 @@ pub async fn create(
     Ok(created_or_replayed(created, body))
 }
 
-/// GET /api/v1/purchases/{id}
+/// GET /api/v1/purchases/{purchase_id}
 #[utoipa::path(
-    get, path = "/purchases/{id}", tag = "purchases", params(("id" = Uuid, Path)),
+    get, path = "/purchases/{purchase_id}", tag = "purchases", params(("purchase_id" = Uuid, Path)),
     responses((status = 200, description = "Achat"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(

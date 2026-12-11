@@ -14,38 +14,44 @@ app:
     # Valeurs conformes au format (uuid, date-time...) au lieu du nom du paramètre.
     fakerEnabled: true
     # Ressources réelles (SCAN_*_ID écrits dans backend/.env.scan par scripts/seed_scan.py).
-    # `id` est scopé par ressource ; DELETE ne reçoit pas ces valeurs (défaut).
+    # Une règle par nom de paramètre : hawk ne garde qu'une valeur par `field` (le filtre `path`
+    # ne départage pas deux règles du même champ), d'où des paramètres de chemin nommés par
+    # ressource dans la spec (`{depot_id}`, `{sale_id}`... — vérifié par tests/openapi.rs).
+    # Les mêmes noms en paramètre de requête désignent la même ressource. DELETE ne reçoit pas
+    # ces valeurs (défaut) : le scan ne supprime pas ses données d'amorçage.
     customVariables:
-      - { field: id, path: "^/api/v1/depots/[^/]+(/.*)?$", values: ["${SCAN_DEPOT_ID}"] }
-      - { field: id, path: "^/api/v1/users/", values: ["${SCAN_USER_ID}"] }
-      - { field: id, path: "^/api/v1/products/", values: ["${SCAN_PRODUCT_ID}"] }
-      - { field: id, path: "^/api/v1/categories/", values: ["${SCAN_CATEGORY_ID}"] }
-      - { field: id, path: "^/api/v1/customers/", values: ["${SCAN_CUSTOMER_ID}"] }
-      - { field: id, path: "^/api/v1/suppliers/", values: ["${SCAN_SUPPLIER_ID}"] }
-      - { field: id, path: "^/api/v1/sales/", values: ["${SCAN_SALE_ID}"] }
-      - { field: id, path: "^/api/v1/quotes/", values: ["${SCAN_QUOTE_ID}"] }
-      - { field: id, path: "^/api/v1/invoices/", values: ["${SCAN_INVOICE_ID}"] }
-      - { field: id, path: "^/api/v1/credit-notes/", values: ["${SCAN_CREDIT_NOTE_ID}"] }
-      - { field: id, path: "^/api/v1/purchases/", values: ["${SCAN_PURCHASE_ID}"] }
-      - { field: id, path: "^/api/v1/purchase-orders/", values: ["${SCAN_PURCHASE_ORDER_ID}"] }
-      - { field: id, path: "^/api/v1/transfers/", values: ["${SCAN_TRANSFER_ID}"] }
-      - { field: id, path: "^/api/v1/inventories/", values: ["${SCAN_INVENTORY_ID}"] }
-      - { field: id, path: "^/api/v1/containers/", values: ["${SCAN_CONTAINER_ID}"] }
-      - { field: id, path: "^/api/v1/cash-sessions/", values: ["${SCAN_CASH_SESSION_ID}"] }
-      - { field: id, path: "^/api/v1/treasury/accounts/", values: ["${SCAN_SAFE_ID}"] }
-      - { field: id, path: "^/api/v1/expense-categories/", values: ["${SCAN_EXPENSE_CATEGORY_ID}"] }
-      - { field: id, path: "^/api/v1/expenses/", values: ["${SCAN_EXPENSE_ID}"] }
-      - { field: id, path: "^/api/v1/password-reset-requests/", values: ["${SCAN_RESET_REQUEST_ID}"] }
-      - { field: seller_id, values: ["${SCAN_ADMIN_ID}"] }
-      - { field: packaging_id, values: ["${SCAN_PACKAGING_ID}"] }
-      - { field: product_id, values: ["${SCAN_PRODUCT_ID}"] }
       - { field: depot_id, values: ["${SCAN_DEPOT_ID}"] }
       - { field: dest_depot_id, values: ["${SCAN_DEPOT2_ID}"] }
+      - { field: user_id, values: ["${SCAN_USER_ID}"] }
+      - { field: seller_id, values: ["${SCAN_ADMIN_ID}"] }
+      - { field: reset_request_id, values: ["${SCAN_RESET_REQUEST_ID}"] }
+      - { field: account_id, values: ["${SCAN_SAFE_ID}"] }
+      - { field: expense_category_id, values: ["${SCAN_EXPENSE_CATEGORY_ID}"] }
+      - { field: expense_id, values: ["${SCAN_EXPENSE_ID}"] }
+      # Catégorie de produits ; le filtre `category_id` des dépenses reçoit donc une liste vide.
+      - { field: category_id, values: ["${SCAN_CATEGORY_ID}"] }
+      - { field: product_id, values: ["${SCAN_PRODUCT_ID}"] }
+      - { field: packaging_id, values: ["${SCAN_PACKAGING_ID}"] }
+      - { field: container_id, values: ["${SCAN_CONTAINER_ID}"] }
+      - { field: cash_session_id, values: ["${SCAN_CASH_SESSION_ID}"] }
       - { field: customer_id, values: ["${SCAN_CUSTOMER_ID}"] }
       - { field: supplier_id, values: ["${SCAN_SUPPLIER_ID}"] }
-      - { field: category_id, values: ["${SCAN_CATEGORY_ID}"] }
-      - { field: container_id, values: ["${SCAN_CONTAINER_ID}"] }
-      - { field: user_id, values: ["${SCAN_USER_ID}"] }
+      - { field: sale_id, values: ["${SCAN_SALE_ID}"] }
+      - { field: quote_id, values: ["${SCAN_QUOTE_ID}"] }
+      - { field: invoice_id, values: ["${SCAN_INVOICE_ID}"] }
+      - { field: credit_note_id, values: ["${SCAN_CREDIT_NOTE_ID}"] }
+      - { field: purchase_id, values: ["${SCAN_PURCHASE_ID}"] }
+      - { field: purchase_order_id, values: ["${SCAN_PURCHASE_ORDER_ID}"] }
+      - { field: transfer_id, values: ["${SCAN_TRANSFER_ID}"] }
+      - { field: inventory_id, values: ["${SCAN_INVENTORY_ID}"] }
+      # Paramètres de requête que le générateur rend invalides (texte libre, dates
+      # doublement encodées, `from` > `to`) : valeurs valides pour atteindre la logique métier.
+      - { field: tz, values: ["UTC", "Africa/Conakry"] }
+      - { field: from, values: ["2026-01-01T00:00:00Z"] }
+      - { field: to, values: ["2026-12-31T00:00:00Z"] }
+      - { field: updated_since, values: ["2026-01-01T00:00:00Z"] }
+      - { field: month, values: ["2026-11"] }
+      - { field: format, values: ["xlsx", "pdf"] }
   authentication:
     usernamePassword:
       type: JSON

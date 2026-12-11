@@ -28,9 +28,9 @@ fn created(created: bool, body: Value) -> (StatusCode, Json<Value>) {
     (status, Json(body))
 }
 
-/// POST /api/v1/depots/{id}/quotes — 201 à la création, 200 au rejeu idempotent.
+/// POST /api/v1/depots/{depot_id}/quotes — 201 à la création, 200 au rejeu idempotent.
 #[utoipa::path(
-    post, path = "/depots/{id}/quotes", tag = "quotes", params(("id" = Uuid, Path)), request_body = CreateQuote,
+    post, path = "/depots/{depot_id}/quotes", tag = "quotes", params(("depot_id" = Uuid, Path)), request_body = CreateQuote,
     responses((status = 201, description = "Devis émis"), (status = 200, description = "Rejeu idempotent"))
 )]
 pub async fn create(
@@ -43,9 +43,9 @@ pub async fn create(
     Ok(created(c, body))
 }
 
-/// GET /api/v1/depots/{id}/quotes?status&customer_id&q&from&to&limit&offset
+/// GET /api/v1/depots/{depot_id}/quotes?status&customer_id&q&from&to&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/quotes", tag = "quotes", params(("id" = Uuid, Path), QuoteListParams),
+    get, path = "/depots/{depot_id}/quotes", tag = "quotes", params(("depot_id" = Uuid, Path), QuoteListParams),
     responses((status = 200, description = "Devis"))
 )]
 pub async fn list(
@@ -57,9 +57,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// GET /api/v1/quotes/{id}
+/// GET /api/v1/quotes/{quote_id}
 #[utoipa::path(
-    get, path = "/quotes/{id}", tag = "quotes", params(("id" = Uuid, Path)),
+    get, path = "/quotes/{quote_id}", tag = "quotes", params(("quote_id" = Uuid, Path)),
     responses((status = 200, description = "Devis"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -70,9 +70,9 @@ pub async fn get(
     svc::get(&state, &auth, id).await.map(Json)
 }
 
-/// POST /api/v1/quotes/{id}/cancel — auteur ou Admin/Superuser, motif, audité.
+/// POST /api/v1/quotes/{quote_id}/cancel — auteur ou Admin/Superuser, motif, audité.
 #[utoipa::path(
-    post, path = "/quotes/{id}/cancel", tag = "quotes", params(("id" = Uuid, Path)), request_body = CancelQuote,
+    post, path = "/quotes/{quote_id}/cancel", tag = "quotes", params(("quote_id" = Uuid, Path)), request_body = CancelQuote,
     responses((status = 200, description = "Devis annulé"), (status = 409, description = "Devis non ouvert"))
 )]
 pub async fn cancel(
@@ -84,9 +84,9 @@ pub async fn cancel(
     svc::cancel(&state, &auth, id, req).await.map(Json)
 }
 
-/// POST /api/v1/quotes/{id}/convert — vente aux prix du devis (réponse = vente).
+/// POST /api/v1/quotes/{quote_id}/convert — vente aux prix du devis (réponse = vente).
 #[utoipa::path(
-    post, path = "/quotes/{id}/convert", tag = "quotes", params(("id" = Uuid, Path)), request_body = ConvertQuote,
+    post, path = "/quotes/{quote_id}/convert", tag = "quotes", params(("quote_id" = Uuid, Path)), request_body = ConvertQuote,
     responses((status = 201, description = "Vente créée"), (status = 200, description = "Rejeu idempotent"), (status = 409, description = "Devis expiré ou non ouvert"))
 )]
 pub async fn convert(

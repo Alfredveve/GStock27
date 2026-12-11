@@ -30,9 +30,9 @@ pub async fn list(
     user_service::list(&state, &auth, p).await.map(Json)
 }
 
-/// GET /api/v1/users/{id} — Admin ou soi-même.
+/// GET /api/v1/users/{user_id} — Admin ou soi-même.
 #[utoipa::path(
-    get, path = "/users/{id}", tag = "users", params(("id" = Uuid, Path)),
+    get, path = "/users/{user_id}", tag = "users", params(("user_id" = Uuid, Path)),
     responses((status = 200, description = "Utilisateur"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -57,9 +57,9 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(u)))
 }
 
-/// PATCH /api/v1/users/{id} — Admin.
+/// PATCH /api/v1/users/{user_id} — Admin.
 #[utoipa::path(
-    patch, path = "/users/{id}", tag = "users", params(("id" = Uuid, Path)), request_body = UpdateUser,
+    patch, path = "/users/{user_id}", tag = "users", params(("user_id" = Uuid, Path)), request_body = UpdateUser,
     responses((status = 200, description = "Utilisateur modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update(
@@ -71,9 +71,9 @@ pub async fn update(
     user_service::update(&state, &auth, id, req).await.map(Json)
 }
 
-/// PUT /api/v1/users/{id}/password — Admin (réinitialisation).
+/// PUT /api/v1/users/{user_id}/password — Admin (réinitialisation).
 #[utoipa::path(
-    put, path = "/users/{id}/password", tag = "users", params(("id" = Uuid, Path)), request_body = ResetPassword,
+    put, path = "/users/{user_id}/password", tag = "users", params(("user_id" = Uuid, Path)), request_body = ResetPassword,
     responses((status = 204, description = "Mot de passe temporaire défini"), (status = 404, description = "Introuvable"))
 )]
 pub async fn reset_password(

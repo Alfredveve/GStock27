@@ -49,9 +49,9 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(c)))
 }
 
-/// PATCH /api/v1/containers/{id} — Admin/Superuser ; prix de consigne audité.
+/// PATCH /api/v1/containers/{container_id} — Admin/Superuser ; prix de consigne audité.
 #[utoipa::path(
-    patch, path = "/containers/{id}", tag = "containers", params(("id" = Uuid, Path)), request_body = UpdateContainer,
+    patch, path = "/containers/{container_id}", tag = "containers", params(("container_id" = Uuid, Path)), request_body = UpdateContainer,
     responses((status = 200, description = "Emballage modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update(
@@ -63,9 +63,9 @@ pub async fn update(
     svc::update(&state, &auth, id, req).await.map(Json)
 }
 
-/// GET /api/v1/products/{id}/packagings/{packaging_id}/containers
+/// GET /api/v1/products/{product_id}/packagings/{packaging_id}/containers
 #[utoipa::path(
-    get, path = "/products/{id}/packagings/{packaging_id}/containers", tag = "containers", params(("id" = Uuid, Path), ("packaging_id" = Uuid, Path)),
+    get, path = "/products/{product_id}/packagings/{packaging_id}/containers", tag = "containers", params(("product_id" = Uuid, Path), ("packaging_id" = Uuid, Path)),
     responses((status = 200, description = "Composition du conditionnement"))
 )]
 pub async fn get_composition(
@@ -78,9 +78,9 @@ pub async fn get_composition(
         .map(Json)
 }
 
-/// PUT /api/v1/products/{id}/packagings/{packaging_id}/containers — Admin/Superuser.
+/// PUT /api/v1/products/{product_id}/packagings/{packaging_id}/containers — Admin/Superuser.
 #[utoipa::path(
-    put, path = "/products/{id}/packagings/{packaging_id}/containers", tag = "containers", params(("id" = Uuid, Path), ("packaging_id" = Uuid, Path)), request_body = SetComposition,
+    put, path = "/products/{product_id}/packagings/{packaging_id}/containers", tag = "containers", params(("product_id" = Uuid, Path), ("packaging_id" = Uuid, Path)), request_body = SetComposition,
     responses((status = 200, description = "Composition enregistrée"))
 )]
 pub async fn set_composition(
@@ -94,9 +94,9 @@ pub async fn set_composition(
         .map(Json)
 }
 
-/// GET /api/v1/depots/{id}/containers — vides présents au dépôt.
+/// GET /api/v1/depots/{depot_id}/containers — vides présents au dépôt.
 #[utoipa::path(
-    get, path = "/depots/{id}/containers", tag = "containers", params(("id" = Uuid, Path)),
+    get, path = "/depots/{depot_id}/containers", tag = "containers", params(("depot_id" = Uuid, Path)),
     responses((status = 200, description = "Vides au dépôt"))
 )]
 pub async fn depot_balances(
@@ -107,9 +107,9 @@ pub async fn depot_balances(
     svc::depot_balances(&state, &auth, depot_id).await.map(Json)
 }
 
-/// GET /api/v1/depots/{id}/containers/movements?container_id&limit&offset
+/// GET /api/v1/depots/{depot_id}/containers/movements?container_id&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/containers/movements", tag = "containers", params(("id" = Uuid, Path), ContainerMovementParams),
+    get, path = "/depots/{depot_id}/containers/movements", tag = "containers", params(("depot_id" = Uuid, Path), ContainerMovementParams),
     responses((status = 200, description = "Journal des emballages"))
 )]
 pub async fn movements(
@@ -121,9 +121,9 @@ pub async fn movements(
     svc::movements(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// POST /api/v1/depots/{id}/containers/movements — opération idempotente.
+/// POST /api/v1/depots/{depot_id}/containers/movements — opération idempotente.
 #[utoipa::path(
-    post, path = "/depots/{id}/containers/movements", tag = "containers", params(("id" = Uuid, Path)), request_body = ContainerOperation,
+    post, path = "/depots/{depot_id}/containers/movements", tag = "containers", params(("depot_id" = Uuid, Path)), request_body = ContainerOperation,
     responses((status = 200, description = "Opération enregistrée (ou rejeu idempotent)"), (status = 400, description = "Solde insuffisant ou saisie invalide"))
 )]
 pub async fn operate(
@@ -135,9 +135,9 @@ pub async fn operate(
     svc::operate(&state, &auth, depot_id, req).await.map(Json)
 }
 
-/// GET /api/v1/customers/{id}/containers — emballages détenus par le client.
+/// GET /api/v1/customers/{customer_id}/containers — emballages détenus par le client.
 #[utoipa::path(
-    get, path = "/customers/{id}/containers", tag = "containers", params(("id" = Uuid, Path)),
+    get, path = "/customers/{customer_id}/containers", tag = "containers", params(("customer_id" = Uuid, Path)),
     responses((status = 200, description = "Emballages détenus par le client"))
 )]
 pub async fn customer_balances(
@@ -148,9 +148,9 @@ pub async fn customer_balances(
     svc::customer_balances(&state, id).await.map(Json)
 }
 
-/// GET /api/v1/suppliers/{id}/containers — emballages dus au fournisseur.
+/// GET /api/v1/suppliers/{supplier_id}/containers — emballages dus au fournisseur.
 #[utoipa::path(
-    get, path = "/suppliers/{id}/containers", tag = "containers", params(("id" = Uuid, Path)),
+    get, path = "/suppliers/{supplier_id}/containers", tag = "containers", params(("supplier_id" = Uuid, Path)),
     responses((status = 200, description = "Emballages dus au fournisseur"))
 )]
 pub async fn supplier_balances(

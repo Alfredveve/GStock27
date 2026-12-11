@@ -19,9 +19,9 @@ use crate::{
     state::AppState,
 };
 
-/// GET /api/v1/depots/{id}/transfers?direction=outgoing|incoming&from&to&limit&offset
+/// GET /api/v1/depots/{depot_id}/transfers?direction=outgoing|incoming&from&to&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/transfers", tag = "stock", params(("id" = Uuid, Path), TransferListParams),
+    get, path = "/depots/{depot_id}/transfers", tag = "stock", params(("depot_id" = Uuid, Path), TransferListParams),
     responses((status = 200, description = "Transferts"))
 )]
 pub async fn list(
@@ -33,9 +33,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// POST /api/v1/depots/{id}/transfers — Admin/Superuser, accès aux deux dépôts. 201 / 200 au rejeu.
+/// POST /api/v1/depots/{depot_id}/transfers — Admin/Superuser, accès aux deux dépôts. 201 / 200 au rejeu.
 #[utoipa::path(
-    post, path = "/depots/{id}/transfers", tag = "stock", params(("id" = Uuid, Path)), request_body = CreateTransfer,
+    post, path = "/depots/{depot_id}/transfers", tag = "stock", params(("depot_id" = Uuid, Path)), request_body = CreateTransfer,
     responses((status = 201, description = "Transfert effectué"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Stock insuffisant"))
 )]
 pub async fn create(
@@ -53,9 +53,9 @@ pub async fn create(
     Ok((status, Json(body)))
 }
 
-/// GET /api/v1/transfers/{id}
+/// GET /api/v1/transfers/{transfer_id}
 #[utoipa::path(
-    get, path = "/transfers/{id}", tag = "stock", params(("id" = Uuid, Path)),
+    get, path = "/transfers/{transfer_id}", tag = "stock", params(("transfer_id" = Uuid, Path)),
     responses((status = 200, description = "Transfert"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(

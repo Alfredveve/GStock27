@@ -54,9 +54,9 @@ pub async fn create_bank(
     Ok((StatusCode::CREATED, Json(acc)))
 }
 
-/// PATCH /api/v1/treasury/accounts/{id} — Admin.
+/// PATCH /api/v1/treasury/accounts/{account_id} — Admin.
 #[utoipa::path(
-    patch, path = "/treasury/accounts/{id}", tag = "treasury", params(("id" = Uuid, Path)), request_body = UpdateAccount,
+    patch, path = "/treasury/accounts/{account_id}", tag = "treasury", params(("account_id" = Uuid, Path)), request_body = UpdateAccount,
     responses((status = 200, description = "Compte modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update_account(
@@ -68,9 +68,9 @@ pub async fn update_account(
     svc::update_account(&state, &auth, id, req).await.map(Json)
 }
 
-/// GET /api/v1/treasury/accounts/{id}/movements
+/// GET /api/v1/treasury/accounts/{account_id}/movements
 #[utoipa::path(
-    get, path = "/treasury/accounts/{id}/movements", tag = "treasury", params(("id" = Uuid, Path), MovementParams),
+    get, path = "/treasury/accounts/{account_id}/movements", tag = "treasury", params(("account_id" = Uuid, Path), MovementParams),
     responses((status = 200, description = "Journal du compte"))
 )]
 pub async fn movements(
@@ -82,9 +82,9 @@ pub async fn movements(
     svc::movements(&state, &auth, id, p).await.map(Json)
 }
 
-/// POST /api/v1/treasury/accounts/{id}/entries — banque manuelle / ajustement (Admin).
+/// POST /api/v1/treasury/accounts/{account_id}/entries — banque manuelle / ajustement (Admin).
 #[utoipa::path(
-    post, path = "/treasury/accounts/{id}/entries", tag = "treasury", params(("id" = Uuid, Path)), request_body = ManualEntry,
+    post, path = "/treasury/accounts/{account_id}/entries", tag = "treasury", params(("account_id" = Uuid, Path)), request_body = ManualEntry,
     responses((status = 201, description = "Écriture enregistrée"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Saisie invalide"))
 )]
 pub async fn manual_entry(

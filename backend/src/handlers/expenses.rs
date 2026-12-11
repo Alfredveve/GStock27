@@ -48,9 +48,9 @@ pub async fn create_category(
     Ok((StatusCode::CREATED, Json(c)))
 }
 
-/// PATCH /api/v1/expense-categories/{id} — Admin.
+/// PATCH /api/v1/expense-categories/{expense_category_id} — Admin.
 #[utoipa::path(
-    patch, path = "/expense-categories/{id}", tag = "expenses", params(("id" = Uuid, Path)), request_body = SaveCategory,
+    patch, path = "/expense-categories/{expense_category_id}", tag = "expenses", params(("expense_category_id" = Uuid, Path)), request_body = SaveCategory,
     responses((status = 200, description = "Catégorie modifiée"))
 )]
 pub async fn update_category(
@@ -62,9 +62,9 @@ pub async fn update_category(
     svc::update_category(&state, &auth, id, req).await.map(Json)
 }
 
-/// POST /api/v1/depots/{id}/expenses — idempotente.
+/// POST /api/v1/depots/{depot_id}/expenses — idempotente.
 #[utoipa::path(
-    post, path = "/depots/{id}/expenses", tag = "expenses", params(("id" = Uuid, Path)), request_body = CreateExpense,
+    post, path = "/depots/{depot_id}/expenses", tag = "expenses", params(("depot_id" = Uuid, Path)), request_body = CreateExpense,
     responses((status = 201, description = "Dépense enregistrée"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Solde insuffisant ou saisie invalide"))
 )]
 pub async fn create(
@@ -82,9 +82,9 @@ pub async fn create(
     Ok((status, Json(body)))
 }
 
-/// GET /api/v1/depots/{id}/expenses
+/// GET /api/v1/depots/{depot_id}/expenses
 #[utoipa::path(
-    get, path = "/depots/{id}/expenses", tag = "expenses", params(("id" = Uuid, Path), ExpenseListParams),
+    get, path = "/depots/{depot_id}/expenses", tag = "expenses", params(("depot_id" = Uuid, Path), ExpenseListParams),
     responses((status = 200, description = "Dépenses"))
 )]
 pub async fn list(
@@ -96,9 +96,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// GET /api/v1/depots/{id}/expenses/summary
+/// GET /api/v1/depots/{depot_id}/expenses/summary
 #[utoipa::path(
-    get, path = "/depots/{id}/expenses/summary", tag = "expenses", params(("id" = Uuid, Path), SummaryParams),
+    get, path = "/depots/{depot_id}/expenses/summary", tag = "expenses", params(("depot_id" = Uuid, Path), SummaryParams),
     responses((status = 200, description = "Synthèse par catégorie"))
 )]
 pub async fn summary(
@@ -110,9 +110,9 @@ pub async fn summary(
     svc::summary(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// GET /api/v1/expenses/{id}
+/// GET /api/v1/expenses/{expense_id}
 #[utoipa::path(
-    get, path = "/expenses/{id}", tag = "expenses", params(("id" = Uuid, Path)),
+    get, path = "/expenses/{expense_id}", tag = "expenses", params(("expense_id" = Uuid, Path)),
     responses((status = 200, description = "Dépense"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -123,9 +123,9 @@ pub async fn get(
     svc::get(&state, &auth, id).await.map(Json)
 }
 
-/// POST /api/v1/expenses/{id}/cancel
+/// POST /api/v1/expenses/{expense_id}/cancel
 #[utoipa::path(
-    post, path = "/expenses/{id}/cancel", tag = "expenses", params(("id" = Uuid, Path)), request_body = CancelExpense,
+    post, path = "/expenses/{expense_id}/cancel", tag = "expenses", params(("expense_id" = Uuid, Path)), request_body = CancelExpense,
     responses((status = 200, description = "Dépense annulée"), (status = 409, description = "Déjà annulée"))
 )]
 pub async fn cancel(
