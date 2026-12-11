@@ -1,0 +1,37 @@
+# /etc/systemd/system/gstock27.service — API + interface web GStock27 (derrière Caddy).
+# Installation : voir docs/deploiement.md (variante Linux).
+[Unit]
+Description=GStock27 (API et interface web)
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=gstock27
+Group=gstock27
+# Le binaire lit `.env` dans son dossier de travail (STATIC_DIR=web relatif à ce dossier).
+WorkingDirectory=/opt/gstock27
+ExecStart=/opt/gstock27/gstock27-backend
+Restart=always
+RestartSec=5
+# Journal : journalctl -u gstock27
+StandardOutput=journal
+StandardError=journal
+
+# Durcissement : système en lecture seule, aucun privilège, pas d'accès aux dossiers personnels.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

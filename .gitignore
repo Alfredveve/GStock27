@@ -2,3 +2,5 @@
 .playwright-mcp/
 # Sauvegardes locales (backend/scripts/backup.ps1)
 /backups/
+# Paquets d'installation (deploy/package.ps1)
+/release/
