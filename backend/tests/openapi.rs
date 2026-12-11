@@ -69,6 +69,54 @@ fn openapi_covers_every_route() {
     );
 }
 
+/// Toute `$ref` pointe vers un schéma défini (sinon les clients et le scan DAST inventent la valeur).
+#[test]
+fn openapi_refs_are_defined() {
+    let doc = serde_json::to_value(document()).unwrap_or_default();
+    let defined = doc["components"]["schemas"]
+        .as_object()
+        .map(|m| m.keys().cloned().collect::<BTreeSet<_>>())
+        .unwrap_or_default();
+    let mut refs = BTreeSet::new();
+    collect_refs(&doc, &mut refs);
+    let missing: Vec<_> = refs.difference(&defined).collect();
+    assert!(
+        missing.is_empty(),
+        "schémas référencés non définis : {missing:?}"
+    );
+}
+
+fn collect_refs(v: &serde_json::Value, out: &mut BTreeSet<String>) {
+    match v {
+        serde_json::Value::Object(map) => {
+            if let Some(name) = map
+                .get("$ref")
+                .and_then(|r| r.as_str())
+                .and_then(|r| r.strip_prefix("#/components/schemas/"))
+            {
+                out.insert(name.to_string());
+            }
+            map.values().for_each(|v| collect_refs(v, out));
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|v| collect_refs(v, out)),
+        _ => {}
+    }
+}
+
+/// Paramètres de chemin nommés d'après leur ressource (`{depot_id}`, `{sale_id}`…) :
+/// un `{id}` générique empêche de cibler une ressource (clients générés, scan DAST).
+#[test]
+fn openapi_path_params_are_named() {
+    let generic: Vec<_> = documented_routes()
+        .into_iter()
+        .filter(|(path, _)| path.contains("{id}"))
+        .collect();
+    assert!(
+        generic.is_empty(),
+        "paramètre {{id}} générique : {generic:?}"
+    );
+}
+
 #[test]
 fn openapi_file_is_up_to_date() {
     let generated = document().to_pretty_json().unwrap_or_default();

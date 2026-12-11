@@ -186,16 +186,16 @@
         }
       }
     },
-    "/api/v1/password-reset-requests/{id}/dismiss": {
+    "/api/v1/password-reset-requests/{reset_request_id}/dismiss": {
       "post": {
         "tags": [
           "users"
         ],
-        "summary": "POST /api/v1/password-reset-requests/{id}/dismiss — Admin.",
+        "summary": "POST /api/v1/password-reset-requests/{reset_request_id}/dismiss — Admin.",
         "operationId": "dismiss_reset_request",
         "parameters": [
           {
-            "name": "id",
+            "name": "reset_request_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -214,16 +214,16 @@
         }
       }
     },
-    "/api/v1/users/{id}": {
+    "/api/v1/users/{user_id}": {
       "get": {
         "tags": [
           "users"
         ],
-        "summary": "GET /api/v1/users/{id} — Admin ou soi-même.",
+        "summary": "GET /api/v1/users/{user_id} — Admin ou soi-même.",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "user_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -245,11 +245,11 @@
         "tags": [
           "users"
         ],
-        "summary": "DELETE /api/v1/users/{id} — Admin : refus d'une inscription en attente uniquement.",
+        "summary": "DELETE /api/v1/users/{user_id} — Admin : refus d'une inscription en attente uniquement.",
         "operationId": "reject_registration",
         "parameters": [
           {
-            "name": "id",
+            "name": "user_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -274,11 +274,11 @@
         "tags": [
           "users"
         ],
-        "summary": "PATCH /api/v1/users/{id} — Admin.",
+        "summary": "PATCH /api/v1/users/{user_id} — Admin.",
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "user_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -381,16 +381,16 @@
         }
       }
     },
-    "/api/v1/users/{id}/password": {
+    "/api/v1/users/{user_id}/password": {
       "put": {
         "tags": [
           "users"
         ],
-        "summary": "PUT /api/v1/users/{id}/password — Admin (réinitialisation).",
+        "summary": "PUT /api/v1/users/{user_id}/password — Admin (réinitialisation).",
         "operationId": "reset_password",
         "parameters": [
           {
-            "name": "id",
+            "name": "user_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -487,16 +487,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}": {
+    "/api/v1/depots/{depot_id}": {
       "get": {
         "tags": [
           "depots"
         ],
-        "summary": "GET /api/v1/depots/{id}",
+        "summary": "GET /api/v1/depots/{depot_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -518,11 +518,11 @@
         "tags": [
           "depots"
         ],
-        "summary": "PATCH /api/v1/depots/{id} — Admin. `is_active: false` = désactivation (pas de suppression).",
+        "summary": "PATCH /api/v1/depots/{depot_id} — Admin. `is_active: false` = désactivation (pas de suppression).",
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -657,16 +657,16 @@
         }
       }
     },
-    "/api/v1/users/{id}/commission-rate": {
+    "/api/v1/users/{user_id}/commission-rate": {
       "put": {
         "tags": [
           "commissions"
         ],
-        "summary": "PUT /api/v1/users/{id}/commission-rate — Admin, audité.",
+        "summary": "PUT /api/v1/users/{user_id}/commission-rate — Admin, audité.",
         "operationId": "set_rate",
         "parameters": [
           {
-            "name": "id",
+            "name": "user_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -695,16 +695,16 @@
         }
       }
     },
-    "/api/v1/users/{id}/commission-rates": {
+    "/api/v1/users/{user_id}/commission-rates": {
       "get": {
         "tags": [
           "commissions"
         ],
-        "summary": "GET /api/v1/users/{id}/commission-rates — Admin ou l'utilisateur lui-même.",
+        "summary": "GET /api/v1/users/{user_id}/commission-rates — Admin ou l'utilisateur lui-même.",
         "operationId": "rates",
         "parameters": [
           {
-            "name": "id",
+            "name": "user_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -720,16 +720,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/commissions": {
+    "/api/v1/depots/{depot_id}/commissions": {
       "get": {
         "tags": [
           "commissions"
         ],
-        "summary": "GET /api/v1/depots/{id}/commissions?month=YYYY-MM — Admin/Superuser.",
+        "summary": "GET /api/v1/depots/{depot_id}/commissions?month=YYYY-MM — Admin/Superuser.",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -753,16 +753,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/commissions/{seller_id}": {
+    "/api/v1/depots/{depot_id}/commissions/{seller_id}": {
       "get": {
         "tags": [
           "commissions"
         ],
-        "summary": "GET /api/v1/depots/{id}/commissions/{seller_id}?month=YYYY-MM — Admin/Superuser ou le vendeur.",
+        "summary": "GET /api/v1/depots/{depot_id}/commissions/{seller_id}?month=YYYY-MM — Admin/Superuser ou le vendeur.",
         "operationId": "statement",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -795,16 +795,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/commissions/{seller_id}/payouts": {
+    "/api/v1/depots/{depot_id}/commissions/{seller_id}/payouts": {
       "post": {
         "tags": [
           "commissions"
         ],
-        "summary": "POST /api/v1/depots/{id}/commissions/{seller_id}/payouts — versement en espèces, idempotent.",
+        "summary": "POST /api/v1/depots/{depot_id}/commissions/{seller_id}/payouts — versement en espèces, idempotent.",
         "operationId": "pay",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -881,16 +881,16 @@
         }
       }
     },
-    "/api/v1/treasury/accounts/{id}": {
+    "/api/v1/treasury/accounts/{account_id}": {
       "patch": {
         "tags": [
           "treasury"
         ],
-        "summary": "PATCH /api/v1/treasury/accounts/{id} — Admin.",
+        "summary": "PATCH /api/v1/treasury/accounts/{account_id} — Admin.",
         "operationId": "update_account",
         "parameters": [
           {
-            "name": "id",
+            "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -919,16 +919,16 @@
         }
       }
     },
-    "/api/v1/treasury/accounts/{id}/movements": {
+    "/api/v1/treasury/accounts/{account_id}/movements": {
       "get": {
         "tags": [
           "treasury"
         ],
-        "summary": "GET /api/v1/treasury/accounts/{id}/movements",
+        "summary": "GET /api/v1/treasury/accounts/{account_id}/movements",
         "operationId": "movements",
         "parameters": [
           {
-            "name": "id",
+            "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -988,16 +988,16 @@
         }
       }
     },
-    "/api/v1/treasury/accounts/{id}/entries": {
+    "/api/v1/treasury/accounts/{account_id}/entries": {
       "post": {
         "tags": [
           "treasury"
         ],
-        "summary": "POST /api/v1/treasury/accounts/{id}/entries — banque manuelle / ajustement (Admin).",
+        "summary": "POST /api/v1/treasury/accounts/{account_id}/entries — banque manuelle / ajustement (Admin).",
         "operationId": "manual_entry",
         "parameters": [
           {
-            "name": "id",
+            "name": "account_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1095,16 +1095,16 @@
         }
       }
     },
-    "/api/v1/expense-categories/{id}": {
+    "/api/v1/expense-categories/{expense_category_id}": {
       "patch": {
         "tags": [
           "expenses"
         ],
-        "summary": "PATCH /api/v1/expense-categories/{id} — Admin.",
+        "summary": "PATCH /api/v1/expense-categories/{expense_category_id} — Admin.",
         "operationId": "update_category",
         "parameters": [
           {
-            "name": "id",
+            "name": "expense_category_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1130,16 +1130,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/expenses": {
+    "/api/v1/depots/{depot_id}/expenses": {
       "get": {
         "tags": [
           "expenses"
         ],
-        "summary": "GET /api/v1/depots/{id}/expenses",
+        "summary": "GET /api/v1/depots/{depot_id}/expenses",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1219,11 +1219,11 @@
         "tags": [
           "expenses"
         ],
-        "summary": "POST /api/v1/depots/{id}/expenses — idempotente.",
+        "summary": "POST /api/v1/depots/{depot_id}/expenses — idempotente.",
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1255,16 +1255,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/expenses/summary": {
+    "/api/v1/depots/{depot_id}/expenses/summary": {
       "get": {
         "tags": [
           "expenses"
         ],
-        "summary": "GET /api/v1/depots/{id}/expenses/summary",
+        "summary": "GET /api/v1/depots/{depot_id}/expenses/summary",
         "operationId": "summary",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1298,16 +1298,16 @@
         }
       }
     },
-    "/api/v1/expenses/{id}": {
+    "/api/v1/expenses/{expense_id}": {
       "get": {
         "tags": [
           "expenses"
         ],
-        "summary": "GET /api/v1/expenses/{id}",
+        "summary": "GET /api/v1/expenses/{expense_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "expense_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1326,16 +1326,16 @@
         }
       }
     },
-    "/api/v1/expenses/{id}/cancel": {
+    "/api/v1/expenses/{expense_id}/cancel": {
       "post": {
         "tags": [
           "expenses"
         ],
-        "summary": "POST /api/v1/expenses/{id}/cancel",
+        "summary": "POST /api/v1/expenses/{expense_id}/cancel",
         "operationId": "cancel",
         "parameters": [
           {
-            "name": "id",
+            "name": "expense_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1432,16 +1432,16 @@
         }
       }
     },
-    "/api/v1/categories/{id}": {
+    "/api/v1/categories/{category_id}": {
       "patch": {
         "tags": [
           "catalog"
         ],
-        "summary": "PATCH /api/v1/categories/{id} — Admin/Superuser.",
+        "summary": "PATCH /api/v1/categories/{category_id} — Admin/Superuser.",
         "operationId": "update_category",
         "parameters": [
           {
-            "name": "id",
+            "name": "category_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1564,16 +1564,16 @@
         }
       }
     },
-    "/api/v1/products/{id}": {
+    "/api/v1/products/{product_id}": {
       "get": {
         "tags": [
           "catalog"
         ],
-        "summary": "GET /api/v1/products/{id}",
+        "summary": "GET /api/v1/products/{product_id}",
         "operationId": "get_product",
         "parameters": [
           {
-            "name": "id",
+            "name": "product_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1595,11 +1595,11 @@
         "tags": [
           "catalog"
         ],
-        "summary": "PATCH /api/v1/products/{id} — Admin/Superuser.",
+        "summary": "PATCH /api/v1/products/{product_id} — Admin/Superuser.",
         "operationId": "update_product",
         "parameters": [
           {
-            "name": "id",
+            "name": "product_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1628,16 +1628,16 @@
         }
       }
     },
-    "/api/v1/products/{id}/packagings": {
+    "/api/v1/products/{product_id}/packagings": {
       "post": {
         "tags": [
           "catalog"
         ],
-        "summary": "POST /api/v1/products/{id}/packagings — Admin/Superuser.",
+        "summary": "POST /api/v1/products/{product_id}/packagings — Admin/Superuser.",
         "operationId": "add_packaging",
         "parameters": [
           {
-            "name": "id",
+            "name": "product_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1663,16 +1663,16 @@
         }
       }
     },
-    "/api/v1/products/{id}/packagings/{packaging_id}": {
+    "/api/v1/products/{product_id}/packagings/{packaging_id}": {
       "patch": {
         "tags": [
           "catalog"
         ],
-        "summary": "PATCH /api/v1/products/{id}/packagings/{packaging_id} — Admin/Superuser.",
+        "summary": "PATCH /api/v1/products/{product_id}/packagings/{packaging_id} — Admin/Superuser.",
         "operationId": "update_packaging",
         "parameters": [
           {
-            "name": "id",
+            "name": "product_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1710,16 +1710,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/stock": {
+    "/api/v1/depots/{depot_id}/stock": {
       "get": {
         "tags": [
           "stock"
         ],
-        "summary": "GET /api/v1/depots/{id}/stock?product_id&low_only&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/stock?product_id&low_only&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1780,16 +1780,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/stock/movements": {
+    "/api/v1/depots/{depot_id}/stock/movements": {
       "get": {
         "tags": [
           "stock"
         ],
-        "summary": "GET /api/v1/depots/{id}/stock/movements?product_id&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/stock/movements?product_id&limit&offset",
         "operationId": "movements",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1832,16 +1832,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/stock/adjustments": {
+    "/api/v1/depots/{depot_id}/stock/adjustments": {
       "post": {
         "tags": [
           "stock"
         ],
-        "summary": "POST /api/v1/depots/{id}/stock/adjustments — Admin/Superuser, idempotent.",
+        "summary": "POST /api/v1/depots/{depot_id}/stock/adjustments — Admin/Superuser, idempotent.",
         "operationId": "adjust",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1870,16 +1870,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/stock/{product_id}/threshold": {
+    "/api/v1/depots/{depot_id}/stock/{product_id}/threshold": {
       "put": {
         "tags": [
           "stock"
         ],
-        "summary": "PUT /api/v1/depots/{id}/stock/{product_id}/threshold — Admin/Superuser.",
+        "summary": "PUT /api/v1/depots/{depot_id}/stock/{product_id}/threshold — Admin/Superuser.",
         "operationId": "set_threshold",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1914,16 +1914,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/cash-sessions": {
+    "/api/v1/depots/{depot_id}/cash-sessions": {
       "get": {
         "tags": [
           "cash"
         ],
-        "summary": "GET /api/v1/depots/{id}/cash-sessions?user_id&status — Staff : ses sessions uniquement.",
+        "summary": "GET /api/v1/depots/{depot_id}/cash-sessions?user_id&status — Staff : ses sessions uniquement.",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1977,11 +1977,11 @@
         "tags": [
           "cash"
         ],
-        "summary": "POST /api/v1/depots/{id}/cash-sessions — ouvre la session de l'utilisateur courant.",
+        "summary": "POST /api/v1/depots/{depot_id}/cash-sessions — ouvre la session de l'utilisateur courant.",
         "operationId": "open",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2027,16 +2027,16 @@
         }
       }
     },
-    "/api/v1/cash-sessions/{id}": {
+    "/api/v1/cash-sessions/{cash_session_id}": {
       "get": {
         "tags": [
           "cash"
         ],
-        "summary": "GET /api/v1/cash-sessions/{id}",
+        "summary": "GET /api/v1/cash-sessions/{cash_session_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "cash_session_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2055,16 +2055,16 @@
         }
       }
     },
-    "/api/v1/cash-sessions/{id}/movements": {
+    "/api/v1/cash-sessions/{cash_session_id}/movements": {
       "post": {
         "tags": [
           "cash"
         ],
-        "summary": "POST /api/v1/cash-sessions/{id}/movements — apport/retrait, motif obligatoire, audité.",
+        "summary": "POST /api/v1/cash-sessions/{cash_session_id}/movements — apport/retrait, motif obligatoire, audité.",
         "operationId": "add_movement",
         "parameters": [
           {
-            "name": "id",
+            "name": "cash_session_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2093,16 +2093,16 @@
         }
       }
     },
-    "/api/v1/cash-sessions/{id}/close": {
+    "/api/v1/cash-sessions/{cash_session_id}/close": {
       "post": {
         "tags": [
           "cash"
         ],
-        "summary": "POST /api/v1/cash-sessions/{id}/close — comptage, écart calculé et audité.",
+        "summary": "POST /api/v1/cash-sessions/{cash_session_id}/close — comptage, écart calculé et audité.",
         "operationId": "close",
         "parameters": [
           {
-            "name": "id",
+            "name": "cash_session_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2217,16 +2217,16 @@
         }
       }
     },
-    "/api/v1/customers/{id}": {
+    "/api/v1/customers/{customer_id}": {
       "get": {
         "tags": [
           "customers"
         ],
-        "summary": "GET /api/v1/customers/{id}",
+        "summary": "GET /api/v1/customers/{customer_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "customer_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2248,11 +2248,11 @@
         "tags": [
           "customers"
         ],
-        "summary": "PATCH /api/v1/customers/{id} — plafond / activation : Admin/Superuser, audités.",
+        "summary": "PATCH /api/v1/customers/{customer_id} — plafond / activation : Admin/Superuser, audités.",
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "customer_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2281,16 +2281,16 @@
         }
       }
     },
-    "/api/v1/customers/{id}/ledger": {
+    "/api/v1/customers/{customer_id}/ledger": {
       "get": {
         "tags": [
           "customers"
         ],
-        "summary": "GET /api/v1/customers/{id}/ledger — grand livre, plus récent d'abord.",
+        "summary": "GET /api/v1/customers/{customer_id}/ledger — grand livre, plus récent d'abord.",
         "operationId": "ledger",
         "parameters": [
           {
-            "name": "id",
+            "name": "customer_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2324,16 +2324,16 @@
         }
       }
     },
-    "/api/v1/customers/{id}/payments": {
+    "/api/v1/customers/{customer_id}/payments": {
       "post": {
         "tags": [
           "customers"
         ],
-        "summary": "POST /api/v1/customers/{id}/payments — règlement idempotent. 201 / 200 au rejeu.",
+        "summary": "POST /api/v1/customers/{customer_id}/payments — règlement idempotent. 201 / 200 au rejeu.",
         "operationId": "pay",
         "parameters": [
           {
-            "name": "id",
+            "name": "customer_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2365,16 +2365,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/sales": {
+    "/api/v1/depots/{depot_id}/sales": {
       "get": {
         "tags": [
           "sales"
         ],
-        "summary": "GET /api/v1/depots/{id}/sales?from&to&seller_id&status&q&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/sales?from&to&seller_id&status&q&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2455,11 +2455,11 @@
         "tags": [
           "sales"
         ],
-        "summary": "POST /api/v1/depots/{id}/sales — vente POS. 201 à la création, 200 au rejeu idempotent.",
+        "summary": "POST /api/v1/depots/{depot_id}/sales — vente POS. 201 à la création, 200 au rejeu idempotent.",
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2491,16 +2491,16 @@
         }
       }
     },
-    "/api/v1/sales/{id}/cancel": {
+    "/api/v1/sales/{sale_id}/cancel": {
       "post": {
         "tags": [
           "sales"
         ],
-        "summary": "POST /api/v1/sales/{id}/cancel — Admin/Superuser, motif obligatoire, audité.",
+        "summary": "POST /api/v1/sales/{sale_id}/cancel — Admin/Superuser, motif obligatoire, audité.",
         "operationId": "cancel",
         "parameters": [
           {
-            "name": "id",
+            "name": "sale_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2529,16 +2529,16 @@
         }
       }
     },
-    "/api/v1/sales/{id}": {
+    "/api/v1/sales/{sale_id}": {
       "get": {
         "tags": [
           "sales"
         ],
-        "summary": "GET /api/v1/sales/{id}",
+        "summary": "GET /api/v1/sales/{sale_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "sale_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2557,16 +2557,16 @@
         }
       }
     },
-    "/api/v1/sales/{id}/returns": {
+    "/api/v1/sales/{sale_id}/returns": {
       "get": {
         "tags": [
           "sales"
         ],
-        "summary": "GET /api/v1/sales/{id}/returns",
+        "summary": "GET /api/v1/sales/{sale_id}/returns",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "sale_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2585,11 +2585,11 @@
         "tags": [
           "sales"
         ],
-        "summary": "POST /api/v1/sales/{id}/returns — retour partiel idempotent (201, rejeu 200).",
+        "summary": "POST /api/v1/sales/{sale_id}/returns — retour partiel idempotent (201, rejeu 200).",
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "sale_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2621,16 +2621,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/quotes": {
+    "/api/v1/depots/{depot_id}/quotes": {
       "get": {
         "tags": [
           "quotes"
         ],
-        "summary": "GET /api/v1/depots/{id}/quotes?status&customer_id&q&from&to&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/quotes?status&customer_id&q&from&to&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2711,11 +2711,11 @@
         "tags": [
           "quotes"
         ],
-        "summary": "POST /api/v1/depots/{id}/quotes — 201 à la création, 200 au rejeu idempotent.",
+        "summary": "POST /api/v1/depots/{depot_id}/quotes — 201 à la création, 200 au rejeu idempotent.",
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2744,16 +2744,16 @@
         }
       }
     },
-    "/api/v1/quotes/{id}": {
+    "/api/v1/quotes/{quote_id}": {
       "get": {
         "tags": [
           "quotes"
         ],
-        "summary": "GET /api/v1/quotes/{id}",
+        "summary": "GET /api/v1/quotes/{quote_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "quote_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2772,16 +2772,16 @@
         }
       }
     },
-    "/api/v1/quotes/{id}/cancel": {
+    "/api/v1/quotes/{quote_id}/cancel": {
       "post": {
         "tags": [
           "quotes"
         ],
-        "summary": "POST /api/v1/quotes/{id}/cancel — auteur ou Admin/Superuser, motif, audité.",
+        "summary": "POST /api/v1/quotes/{quote_id}/cancel — auteur ou Admin/Superuser, motif, audité.",
         "operationId": "cancel",
         "parameters": [
           {
-            "name": "id",
+            "name": "quote_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2810,16 +2810,16 @@
         }
       }
     },
-    "/api/v1/quotes/{id}/convert": {
+    "/api/v1/quotes/{quote_id}/convert": {
       "post": {
         "tags": [
           "quotes"
         ],
-        "summary": "POST /api/v1/quotes/{id}/convert — vente aux prix du devis (réponse = vente).",
+        "summary": "POST /api/v1/quotes/{quote_id}/convert — vente aux prix du devis (réponse = vente).",
         "operationId": "convert",
         "parameters": [
           {
-            "name": "id",
+            "name": "quote_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2851,16 +2851,16 @@
         }
       }
     },
-    "/api/v1/sales/{id}/invoice": {
+    "/api/v1/sales/{sale_id}/invoice": {
       "post": {
         "tags": [
           "invoices"
         ],
-        "summary": "POST /api/v1/sales/{id}/invoice — 201 à l'émission, 200 si déjà émise (même facture).",
+        "summary": "POST /api/v1/sales/{sale_id}/invoice — 201 à l'émission, 200 si déjà émise (même facture).",
         "operationId": "issue",
         "parameters": [
           {
-            "name": "id",
+            "name": "sale_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2892,16 +2892,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/invoices": {
+    "/api/v1/depots/{depot_id}/invoices": {
       "get": {
         "tags": [
           "invoices"
         ],
-        "summary": "GET /api/v1/depots/{id}/invoices?q&customer_id&from&to&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/invoices?q&customer_id&from&to&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2971,16 +2971,16 @@
         }
       }
     },
-    "/api/v1/invoices/{id}": {
+    "/api/v1/invoices/{invoice_id}": {
       "get": {
         "tags": [
           "invoices"
         ],
-        "summary": "GET /api/v1/invoices/{id}",
+        "summary": "GET /api/v1/invoices/{invoice_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "invoice_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2999,16 +2999,16 @@
         }
       }
     },
-    "/api/v1/invoices/{id}/pdf": {
+    "/api/v1/invoices/{invoice_id}/pdf": {
       "get": {
         "tags": [
           "invoices"
         ],
-        "summary": "GET /api/v1/invoices/{id}/pdf — pièce jointe A4.",
+        "summary": "GET /api/v1/invoices/{invoice_id}/pdf — pièce jointe A4.",
         "operationId": "pdf",
         "parameters": [
           {
-            "name": "id",
+            "name": "invoice_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3030,16 +3030,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/credit-notes": {
+    "/api/v1/depots/{depot_id}/credit-notes": {
       "get": {
         "tags": [
           "invoices"
         ],
-        "summary": "GET /api/v1/depots/{id}/credit-notes?q&customer_id&from&to&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/credit-notes?q&customer_id&from&to&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3109,16 +3109,16 @@
         }
       }
     },
-    "/api/v1/credit-notes/{id}": {
+    "/api/v1/credit-notes/{credit_note_id}": {
       "get": {
         "tags": [
           "invoices"
         ],
-        "summary": "GET /api/v1/credit-notes/{id}",
+        "summary": "GET /api/v1/credit-notes/{credit_note_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "credit_note_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3137,16 +3137,16 @@
         }
       }
     },
-    "/api/v1/credit-notes/{id}/pdf": {
+    "/api/v1/credit-notes/{credit_note_id}/pdf": {
       "get": {
         "tags": [
           "invoices"
         ],
-        "summary": "GET /api/v1/credit-notes/{id}/pdf — pièce jointe A4.",
+        "summary": "GET /api/v1/credit-notes/{credit_note_id}/pdf — pièce jointe A4.",
         "operationId": "pdf",
         "parameters": [
           {
-            "name": "id",
+            "name": "credit_note_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3249,16 +3249,16 @@
         }
       }
     },
-    "/api/v1/suppliers/{id}": {
+    "/api/v1/suppliers/{supplier_id}": {
       "get": {
         "tags": [
           "purchases"
         ],
-        "summary": "GET /api/v1/suppliers/{id}",
+        "summary": "GET /api/v1/suppliers/{supplier_id}",
         "operationId": "get_supplier",
         "parameters": [
           {
-            "name": "id",
+            "name": "supplier_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3280,11 +3280,11 @@
         "tags": [
           "purchases"
         ],
-        "summary": "PATCH /api/v1/suppliers/{id} — Admin/Superuser.",
+        "summary": "PATCH /api/v1/suppliers/{supplier_id} — Admin/Superuser.",
         "operationId": "update_supplier",
         "parameters": [
           {
-            "name": "id",
+            "name": "supplier_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3313,16 +3313,16 @@
         }
       }
     },
-    "/api/v1/suppliers/{id}/ledger": {
+    "/api/v1/suppliers/{supplier_id}/ledger": {
       "get": {
         "tags": [
           "purchases"
         ],
-        "summary": "GET /api/v1/suppliers/{id}/ledger — grand livre, plus récent d'abord.",
+        "summary": "GET /api/v1/suppliers/{supplier_id}/ledger — grand livre, plus récent d'abord.",
         "operationId": "ledger",
         "parameters": [
           {
-            "name": "id",
+            "name": "supplier_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3356,16 +3356,16 @@
         }
       }
     },
-    "/api/v1/suppliers/{id}/payments": {
+    "/api/v1/suppliers/{supplier_id}/payments": {
       "post": {
         "tags": [
           "purchases"
         ],
-        "summary": "POST /api/v1/suppliers/{id}/payments — règlement idempotent, audité. 201 / 200 au rejeu.",
+        "summary": "POST /api/v1/suppliers/{supplier_id}/payments — règlement idempotent, audité. 201 / 200 au rejeu.",
         "operationId": "pay",
         "parameters": [
           {
-            "name": "id",
+            "name": "supplier_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3397,16 +3397,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/purchases": {
+    "/api/v1/depots/{depot_id}/purchases": {
       "get": {
         "tags": [
           "purchases"
         ],
-        "summary": "GET /api/v1/depots/{id}/purchases?from&to&supplier_id&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/purchases?from&to&supplier_id&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3479,11 +3479,11 @@
         "tags": [
           "purchases"
         ],
-        "summary": "POST /api/v1/depots/{id}/purchases — achat réceptionné, idempotent. 201 / 200 au rejeu.",
+        "summary": "POST /api/v1/depots/{depot_id}/purchases — achat réceptionné, idempotent. 201 / 200 au rejeu.",
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3515,16 +3515,16 @@
         }
       }
     },
-    "/api/v1/purchases/{id}": {
+    "/api/v1/purchases/{purchase_id}": {
       "get": {
         "tags": [
           "purchases"
         ],
-        "summary": "GET /api/v1/purchases/{id}",
+        "summary": "GET /api/v1/purchases/{purchase_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "purchase_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3543,16 +3543,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/purchase-orders": {
+    "/api/v1/depots/{depot_id}/purchase-orders": {
       "get": {
         "tags": [
           "purchases"
         ],
-        "summary": "GET /api/v1/depots/{id}/purchase-orders?status&supplier_id&q&from&to&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/purchase-orders?status&supplier_id&q&from&to&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3633,11 +3633,11 @@
         "tags": [
           "purchases"
         ],
-        "summary": "POST /api/v1/depots/{id}/purchase-orders — Admin/Superuser, idempotent. 201 / 200 au rejeu.",
+        "summary": "POST /api/v1/depots/{depot_id}/purchase-orders — Admin/Superuser, idempotent. 201 / 200 au rejeu.",
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3666,16 +3666,16 @@
         }
       }
     },
-    "/api/v1/purchase-orders/{id}": {
+    "/api/v1/purchase-orders/{purchase_order_id}": {
       "get": {
         "tags": [
           "purchases"
         ],
-        "summary": "GET /api/v1/purchase-orders/{id}",
+        "summary": "GET /api/v1/purchase-orders/{purchase_order_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "purchase_order_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3694,16 +3694,16 @@
         }
       }
     },
-    "/api/v1/purchase-orders/{id}/receive": {
+    "/api/v1/purchase-orders/{purchase_order_id}/receive": {
       "post": {
         "tags": [
           "purchases"
         ],
-        "summary": "POST /api/v1/purchase-orders/{id}/receive — réception (achat lié), idempotente. 201 / 200 au rejeu.",
+        "summary": "POST /api/v1/purchase-orders/{purchase_order_id}/receive — réception (achat lié), idempotente. 201 / 200 au rejeu.",
         "operationId": "receive",
         "parameters": [
           {
-            "name": "id",
+            "name": "purchase_order_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3735,16 +3735,16 @@
         }
       }
     },
-    "/api/v1/purchase-orders/{id}/close": {
+    "/api/v1/purchase-orders/{purchase_order_id}/close": {
       "post": {
         "tags": [
           "purchases"
         ],
-        "summary": "POST /api/v1/purchase-orders/{id}/close — solde (reliquat abandonné), motif, audité.",
+        "summary": "POST /api/v1/purchase-orders/{purchase_order_id}/close — solde (reliquat abandonné), motif, audité.",
         "operationId": "close",
         "parameters": [
           {
-            "name": "id",
+            "name": "purchase_order_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3773,16 +3773,16 @@
         }
       }
     },
-    "/api/v1/purchase-orders/{id}/cancel": {
+    "/api/v1/purchase-orders/{purchase_order_id}/cancel": {
       "post": {
         "tags": [
           "purchases"
         ],
-        "summary": "POST /api/v1/purchase-orders/{id}/cancel — annulation (rien reçu), motif, auditée.",
+        "summary": "POST /api/v1/purchase-orders/{purchase_order_id}/cancel — annulation (rien reçu), motif, auditée.",
         "operationId": "cancel",
         "parameters": [
           {
-            "name": "id",
+            "name": "purchase_order_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3811,16 +3811,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/transfers": {
+    "/api/v1/depots/{depot_id}/transfers": {
       "get": {
         "tags": [
           "stock"
         ],
-        "summary": "GET /api/v1/depots/{id}/transfers?direction=outgoing|incoming&from&to&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/transfers?direction=outgoing|incoming&from&to&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3884,11 +3884,11 @@
         "tags": [
           "stock"
         ],
-        "summary": "POST /api/v1/depots/{id}/transfers — Admin/Superuser, accès aux deux dépôts. 201 / 200 au rejeu.",
+        "summary": "POST /api/v1/depots/{depot_id}/transfers — Admin/Superuser, accès aux deux dépôts. 201 / 200 au rejeu.",
         "operationId": "create",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3920,16 +3920,16 @@
         }
       }
     },
-    "/api/v1/transfers/{id}": {
+    "/api/v1/transfers/{transfer_id}": {
       "get": {
         "tags": [
           "stock"
         ],
-        "summary": "GET /api/v1/transfers/{id}",
+        "summary": "GET /api/v1/transfers/{transfer_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "transfer_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -3948,16 +3948,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/inventories": {
+    "/api/v1/depots/{depot_id}/inventories": {
       "get": {
         "tags": [
           "stock"
         ],
-        "summary": "GET /api/v1/depots/{id}/inventories?status&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/inventories?status&limit&offset",
         "operationId": "list",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4002,11 +4002,11 @@
         "tags": [
           "stock"
         ],
-        "summary": "POST /api/v1/depots/{id}/inventories — Admin/Superuser ; 409 si un inventaire est ouvert.",
+        "summary": "POST /api/v1/depots/{depot_id}/inventories — Admin/Superuser ; 409 si un inventaire est ouvert.",
         "operationId": "open",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4035,16 +4035,16 @@
         }
       }
     },
-    "/api/v1/inventories/{id}": {
+    "/api/v1/inventories/{inventory_id}": {
       "get": {
         "tags": [
           "stock"
         ],
-        "summary": "GET /api/v1/inventories/{id}",
+        "summary": "GET /api/v1/inventories/{inventory_id}",
         "operationId": "get",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4063,16 +4063,16 @@
         }
       }
     },
-    "/api/v1/inventories/{id}/counts": {
+    "/api/v1/inventories/{inventory_id}/counts": {
       "put": {
         "tags": [
           "stock"
         ],
-        "summary": "PUT /api/v1/inventories/{id}/counts — saisie/ressaisie (tout utilisateur du dépôt).",
+        "summary": "PUT /api/v1/inventories/{inventory_id}/counts — saisie/ressaisie (tout utilisateur du dépôt).",
         "operationId": "count",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4101,16 +4101,16 @@
         }
       }
     },
-    "/api/v1/inventories/{id}/validate": {
+    "/api/v1/inventories/{inventory_id}/validate": {
       "post": {
         "tags": [
           "stock"
         ],
-        "summary": "POST /api/v1/inventories/{id}/validate — Admin/Superuser, audité.",
+        "summary": "POST /api/v1/inventories/{inventory_id}/validate — Admin/Superuser, audité.",
         "operationId": "validate",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4129,16 +4129,16 @@
         }
       }
     },
-    "/api/v1/inventories/{id}/cancel": {
+    "/api/v1/inventories/{inventory_id}/cancel": {
       "post": {
         "tags": [
           "stock"
         ],
-        "summary": "POST /api/v1/inventories/{id}/cancel — Admin/Superuser, audité.",
+        "summary": "POST /api/v1/inventories/{inventory_id}/cancel — Admin/Superuser, audité.",
         "operationId": "cancel",
         "parameters": [
           {
-            "name": "id",
+            "name": "inventory_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4213,16 +4213,16 @@
         }
       }
     },
-    "/api/v1/containers/{id}": {
+    "/api/v1/containers/{container_id}": {
       "patch": {
         "tags": [
           "containers"
         ],
-        "summary": "PATCH /api/v1/containers/{id} — Admin/Superuser ; prix de consigne audité.",
+        "summary": "PATCH /api/v1/containers/{container_id} — Admin/Superuser ; prix de consigne audité.",
         "operationId": "update",
         "parameters": [
           {
-            "name": "id",
+            "name": "container_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4251,16 +4251,16 @@
         }
       }
     },
-    "/api/v1/products/{id}/packagings/{packaging_id}/containers": {
+    "/api/v1/products/{product_id}/packagings/{packaging_id}/containers": {
       "get": {
         "tags": [
           "containers"
         ],
-        "summary": "GET /api/v1/products/{id}/packagings/{packaging_id}/containers",
+        "summary": "GET /api/v1/products/{product_id}/packagings/{packaging_id}/containers",
         "operationId": "get_composition",
         "parameters": [
           {
-            "name": "id",
+            "name": "product_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4288,11 +4288,11 @@
         "tags": [
           "containers"
         ],
-        "summary": "PUT /api/v1/products/{id}/packagings/{packaging_id}/containers — Admin/Superuser.",
+        "summary": "PUT /api/v1/products/{product_id}/packagings/{packaging_id}/containers — Admin/Superuser.",
         "operationId": "set_composition",
         "parameters": [
           {
-            "name": "id",
+            "name": "product_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4327,16 +4327,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/containers": {
+    "/api/v1/depots/{depot_id}/containers": {
       "get": {
         "tags": [
           "containers"
         ],
-        "summary": "GET /api/v1/depots/{id}/containers — vides présents au dépôt.",
+        "summary": "GET /api/v1/depots/{depot_id}/containers — vides présents au dépôt.",
         "operationId": "depot_balances",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4352,16 +4352,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/containers/movements": {
+    "/api/v1/depots/{depot_id}/containers/movements": {
       "get": {
         "tags": [
           "containers"
         ],
-        "summary": "GET /api/v1/depots/{id}/containers/movements?container_id&limit&offset",
+        "summary": "GET /api/v1/depots/{depot_id}/containers/movements?container_id&limit&offset",
         "operationId": "movements",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4407,11 +4407,11 @@
         "tags": [
           "containers"
         ],
-        "summary": "POST /api/v1/depots/{id}/containers/movements — opération idempotente.",
+        "summary": "POST /api/v1/depots/{depot_id}/containers/movements — opération idempotente.",
         "operationId": "operate",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4440,16 +4440,16 @@
         }
       }
     },
-    "/api/v1/customers/{id}/containers": {
+    "/api/v1/customers/{customer_id}/containers": {
       "get": {
         "tags": [
           "containers"
         ],
-        "summary": "GET /api/v1/customers/{id}/containers — emballages détenus par le client.",
+        "summary": "GET /api/v1/customers/{customer_id}/containers — emballages détenus par le client.",
         "operationId": "customer_balances",
         "parameters": [
           {
-            "name": "id",
+            "name": "customer_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4465,16 +4465,16 @@
         }
       }
     },
-    "/api/v1/suppliers/{id}/containers": {
+    "/api/v1/suppliers/{supplier_id}/containers": {
       "get": {
         "tags": [
           "containers"
         ],
-        "summary": "GET /api/v1/suppliers/{id}/containers — emballages dus au fournisseur.",
+        "summary": "GET /api/v1/suppliers/{supplier_id}/containers — emballages dus au fournisseur.",
         "operationId": "supplier_balances",
         "parameters": [
           {
-            "name": "id",
+            "name": "supplier_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4490,16 +4490,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/dashboard": {
+    "/api/v1/depots/{depot_id}/dashboard": {
       "get": {
         "tags": [
           "reports"
         ],
-        "summary": "GET /api/v1/depots/{id}/dashboard?from&to&tz — Admin/Superuser.",
+        "summary": "GET /api/v1/depots/{depot_id}/dashboard?from&to&tz — Admin/Superuser.",
         "operationId": "dashboard",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4541,16 +4541,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/reports/sales": {
+    "/api/v1/depots/{depot_id}/reports/sales": {
       "get": {
         "tags": [
           "reports"
         ],
-        "summary": "GET /api/v1/depots/{id}/reports/sales?group_by=day|product|seller&from&to&tz — Admin/Superuser.",
+        "summary": "GET /api/v1/depots/{depot_id}/reports/sales?group_by=day|product|seller&from&to&tz — Admin/Superuser.",
         "operationId": "sales",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4600,16 +4600,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/reports/sales/export": {
+    "/api/v1/depots/{depot_id}/reports/sales/export": {
       "get": {
         "tags": [
           "reports"
         ],
-        "summary": "GET /api/v1/depots/{id}/reports/sales/export?format=xlsx|pdf&group_by&from&to&tz — Admin/Superuser.",
+        "summary": "GET /api/v1/depots/{depot_id}/reports/sales/export?format=xlsx|pdf&group_by&from&to&tz — Admin/Superuser.",
         "operationId": "export_sales",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -4667,16 +4667,16 @@
         }
       }
     },
-    "/api/v1/depots/{id}/reports/stock/export": {
+    "/api/v1/depots/{depot_id}/reports/stock/export": {
       "get": {
         "tags": [
           "reports"
         ],
-        "summary": "GET /api/v1/depots/{id}/reports/stock/export?format=xlsx|pdf&low_only — Admin/Superuser.",
+        "summary": "GET /api/v1/depots/{depot_id}/reports/stock/export?format=xlsx|pdf&low_only — Admin/Superuser.",
         "operationId": "export_stock",
         "parameters": [
           {
-            "name": "id",
+            "name": "depot_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -5850,6 +5850,20 @@
           "adjustment"
         ]
       },
+      "ExpenseStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "cancelled"
+        ]
+      },
+      "ExportFormatParam": {
+        "type": "string",
+        "enum": [
+          "xlsx",
+          "pdf"
+        ]
+      },
       "IssueInvoice": {
         "type": "object",
         "description": "Émission : client de la vente, ou `customer_id` si la vente est anonyme.",
@@ -5957,6 +5971,17 @@
         },
         "additionalProperties": false
       },
+      "OrderStatusParam": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "open",
+          "partially_received",
+          "received",
+          "closed",
+          "cancelled"
+        ]
+      },
       "PasswordResetRequestCreate": {
         "type": "object",
         "description": "Demande de réinitialisation (POST /auth/password-reset-requests), sans authentification.",
@@ -6048,6 +6073,15 @@
         "enum": [
           "product",
           "service"
+        ]
+      },
+      "QuoteStatusParam": {
+        "type": "string",
+        "enum": [
+          "open",
+          "converted",
+          "cancelled",
+          "expired"
         ]
       },
       "ReceiveLine": {
@@ -6189,6 +6223,21 @@
           "staff"
         ]
       },
+      "SaleStatusParam": {
+        "type": "string",
+        "enum": [
+          "completed",
+          "cancelled"
+        ]
+      },
+      "SalesGroupBy": {
+        "type": "string",
+        "enum": [
+          "day",
+          "product",
+          "seller"
+        ]
+      },
       "SaveCategory": {
         "type": "object",
         "properties": {
@@ -6289,6 +6338,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "TransferDirection": {
+        "type": "string",
+        "description": "Direction relative au dépôt de l'URL.",
+        "enum": [
+          "outgoing",
+          "incoming"
+        ]
       },
       "UpdateAccount": {
         "type": "object",

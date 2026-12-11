@@ -20,9 +20,9 @@ use crate::{
     state::AppState,
 };
 
-/// GET /api/v1/depots/{id}/stock?product_id&low_only&limit&offset
+/// GET /api/v1/depots/{depot_id}/stock?product_id&low_only&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/stock", tag = "stock", params(("id" = Uuid, Path), StockListParams),
+    get, path = "/depots/{depot_id}/stock", tag = "stock", params(("depot_id" = Uuid, Path), StockListParams),
     responses((status = 200, description = "Niveaux de stock"))
 )]
 pub async fn list(
@@ -34,9 +34,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// GET /api/v1/depots/{id}/stock/movements?product_id&limit&offset
+/// GET /api/v1/depots/{depot_id}/stock/movements?product_id&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/stock/movements", tag = "stock", params(("id" = Uuid, Path), MovementListParams),
+    get, path = "/depots/{depot_id}/stock/movements", tag = "stock", params(("depot_id" = Uuid, Path), MovementListParams),
     responses((status = 200, description = "Mouvements de stock"))
 )]
 pub async fn movements(
@@ -48,9 +48,9 @@ pub async fn movements(
     svc::movements(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// POST /api/v1/depots/{id}/stock/adjustments — Admin/Superuser, idempotent.
+/// POST /api/v1/depots/{depot_id}/stock/adjustments — Admin/Superuser, idempotent.
 #[utoipa::path(
-    post, path = "/depots/{id}/stock/adjustments", tag = "stock", params(("id" = Uuid, Path)), request_body = AdjustmentRequest,
+    post, path = "/depots/{depot_id}/stock/adjustments", tag = "stock", params(("depot_id" = Uuid, Path)), request_body = AdjustmentRequest,
     responses((status = 200, description = "Ajustement appliqué (ou rejeu idempotent)"), (status = 400, description = "Stock insuffisant ou saisie invalide"))
 )]
 pub async fn adjust(
@@ -62,9 +62,9 @@ pub async fn adjust(
     svc::adjust(&state, &auth, depot_id, req).await.map(Json)
 }
 
-/// PUT /api/v1/depots/{id}/stock/{product_id}/threshold — Admin/Superuser.
+/// PUT /api/v1/depots/{depot_id}/stock/{product_id}/threshold — Admin/Superuser.
 #[utoipa::path(
-    put, path = "/depots/{id}/stock/{product_id}/threshold", tag = "stock", params(("id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ThresholdRequest,
+    put, path = "/depots/{depot_id}/stock/{product_id}/threshold", tag = "stock", params(("depot_id" = Uuid, Path), ("product_id" = Uuid, Path)), request_body = ThresholdRequest,
     responses((status = 200, description = "Seuil enregistré"))
 )]
 pub async fn set_threshold(

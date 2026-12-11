@@ -18,9 +18,9 @@ use crate::{
     state::AppState,
 };
 
-/// GET /api/v1/depots/{id}/dashboard?from&to&tz — Admin/Superuser.
+/// GET /api/v1/depots/{depot_id}/dashboard?from&to&tz — Admin/Superuser.
 #[utoipa::path(
-    get, path = "/depots/{id}/dashboard", tag = "reports", params(("id" = Uuid, Path), PeriodParams),
+    get, path = "/depots/{depot_id}/dashboard", tag = "reports", params(("depot_id" = Uuid, Path), PeriodParams),
     responses((status = 200, description = "Tableau de bord"))
 )]
 pub async fn dashboard(
@@ -32,9 +32,9 @@ pub async fn dashboard(
     svc::dashboard(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// GET /api/v1/depots/{id}/reports/sales?group_by=day|product|seller&from&to&tz — Admin/Superuser.
+/// GET /api/v1/depots/{depot_id}/reports/sales?group_by=day|product|seller&from&to&tz — Admin/Superuser.
 #[utoipa::path(
-    get, path = "/depots/{id}/reports/sales", tag = "reports", params(("id" = Uuid, Path), SalesReportParams),
+    get, path = "/depots/{depot_id}/reports/sales", tag = "reports", params(("depot_id" = Uuid, Path), SalesReportParams),
     responses((status = 200, description = "Rapport des ventes"))
 )]
 pub async fn sales(
@@ -62,9 +62,9 @@ pub fn attachment(f: svc_export::ExportFile) -> impl IntoResponse {
     )
 }
 
-/// GET /api/v1/depots/{id}/reports/sales/export?format=xlsx|pdf&group_by&from&to&tz — Admin/Superuser.
+/// GET /api/v1/depots/{depot_id}/reports/sales/export?format=xlsx|pdf&group_by&from&to&tz — Admin/Superuser.
 #[utoipa::path(
-    get, path = "/depots/{id}/reports/sales/export", tag = "reports", params(("id" = Uuid, Path), SalesExportParams),
+    get, path = "/depots/{depot_id}/reports/sales/export", tag = "reports", params(("depot_id" = Uuid, Path), SalesExportParams),
     responses((status = 200, description = "Export XLSX ou PDF"))
 )]
 pub async fn export_sales(
@@ -78,9 +78,9 @@ pub async fn export_sales(
         .map(attachment)
 }
 
-/// GET /api/v1/depots/{id}/reports/stock/export?format=xlsx|pdf&low_only — Admin/Superuser.
+/// GET /api/v1/depots/{depot_id}/reports/stock/export?format=xlsx|pdf&low_only — Admin/Superuser.
 #[utoipa::path(
-    get, path = "/depots/{id}/reports/stock/export", tag = "reports", params(("id" = Uuid, Path), StockExportParams),
+    get, path = "/depots/{depot_id}/reports/stock/export", tag = "reports", params(("depot_id" = Uuid, Path), StockExportParams),
     responses((status = 200, description = "Export XLSX ou PDF"))
 )]
 pub async fn export_stock(

@@ -137,7 +137,18 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::reports::sales,
         handlers::reports::export_sales,
         handlers::reports::export_stock,
-    )
+    ),
+    // Énumérations utilisées seulement en paramètres de requête (`IntoParams`) : utoipa ne les
+    // collecte pas, la `$ref` resterait sans définition (`tests/openapi.rs` le vérifie).
+    components(schemas(
+        crate::dto::expense::ExpenseStatus,
+        crate::dto::purchase_order::OrderStatusParam,
+        crate::dto::quote::QuoteStatusParam,
+        crate::dto::sale::SaleStatusParam,
+        crate::dto::report::SalesGroupBy,
+        crate::dto::report::ExportFormatParam,
+        crate::dto::transfer::TransferDirection,
+    ))
 )]
 struct ApiDoc;
 

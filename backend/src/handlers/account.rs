@@ -56,9 +56,9 @@ pub async fn list_reset_requests(
         .map(Json)
 }
 
-/// POST /api/v1/password-reset-requests/{id}/dismiss — Admin.
+/// POST /api/v1/password-reset-requests/{reset_request_id}/dismiss — Admin.
 #[utoipa::path(
-    post, path = "/password-reset-requests/{id}/dismiss", tag = "users", params(("id" = Uuid, Path)),
+    post, path = "/password-reset-requests/{reset_request_id}/dismiss", tag = "users", params(("reset_request_id" = Uuid, Path)),
     responses((status = 204, description = "Demande ignorée"), (status = 404, description = "Introuvable"))
 )]
 pub async fn dismiss_reset_request(
@@ -70,9 +70,9 @@ pub async fn dismiss_reset_request(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// DELETE /api/v1/users/{id} — Admin : refus d'une inscription en attente uniquement.
+/// DELETE /api/v1/users/{user_id} — Admin : refus d'une inscription en attente uniquement.
 #[utoipa::path(
-    delete, path = "/users/{id}", tag = "users", params(("id" = Uuid, Path)),
+    delete, path = "/users/{user_id}", tag = "users", params(("user_id" = Uuid, Path)),
     responses((status = 204, description = "Inscription refusée"), (status = 404, description = "Introuvable"), (status = 409, description = "Compte non en attente"))
 )]
 pub async fn reject_registration(

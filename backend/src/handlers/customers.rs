@@ -48,9 +48,9 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(c)))
 }
 
-/// GET /api/v1/customers/{id}
+/// GET /api/v1/customers/{customer_id}
 #[utoipa::path(
-    get, path = "/customers/{id}", tag = "customers", params(("id" = Uuid, Path)),
+    get, path = "/customers/{customer_id}", tag = "customers", params(("customer_id" = Uuid, Path)),
     responses((status = 200, description = "Client"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -61,9 +61,9 @@ pub async fn get(
     svc::get(&state, id).await.map(Json)
 }
 
-/// PATCH /api/v1/customers/{id} — plafond / activation : Admin/Superuser, audités.
+/// PATCH /api/v1/customers/{customer_id} — plafond / activation : Admin/Superuser, audités.
 #[utoipa::path(
-    patch, path = "/customers/{id}", tag = "customers", params(("id" = Uuid, Path)), request_body = UpdateCustomer,
+    patch, path = "/customers/{customer_id}", tag = "customers", params(("customer_id" = Uuid, Path)), request_body = UpdateCustomer,
     responses((status = 200, description = "Client modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update(
@@ -75,9 +75,9 @@ pub async fn update(
     svc::update(&state, &auth, id, req).await.map(Json)
 }
 
-/// GET /api/v1/customers/{id}/ledger — grand livre, plus récent d'abord.
+/// GET /api/v1/customers/{customer_id}/ledger — grand livre, plus récent d'abord.
 #[utoipa::path(
-    get, path = "/customers/{id}/ledger", tag = "customers", params(("id" = Uuid, Path), LedgerParams),
+    get, path = "/customers/{customer_id}/ledger", tag = "customers", params(("customer_id" = Uuid, Path), LedgerParams),
     responses((status = 200, description = "Grand livre client"))
 )]
 pub async fn ledger(
@@ -89,9 +89,9 @@ pub async fn ledger(
     svc::ledger(&state, id, p).await.map(Json)
 }
 
-/// POST /api/v1/customers/{id}/payments — règlement idempotent. 201 / 200 au rejeu.
+/// POST /api/v1/customers/{customer_id}/payments — règlement idempotent. 201 / 200 au rejeu.
 #[utoipa::path(
-    post, path = "/customers/{id}/payments", tag = "customers", params(("id" = Uuid, Path)), request_body = CustomerPayment,
+    post, path = "/customers/{customer_id}/payments", tag = "customers", params(("customer_id" = Uuid, Path)), request_body = CustomerPayment,
     responses((status = 201, description = "Règlement enregistré"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Montant supérieur au solde dû"))
 )]
 pub async fn pay(

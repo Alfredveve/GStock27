@@ -31,9 +31,9 @@ fn created_or_replayed(created: bool, body: Value) -> (StatusCode, Json<Value>) 
     (status, Json(body))
 }
 
-/// GET /api/v1/depots/{id}/purchase-orders?status&supplier_id&q&from&to&limit&offset
+/// GET /api/v1/depots/{depot_id}/purchase-orders?status&supplier_id&q&from&to&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/purchase-orders", tag = "purchases", params(("id" = Uuid, Path), PurchaseOrderListParams),
+    get, path = "/depots/{depot_id}/purchase-orders", tag = "purchases", params(("depot_id" = Uuid, Path), PurchaseOrderListParams),
     responses((status = 200, description = "Commandes fournisseurs"))
 )]
 pub async fn list(
@@ -45,9 +45,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// POST /api/v1/depots/{id}/purchase-orders — Admin/Superuser, idempotent. 201 / 200 au rejeu.
+/// POST /api/v1/depots/{depot_id}/purchase-orders — Admin/Superuser, idempotent. 201 / 200 au rejeu.
 #[utoipa::path(
-    post, path = "/depots/{id}/purchase-orders", tag = "purchases", params(("id" = Uuid, Path)), request_body = CreatePurchaseOrder,
+    post, path = "/depots/{depot_id}/purchase-orders", tag = "purchases", params(("depot_id" = Uuid, Path)), request_body = CreatePurchaseOrder,
     responses((status = 201, description = "Commande créée"), (status = 200, description = "Rejeu idempotent"))
 )]
 pub async fn create(
@@ -60,9 +60,9 @@ pub async fn create(
     Ok(created_or_replayed(created, body))
 }
 
-/// GET /api/v1/purchase-orders/{id}
+/// GET /api/v1/purchase-orders/{purchase_order_id}
 #[utoipa::path(
-    get, path = "/purchase-orders/{id}", tag = "purchases", params(("id" = Uuid, Path)),
+    get, path = "/purchase-orders/{purchase_order_id}", tag = "purchases", params(("purchase_order_id" = Uuid, Path)),
     responses((status = 200, description = "Commande"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -73,9 +73,9 @@ pub async fn get(
     svc::get(&state, &auth, id).await.map(Json)
 }
 
-/// POST /api/v1/purchase-orders/{id}/receive — réception (achat lié), idempotente. 201 / 200 au rejeu.
+/// POST /api/v1/purchase-orders/{purchase_order_id}/receive — réception (achat lié), idempotente. 201 / 200 au rejeu.
 #[utoipa::path(
-    post, path = "/purchase-orders/{id}/receive", tag = "purchases", params(("id" = Uuid, Path)), request_body = ReceivePurchaseOrder,
+    post, path = "/purchase-orders/{purchase_order_id}/receive", tag = "purchases", params(("purchase_order_id" = Uuid, Path)), request_body = ReceivePurchaseOrder,
     responses((status = 201, description = "Réception enregistrée (achat)"), (status = 200, description = "Rejeu idempotent"), (status = 409, description = "Commande non réceptionnable"))
 )]
 pub async fn receive(
@@ -88,9 +88,9 @@ pub async fn receive(
     Ok(created_or_replayed(created, body))
 }
 
-/// POST /api/v1/purchase-orders/{id}/close — solde (reliquat abandonné), motif, audité.
+/// POST /api/v1/purchase-orders/{purchase_order_id}/close — solde (reliquat abandonné), motif, audité.
 #[utoipa::path(
-    post, path = "/purchase-orders/{id}/close", tag = "purchases", params(("id" = Uuid, Path)), request_body = ClosePurchaseOrder,
+    post, path = "/purchase-orders/{purchase_order_id}/close", tag = "purchases", params(("purchase_order_id" = Uuid, Path)), request_body = ClosePurchaseOrder,
     responses((status = 200, description = "Commande soldée"), (status = 409, description = "Statut incompatible"))
 )]
 pub async fn close(
@@ -104,9 +104,9 @@ pub async fn close(
         .map(Json)
 }
 
-/// POST /api/v1/purchase-orders/{id}/cancel — annulation (rien reçu), motif, auditée.
+/// POST /api/v1/purchase-orders/{purchase_order_id}/cancel — annulation (rien reçu), motif, auditée.
 #[utoipa::path(
-    post, path = "/purchase-orders/{id}/cancel", tag = "purchases", params(("id" = Uuid, Path)), request_body = ClosePurchaseOrder,
+    post, path = "/purchase-orders/{purchase_order_id}/cancel", tag = "purchases", params(("purchase_order_id" = Uuid, Path)), request_body = ClosePurchaseOrder,
     responses((status = 200, description = "Commande annulée"), (status = 409, description = "Statut incompatible"))
 )]
 pub async fn cancel(

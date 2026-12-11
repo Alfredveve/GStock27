@@ -20,9 +20,9 @@ use crate::{
     state::AppState,
 };
 
-/// GET /api/v1/depots/{id}/inventories?status&limit&offset
+/// GET /api/v1/depots/{depot_id}/inventories?status&limit&offset
 #[utoipa::path(
-    get, path = "/depots/{id}/inventories", tag = "stock", params(("id" = Uuid, Path), InventoryListParams),
+    get, path = "/depots/{depot_id}/inventories", tag = "stock", params(("depot_id" = Uuid, Path), InventoryListParams),
     responses((status = 200, description = "Inventaires"))
 )]
 pub async fn list(
@@ -34,9 +34,9 @@ pub async fn list(
     svc::list(&state, &auth, depot_id, p).await.map(Json)
 }
 
-/// POST /api/v1/depots/{id}/inventories — Admin/Superuser ; 409 si un inventaire est ouvert.
+/// POST /api/v1/depots/{depot_id}/inventories — Admin/Superuser ; 409 si un inventaire est ouvert.
 #[utoipa::path(
-    post, path = "/depots/{id}/inventories", tag = "stock", params(("id" = Uuid, Path)), request_body = OpenInventory,
+    post, path = "/depots/{depot_id}/inventories", tag = "stock", params(("depot_id" = Uuid, Path)), request_body = OpenInventory,
     responses((status = 201, description = "Inventaire ouvert"), (status = 409, description = "Inventaire déjà ouvert"))
 )]
 pub async fn open(
@@ -49,9 +49,9 @@ pub async fn open(
     Ok((StatusCode::CREATED, Json(inv)))
 }
 
-/// GET /api/v1/inventories/{id}
+/// GET /api/v1/inventories/{inventory_id}
 #[utoipa::path(
-    get, path = "/inventories/{id}", tag = "stock", params(("id" = Uuid, Path)),
+    get, path = "/inventories/{inventory_id}", tag = "stock", params(("inventory_id" = Uuid, Path)),
     responses((status = 200, description = "Inventaire"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -62,9 +62,9 @@ pub async fn get(
     svc::get(&state, &auth, id).await.map(Json)
 }
 
-/// PUT /api/v1/inventories/{id}/counts — saisie/ressaisie (tout utilisateur du dépôt).
+/// PUT /api/v1/inventories/{inventory_id}/counts — saisie/ressaisie (tout utilisateur du dépôt).
 #[utoipa::path(
-    put, path = "/inventories/{id}/counts", tag = "stock", params(("id" = Uuid, Path)), request_body = CountRequest,
+    put, path = "/inventories/{inventory_id}/counts", tag = "stock", params(("inventory_id" = Uuid, Path)), request_body = CountRequest,
     responses((status = 200, description = "Comptages enregistrés"), (status = 409, description = "Inventaire clos"))
 )]
 pub async fn count(
@@ -76,9 +76,9 @@ pub async fn count(
     svc::count(&state, &auth, id, req).await.map(Json)
 }
 
-/// POST /api/v1/inventories/{id}/validate — Admin/Superuser, audité.
+/// POST /api/v1/inventories/{inventory_id}/validate — Admin/Superuser, audité.
 #[utoipa::path(
-    post, path = "/inventories/{id}/validate", tag = "stock", params(("id" = Uuid, Path)),
+    post, path = "/inventories/{inventory_id}/validate", tag = "stock", params(("inventory_id" = Uuid, Path)),
     responses((status = 200, description = "Inventaire validé"), (status = 409, description = "Inventaire clos"))
 )]
 pub async fn validate(
@@ -89,9 +89,9 @@ pub async fn validate(
     svc::validate(&state, &auth, id).await.map(Json)
 }
 
-/// POST /api/v1/inventories/{id}/cancel — Admin/Superuser, audité.
+/// POST /api/v1/inventories/{inventory_id}/cancel — Admin/Superuser, audité.
 #[utoipa::path(
-    post, path = "/inventories/{id}/cancel", tag = "stock", params(("id" = Uuid, Path)), request_body = CancelInventory,
+    post, path = "/inventories/{inventory_id}/cancel", tag = "stock", params(("inventory_id" = Uuid, Path)), request_body = CancelInventory,
     responses((status = 200, description = "Inventaire annulé"), (status = 409, description = "Inventaire clos"))
 )]
 pub async fn cancel(

@@ -50,9 +50,9 @@ pub async fn create_category(
     ))
 }
 
-/// PATCH /api/v1/categories/{id} — Admin/Superuser.
+/// PATCH /api/v1/categories/{category_id} — Admin/Superuser.
 #[utoipa::path(
-    patch, path = "/categories/{id}", tag = "catalog", params(("id" = Uuid, Path)), request_body = UpdateCategory,
+    patch, path = "/categories/{category_id}", tag = "catalog", params(("category_id" = Uuid, Path)), request_body = UpdateCategory,
     responses((status = 200, description = "Catégorie modifiée"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update_category(
@@ -77,9 +77,9 @@ pub async fn list_products(
     svc::list_products(&state, p).await.map(Json)
 }
 
-/// GET /api/v1/products/{id}
+/// GET /api/v1/products/{product_id}
 #[utoipa::path(
-    get, path = "/products/{id}", tag = "catalog", params(("id" = Uuid, Path)),
+    get, path = "/products/{product_id}", tag = "catalog", params(("product_id" = Uuid, Path)),
     responses((status = 200, description = "Produit et conditionnements"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get_product(
@@ -106,9 +106,9 @@ pub async fn create_product(
     ))
 }
 
-/// PATCH /api/v1/products/{id} — Admin/Superuser.
+/// PATCH /api/v1/products/{product_id} — Admin/Superuser.
 #[utoipa::path(
-    patch, path = "/products/{id}", tag = "catalog", params(("id" = Uuid, Path)), request_body = UpdateProduct,
+    patch, path = "/products/{product_id}", tag = "catalog", params(("product_id" = Uuid, Path)), request_body = UpdateProduct,
     responses((status = 200, description = "Produit modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update_product(
@@ -120,9 +120,9 @@ pub async fn update_product(
     svc::update_product(&state, &auth, id, req).await.map(Json)
 }
 
-/// POST /api/v1/products/{id}/packagings — Admin/Superuser.
+/// POST /api/v1/products/{product_id}/packagings — Admin/Superuser.
 #[utoipa::path(
-    post, path = "/products/{id}/packagings", tag = "catalog", params(("id" = Uuid, Path)), request_body = CreatePackaging,
+    post, path = "/products/{product_id}/packagings", tag = "catalog", params(("product_id" = Uuid, Path)), request_body = CreatePackaging,
     responses((status = 201, description = "Conditionnement ajouté"))
 )]
 pub async fn add_packaging(
@@ -137,9 +137,9 @@ pub async fn add_packaging(
     ))
 }
 
-/// PATCH /api/v1/products/{id}/packagings/{packaging_id} — Admin/Superuser.
+/// PATCH /api/v1/products/{product_id}/packagings/{packaging_id} — Admin/Superuser.
 #[utoipa::path(
-    patch, path = "/products/{id}/packagings/{packaging_id}", tag = "catalog", params(("id" = Uuid, Path), ("packaging_id" = Uuid, Path)), request_body = UpdatePackaging,
+    patch, path = "/products/{product_id}/packagings/{packaging_id}", tag = "catalog", params(("product_id" = Uuid, Path), ("packaging_id" = Uuid, Path)), request_body = UpdatePackaging,
     responses((status = 200, description = "Conditionnement modifié"), (status = 404, description = "Introuvable"))
 )]
 pub async fn update_packaging(

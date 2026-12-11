@@ -18,9 +18,9 @@ use crate::{
     state::AppState,
 };
 
-/// POST /api/v1/depots/{id}/cash-sessions — ouvre la session de l'utilisateur courant.
+/// POST /api/v1/depots/{depot_id}/cash-sessions — ouvre la session de l'utilisateur courant.
 #[utoipa::path(
-    post, path = "/depots/{id}/cash-sessions", tag = "cash", params(("id" = Uuid, Path)), request_body = OpenSession,
+    post, path = "/depots/{depot_id}/cash-sessions", tag = "cash", params(("depot_id" = Uuid, Path)), request_body = OpenSession,
     responses((status = 201, description = "Caisse ouverte"), (status = 409, description = "Session déjà ouverte"))
 )]
 pub async fn open(
@@ -33,9 +33,9 @@ pub async fn open(
     Ok((StatusCode::CREATED, Json(s)))
 }
 
-/// GET /api/v1/depots/{id}/cash-sessions?user_id&status — Staff : ses sessions uniquement.
+/// GET /api/v1/depots/{depot_id}/cash-sessions?user_id&status — Staff : ses sessions uniquement.
 #[utoipa::path(
-    get, path = "/depots/{id}/cash-sessions", tag = "cash", params(("id" = Uuid, Path), SessionListParams),
+    get, path = "/depots/{depot_id}/cash-sessions", tag = "cash", params(("depot_id" = Uuid, Path), SessionListParams),
     responses((status = 200, description = "Sessions de caisse"))
 )]
 pub async fn list(
@@ -59,9 +59,9 @@ pub async fn current(
     svc::current(&state, &auth).await.map(Json)
 }
 
-/// GET /api/v1/cash-sessions/{id}
+/// GET /api/v1/cash-sessions/{cash_session_id}
 #[utoipa::path(
-    get, path = "/cash-sessions/{id}", tag = "cash", params(("id" = Uuid, Path)),
+    get, path = "/cash-sessions/{cash_session_id}", tag = "cash", params(("cash_session_id" = Uuid, Path)),
     responses((status = 200, description = "Session et mouvements"), (status = 404, description = "Introuvable"))
 )]
 pub async fn get(
@@ -72,9 +72,9 @@ pub async fn get(
     svc::get(&state, &auth, id).await.map(Json)
 }
 
-/// POST /api/v1/cash-sessions/{id}/movements — apport/retrait, motif obligatoire, audité.
+/// POST /api/v1/cash-sessions/{cash_session_id}/movements — apport/retrait, motif obligatoire, audité.
 #[utoipa::path(
-    post, path = "/cash-sessions/{id}/movements", tag = "cash", params(("id" = Uuid, Path)), request_body = ManualMovement,
+    post, path = "/cash-sessions/{cash_session_id}/movements", tag = "cash", params(("cash_session_id" = Uuid, Path)), request_body = ManualMovement,
     responses((status = 200, description = "Apport ou retrait enregistré"), (status = 400, description = "Espèces insuffisantes ou saisie invalide"))
 )]
 pub async fn add_movement(
@@ -86,9 +86,9 @@ pub async fn add_movement(
     svc::add_movement(&state, &auth, id, req).await.map(Json)
 }
 
-/// POST /api/v1/cash-sessions/{id}/close — comptage, écart calculé et audité.
+/// POST /api/v1/cash-sessions/{cash_session_id}/close — comptage, écart calculé et audité.
 #[utoipa::path(
-    post, path = "/cash-sessions/{id}/close", tag = "cash", params(("id" = Uuid, Path)), request_body = CloseSession,
+    post, path = "/cash-sessions/{cash_session_id}/close", tag = "cash", params(("cash_session_id" = Uuid, Path)), request_body = CloseSession,
     responses((status = 200, description = "Caisse clôturée"), (status = 409, description = "Session déjà clôturée"))
 )]
 pub async fn close(

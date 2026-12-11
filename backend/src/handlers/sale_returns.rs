@@ -15,9 +15,9 @@ use crate::{
     state::AppState,
 };
 
-/// POST /api/v1/sales/{id}/returns — retour partiel idempotent (201, rejeu 200).
+/// POST /api/v1/sales/{sale_id}/returns — retour partiel idempotent (201, rejeu 200).
 #[utoipa::path(
-    post, path = "/sales/{id}/returns", tag = "sales", params(("id" = Uuid, Path)), request_body = CreateSaleReturn,
+    post, path = "/sales/{sale_id}/returns", tag = "sales", params(("sale_id" = Uuid, Path)), request_body = CreateSaleReturn,
     responses((status = 201, description = "Retour enregistré"), (status = 200, description = "Rejeu idempotent"), (status = 400, description = "Quantité ou remboursement invalide"))
 )]
 pub async fn create(
@@ -35,9 +35,9 @@ pub async fn create(
     Ok((status, Json(body)))
 }
 
-/// GET /api/v1/sales/{id}/returns
+/// GET /api/v1/sales/{sale_id}/returns
 #[utoipa::path(
-    get, path = "/sales/{id}/returns", tag = "sales", params(("id" = Uuid, Path)),
+    get, path = "/sales/{sale_id}/returns", tag = "sales", params(("sale_id" = Uuid, Path)),
     responses((status = 200, description = "Retours de la vente"))
 )]
 pub async fn list(
