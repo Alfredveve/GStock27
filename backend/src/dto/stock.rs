@@ -17,6 +17,9 @@ pub struct StockListParams {
     /// Uniquement les produits sous (ou au) seuil d'alerte.
     #[serde(default)]
     pub low_only: bool,
+    /// Uniquement les produits en stock négatif (vendus hors ligne sans stock : à régulariser).
+    #[serde(default)]
+    pub negative_only: bool,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -84,12 +87,14 @@ pub struct StockView {
     pub name: String,
     /// Total consolidé en unité de base.
     pub quantity_base: i64,
-    /// Stock physique par conditionnement (non nuls, du plus grand au plus petit).
+    /// Stock physique par conditionnement (non nuls, négatifs compris, du plus grand au plus petit).
     pub balances: Vec<BalanceView>,
     pub stock_value: Decimal,
-    /// CUMP par unité de base = stock_value / quantity_base (None si stock nul).
+    /// CUMP par unité de base = stock_value / quantity_base (None si stock nul ou négatif).
     pub avg_cost: Option<Decimal>,
     pub min_quantity_base: Option<i64>,
     pub is_low: bool,
+    /// Stock négatif (vente hors ligne sans stock) : à régulariser par le gérant.
+    pub to_regularize: bool,
     pub updated_at: DateTime<Utc>,
 }

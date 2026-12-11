@@ -126,7 +126,8 @@ pub async fn stock_totals(db: &PgPool, depot_id: Uuid) -> Result<StockTotals, sq
         "SELECT COALESCE(sum(stock_value), 0) AS stock_value, \
                 count(*) FILTER (WHERE quantity_base > 0) AS products_in_stock, \
                 count(*) FILTER (WHERE min_quantity_base IS NOT NULL \
-                                   AND quantity_base <= min_quantity_base) AS low_stock_count \
+                                   AND quantity_base <= min_quantity_base) AS low_stock_count, \
+                count(*) FILTER (WHERE quantity_base < 0) AS to_regularize \
          FROM stock_items WHERE depot_id = $1",
     )
     .bind(depot_id)

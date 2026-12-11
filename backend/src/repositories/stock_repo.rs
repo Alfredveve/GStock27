@@ -59,7 +59,7 @@ pub async fn balances_for(
         "SELECT sb.product_id, pk.id AS packaging_id, pk.name, pk.units_per_package, pk.is_base, \
                 sb.quantity \
          FROM stock_balances sb JOIN product_packagings pk ON pk.id = sb.packaging_id \
-         WHERE sb.depot_id = $1 AND sb.product_id = ANY($2) AND sb.quantity > 0 \
+         WHERE sb.depot_id = $1 AND sb.product_id = ANY($2) AND sb.quantity <> 0 \
          ORDER BY sb.product_id, pk.units_per_package DESC, pk.name",
     )
     .bind(depot_id)
@@ -200,12 +200,22 @@ pub async fn insert_movement(
     .await
 }
 
+/// Filtres de la liste de stock.
+#[derive(Debug, Default)]
+pub struct ItemFilter<'a> {
+    pub product_id: Option<Uuid>,
+    /// Motif `ILIKE` sur le nom ou le SKU.
+    pub like: Option<&'a str>,
+    /// Sous (ou au) seuil d'alerte.
+    pub low_only: bool,
+    /// Stock négatif (ventes hors ligne sans stock) : à régulariser.
+    pub negative_only: bool,
+}
+
 pub async fn list_items(
     db: &PgPool,
     depot_id: Uuid,
-    product_id: Option<Uuid>,
-    like: Option<&str>,
-    low_only: bool,
+    f: ItemFilter<'_>,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<StockItemRow>, sqlx::Error> {
@@ -217,14 +227,16 @@ pub async fn list_items(
            AND ($2::uuid IS NULL OR si.product_id = $2) \
            AND (NOT $3 OR (si.min_quantity_base IS NOT NULL AND si.quantity_base <= si.min_quantity_base)) \
            AND ($6::text IS NULL OR p.name ILIKE $6 ESCAPE '\\' OR p.sku ILIKE $6 ESCAPE '\\') \
+           AND (NOT $7 OR si.quantity_base < 0) \
          ORDER BY p.name, p.id LIMIT $4 OFFSET $5",
     )
     .bind(depot_id)
-    .bind(product_id)
-    .bind(low_only)
+    .bind(f.product_id)
+    .bind(f.low_only)
     .bind(limit)
     .bind(offset)
-    .bind(like)
+    .bind(f.like)
+    .bind(f.negative_only)
     .fetch_all(db)
     .await
 }

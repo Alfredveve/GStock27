@@ -31,6 +31,7 @@ pub struct StockTotals {
     pub stock_value: Decimal,
     pub products_in_stock: i64,
     pub low_stock_count: i64,
+    pub to_regularize: i64,
 }
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]

@@ -147,6 +147,7 @@ pub async fn dashboard(
             stock_value: stock.stock_value,
             products_in_stock: stock.products_in_stock,
             low_stock_count: stock.low_stock_count,
+            to_regularize: stock.to_regularize,
         },
         open_cash: count_value(repo::open_cash(db, depot_id).await?),
         receivables: count_value(repo::receivables(db).await?),

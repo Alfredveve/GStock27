@@ -1755,6 +1755,15 @@
             }
           },
           {
+            "name": "negative_only",
+            "in": "query",
+            "description": "Uniquement les produits en stock négatif (vendus hors ligne sans stock : à régulariser).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2420,7 +2429,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Recherche dans le numéro (sous-chaîne, casse ignorée).",
+            "description": "Recherche dans le numéro ou la référence hors ligne (sous-chaîne, casse ignorée).",
             "required": false,
             "schema": {
               "type": "string"

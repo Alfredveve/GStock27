@@ -139,6 +139,8 @@ pub struct SaleSummary {
     pub paid_total: Decimal,
     pub change_due: Decimal,
     pub cancelled_at: Option<DateTime<Utc>>,
+    /// Référence du ticket provisoire d'une vente hors ligne.
+    pub offline_ref: Option<String>,
 }
 
 /// Noms affichés d'une vente (détail).

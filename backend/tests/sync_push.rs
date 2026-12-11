@@ -489,3 +489,96 @@ async fn push_rejects_price_older_than_36h(db: PgPool) -> R {
     assert_eq!(r["error"]["code"], "PRICE_UNKNOWN");
     Ok(())
 }
+
+/// Vente hors ligne de 60 bouteilles (stock 48) : produit à régulariser (−12).
+async fn oversell(c: &Ctx, admin: &str, s: &Shop) -> R<Value> {
+    let (_, v) = push(
+        c,
+        admin,
+        s,
+        vec![op(
+            Uuid::new_v4(),
+            "HL-1-0001",
+            bottles(s, 60),
+            cash("39000"),
+        )],
+    )
+    .await?;
+    assert_eq!(result(&v, 0)["status"], "applied_with_shortage", "{v}");
+    Ok(v)
+}
+
+#[sqlx::test]
+async fn stock_negative_only_filter(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let uri = format!("/depots/{}/stock?negative_only=true", s.depot);
+    let (st, v) = c.call(Method::GET, &uri, &admin, None).await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["items"].as_array().map(Vec::len), Some(0), "{v}");
+    oversell(&c, &admin, &s).await?;
+    let (_, v) = c.call(Method::GET, &uri, &admin, None).await?;
+    let items = v["items"].as_array().ok_or("items")?;
+    assert_eq!(items.len(), 1, "{v}");
+    assert_eq!(items[0]["to_regularize"], true);
+    assert_eq!(items[0]["avg_cost"], Value::Null);
+    assert_eq!(items[0]["balances"][0]["quantity"], -12, "{v}");
+    Ok(())
+}
+
+#[sqlx::test]
+async fn dashboard_counts_to_regularize(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    oversell(&c, &admin, &s).await?;
+    let (st, v) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{}/dashboard", s.depot),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["stock"]["to_regularize"], 1, "{v}");
+    Ok(())
+}
+
+#[sqlx::test]
+async fn sale_detail_shows_offline_fields(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let v = oversell(&c, &admin, &s).await?;
+    let id = result(&v, 0)["sale_id"].as_str().ok_or("sale_id")?;
+    let (_, sale) = c
+        .call(Method::GET, &format!("/sales/{id}"), &admin, None)
+        .await?;
+    assert_eq!(sale["client_created_at"], "2026-12-11T10:42:05Z", "{sale}");
+    assert_eq!(sale["lines"][0]["shortage_base"], 12);
+    assert_eq!(sale["lines"][0]["price_mismatch"], false);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn sales_search_by_offline_ref(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    oversell(&c, &admin, &s).await?;
+    let (st, v) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{}/sales?q=hl-1-0001", s.depot),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let items = v["items"].as_array().ok_or("items")?;
+    assert_eq!(items.len(), 1, "{v}");
+    assert_eq!(items[0]["offline_ref"], "HL-1-0001");
+    Ok(())
+}

@@ -182,9 +182,10 @@ pub async fn stock(
     let items = stock_repo::list_items(
         &state.db,
         depot_id,
-        None,
-        None,
-        p.low_only,
+        stock_repo::ItemFilter {
+            low_only: p.low_only,
+            ..Default::default()
+        },
         MAX_STOCK_ROWS,
         0,
     )

@@ -342,7 +342,7 @@ pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<SaleSummary>, sqlx::
     sqlx::query_as::<_, SaleSummary>(
         "SELECT s.id, s.number, s.status, s.created_at, s.seller_id, u.full_name AS seller_name, \
                 s.customer_id, c.name AS customer_name, s.subtotal, s.discount_total, s.total, \
-                s.deposit_total, s.paid_total, s.change_due, s.cancelled_at \
+                s.deposit_total, s.paid_total, s.change_due, s.cancelled_at, s.offline_ref \
          FROM sales s \
          JOIN users u ON u.id = s.seller_id \
          LEFT JOIN customers c ON c.id = s.customer_id \
@@ -351,7 +351,8 @@ pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<SaleSummary>, sqlx::
            AND ($3::timestamptz IS NULL OR s.created_at < $3) \
            AND ($4::uuid IS NULL OR s.seller_id = $4) \
            AND ($5::text IS NULL OR s.status = $5) \
-           AND ($6::text IS NULL OR strpos(lower(s.number), lower($6)) > 0) \
+           AND ($6::text IS NULL OR strpos(lower(s.number), lower($6)) > 0 \
+                OR strpos(lower(COALESCE(s.offline_ref, '')), lower($6)) > 0) \
          ORDER BY s.created_at DESC, s.id DESC LIMIT $7 OFFSET $8",
     )
     .bind(f.depot_id)

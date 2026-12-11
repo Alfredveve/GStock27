@@ -404,6 +404,7 @@ fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
         avg_cost,
         min_quantity_base: item.min_quantity_base,
         is_low,
+        to_regularize: item.quantity_base < 0,
         updated_at: item.updated_at,
     }
 }
@@ -417,7 +418,7 @@ async fn view_tx(
     let mut balances: Vec<BalanceRow> = repo::balances_tx(conn, depot_id, product_id)
         .await?
         .into_iter()
-        .filter(|b| b.quantity > 0)
+        .filter(|b| b.quantity != 0)
         .collect();
     balances.reverse(); // du plus grand au plus petit
     Ok(view(item, balances))
@@ -479,9 +480,12 @@ pub async fn list(
     let items = repo::list_items(
         &state.db,
         depot_id,
-        p.product_id,
-        like.as_deref(),
-        p.low_only,
+        repo::ItemFilter {
+            product_id: p.product_id,
+            like: like.as_deref(),
+            low_only: p.low_only,
+            negative_only: p.negative_only,
+        },
         limit,
         offset,
     )

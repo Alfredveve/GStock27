@@ -62,7 +62,7 @@ pub struct SaleListParams {
     pub to: Option<DateTime<Utc>>,
     pub seller_id: Option<Uuid>,
     pub status: Option<SaleStatusParam>,
-    /// Recherche dans le numéro (sous-chaîne, casse ignorée).
+    /// Recherche dans le numéro ou la référence hors ligne (sous-chaîne, casse ignorée).
     pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
