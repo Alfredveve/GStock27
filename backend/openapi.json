@@ -2605,6 +2605,44 @@
         }
       }
     },
+    "/api/v1/depots/{depot_id}/sync/snapshot": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "GET /api/v1/depots/{depot_id}/sync/snapshot — instantané de la caisse (catalogue, prix,\nemballages, stock, clients), sans coûts ni soldes. `ETag` ; `If-None-Match` égal → 304.",
+        "operationId": "snapshot",
+        "parameters": [
+          {
+            "name": "depot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Instantané du dépôt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncSnapshot"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Inchangé depuis l'ETag fourni"
+          },
+          "403": {
+            "description": "Pas d'accès au dépôt"
+          }
+        }
+      }
+    },
     "/api/v1/sales/{sale_id}/returns": {
       "get": {
         "tags": [
@@ -6438,6 +6476,233 @@
           }
         }
       },
+      "SnapshotBalance": {
+        "type": "object",
+        "required": [
+          "packaging_id",
+          "quantity"
+        ],
+        "properties": {
+          "packaging_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SnapshotContainer": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deposit_price"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "deposit_price": {
+            "type": "string"
+          }
+        }
+      },
+      "SnapshotCustomer": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "containers"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotQty"
+            }
+          }
+        }
+      },
+      "SnapshotDepot": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SnapshotPackaging": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "units_per_package",
+          "is_base",
+          "is_sellable",
+          "containers"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "units_per_package": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_base": {
+            "type": "boolean"
+          },
+          "is_sellable": {
+            "type": "boolean"
+          },
+          "price_retail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_wholesale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotQty"
+            }
+          }
+        }
+      },
+      "SnapshotProduct": {
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "track_stock",
+          "packagings"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "track_stock": {
+            "type": "boolean"
+          },
+          "packagings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotPackaging"
+            }
+          }
+        }
+      },
+      "SnapshotQty": {
+        "type": "object",
+        "description": "Emballage et quantité (composition d'un conditionnement, emballages détenus).",
+        "required": [
+          "container_id",
+          "quantity"
+        ],
+        "properties": {
+          "container_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SnapshotStock": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "quantity_base",
+          "balances"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity_base": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotBalance"
+            }
+          }
+        }
+      },
+      "SnapshotUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
       "SupplierPayment": {
         "type": "object",
         "description": "Règlement fournisseur ultérieur (≤ solde dû). Idempotent.",
@@ -6611,6 +6876,63 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "SyncSnapshot": {
+        "type": "object",
+        "description": "Instantané du dépôt pour la caisse : catalogue, prix, emballages, stock connu, clients.\nAucun coût, CUMP, plafond ni solde client (conservé sur l'appareil).",
+        "required": [
+          "generated_at",
+          "depot",
+          "user",
+          "products",
+          "containers",
+          "stock",
+          "customers"
+        ],
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Heure serveur (hors empreinte ETag)."
+          },
+          "depot": {
+            "$ref": "#/components/schemas/SnapshotDepot"
+          },
+          "user": {
+            "$ref": "#/components/schemas/SnapshotUser"
+          },
+          "cash_session_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotProduct"
+            }
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotContainer"
+            }
+          },
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotStock"
+            }
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotCustomer"
+            }
           }
         }
       },

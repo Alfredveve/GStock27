@@ -233,6 +233,10 @@ fn api_v1() -> Router<AppState> {
         )
         .route("/depots/{depot_id}/sync/push", post(handlers::sync::push))
         .route(
+            "/depots/{depot_id}/sync/snapshot",
+            get(handlers::sync::snapshot),
+        )
+        .route(
             "/depots/{depot_id}/quotes",
             get(handlers::quotes::list).post(handlers::quotes::create),
         )

@@ -86,6 +86,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::sales::cancel,
         handlers::sales::get,
         handlers::sync::push,
+        handlers::sync::snapshot,
         handlers::sale_returns::create,
         handlers::sale_returns::list,
         handlers::quotes::create,

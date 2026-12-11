@@ -1,19 +1,26 @@
 //! Caisse hors ligne : application des ventes envoyées par lots (`sync/push`).
 //! Chaque opération passe par `sale_service::create_inner` en mode hors ligne, dans sa propre
 //! transaction : une vente rejetée ne bloque pas les suivantes.
+use chrono::Utc;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::{
     dto::{
         sale::{CreateSale, CreateSaleLine},
         sync::{
-            Shortage, SyncError, SyncOperation, SyncPush, SyncPushResponse, SyncResult, SyncStatus,
+            Shortage, SnapshotBalance, SnapshotContainer, SnapshotCustomer, SnapshotDepot,
+            SnapshotPackaging, SnapshotProduct, SnapshotQty, SnapshotStock, SnapshotUser,
+            SyncError, SyncOperation, SyncPush, SyncPushResponse, SyncResult, SyncSnapshot,
+            SyncStatus,
         },
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::sale::PaymentMethod,
+    repositories::sync_repo::{self as repo, ContainerLink},
     services::sale_service::{self, OfflineMeta},
     state::AppState,
 };
@@ -159,4 +166,137 @@ fn rejected(operation_id: Uuid, e: &AppError) -> SyncResult {
             retryable,
         }),
     }
+}
+
+// ------------------------------- Instantané -------------------------------
+
+fn group_links(links: Vec<ContainerLink>) -> HashMap<Uuid, Vec<SnapshotQty>> {
+    let mut by_owner: HashMap<Uuid, Vec<SnapshotQty>> = HashMap::new();
+    for l in links {
+        by_owner.entry(l.owner_id).or_default().push(SnapshotQty {
+            container_id: l.container_id,
+            quantity: l.quantity,
+        });
+    }
+    by_owner
+}
+
+/// Instantané du dépôt et son empreinte (ETag, hors `generated_at`).
+pub async fn snapshot(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+) -> AppResult<(SyncSnapshot, String)> {
+    auth.ensure_depot_access(state, depot_id).await?;
+    let db = &state.db;
+    let (code, name) = repo::depot(db, depot_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("dépôt introuvable".into()))?;
+
+    let mut compositions = group_links(repo::compositions(db).await?);
+    let mut packagings: HashMap<Uuid, Vec<SnapshotPackaging>> = HashMap::new();
+    for p in repo::packagings(db).await? {
+        packagings
+            .entry(p.product_id)
+            .or_default()
+            .push(SnapshotPackaging {
+                containers: compositions.remove(&p.id).unwrap_or_default(),
+                id: p.id,
+                name: p.name,
+                units_per_package: p.units_per_package,
+                is_base: p.is_base,
+                is_sellable: p.is_sellable,
+                price_retail: p.price_retail.map(|d| d.normalize()),
+                price_wholesale: p.price_wholesale.map(|d| d.normalize()),
+            });
+    }
+    let products = repo::products(db)
+        .await?
+        .into_iter()
+        .map(|p| SnapshotProduct {
+            packagings: packagings.remove(&p.id).unwrap_or_default(),
+            id: p.id,
+            sku: p.sku,
+            name: p.name,
+            track_stock: p.track_stock,
+        })
+        .collect();
+
+    let mut balances: HashMap<Uuid, Vec<SnapshotBalance>> = HashMap::new();
+    for b in repo::balances(db, depot_id).await? {
+        balances
+            .entry(b.product_id)
+            .or_default()
+            .push(SnapshotBalance {
+                packaging_id: b.packaging_id,
+                quantity: b.quantity,
+            });
+    }
+    let stock = repo::stock(db, depot_id)
+        .await?
+        .into_iter()
+        .map(|s| SnapshotStock {
+            balances: balances.remove(&s.product_id).unwrap_or_default(),
+            product_id: s.product_id,
+            quantity_base: s.quantity_base,
+        })
+        .collect();
+
+    let mut held = group_links(repo::customer_containers(db).await?);
+    let customers = repo::customers(db)
+        .await?
+        .into_iter()
+        .map(|c| SnapshotCustomer {
+            containers: held.remove(&c.id).unwrap_or_default(),
+            id: c.id,
+            code: c.code,
+            name: c.name,
+            phone: c.phone,
+        })
+        .collect();
+    let containers = repo::containers(db)
+        .await?
+        .into_iter()
+        .map(|c| SnapshotContainer {
+            id: c.id,
+            name: c.name,
+            deposit_price: c.deposit_price.normalize(),
+        })
+        .collect();
+
+    let snap = SyncSnapshot {
+        generated_at: Utc::now(),
+        depot: SnapshotDepot {
+            id: depot_id,
+            code,
+            name,
+        },
+        user: SnapshotUser {
+            id: auth.id(),
+            role: auth.role.as_str().to_string(),
+        },
+        cash_session_id: repo::open_cash_session(db, auth.id(), depot_id).await?,
+        products,
+        containers,
+        stock,
+        customers,
+    };
+    let etag = etag(&snap)?;
+    Ok((snap, etag))
+}
+
+/// Empreinte SHA-256 du contenu, hors heure de génération.
+fn etag(snap: &SyncSnapshot) -> AppResult<String> {
+    let mut v = serde_json::to_value(snap)
+        .map_err(|e| AppError::Internal(format!("sérialisation instantané : {e}")))?;
+    if let Some(m) = v.as_object_mut() {
+        m.remove("generated_at");
+    }
+    let bytes = serde_json::to_vec(&v)
+        .map_err(|e| AppError::Internal(format!("sérialisation instantané : {e}")))?;
+    let hex: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok(format!("\"{hex}\""))
 }

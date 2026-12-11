@@ -108,3 +108,90 @@ pub struct SyncResult {
 pub struct SyncPushResponse {
     pub results: Vec<SyncResult>,
 }
+
+// ------------------------------- Instantané -------------------------------
+
+/// Instantané du dépôt pour la caisse : catalogue, prix, emballages, stock connu, clients.
+/// Aucun coût, CUMP, plafond ni solde client (conservé sur l'appareil).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SyncSnapshot {
+    /// Heure serveur (hors empreinte ETag).
+    pub generated_at: DateTime<Utc>,
+    pub depot: SnapshotDepot,
+    pub user: SnapshotUser,
+    pub cash_session_id: Option<Uuid>,
+    pub products: Vec<SnapshotProduct>,
+    pub containers: Vec<SnapshotContainer>,
+    pub stock: Vec<SnapshotStock>,
+    pub customers: Vec<SnapshotCustomer>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotDepot {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotUser {
+    pub id: Uuid,
+    pub role: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotProduct {
+    pub id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub track_stock: bool,
+    pub packagings: Vec<SnapshotPackaging>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotPackaging {
+    pub id: Uuid,
+    pub name: String,
+    pub units_per_package: i32,
+    pub is_base: bool,
+    pub is_sellable: bool,
+    pub price_retail: Option<Decimal>,
+    pub price_wholesale: Option<Decimal>,
+    pub containers: Vec<SnapshotQty>,
+}
+
+/// Emballage et quantité (composition d'un conditionnement, emballages détenus).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotQty {
+    pub container_id: Uuid,
+    pub quantity: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotContainer {
+    pub id: Uuid,
+    pub name: String,
+    pub deposit_price: Decimal,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotStock {
+    pub product_id: Uuid,
+    pub quantity_base: i64,
+    pub balances: Vec<SnapshotBalance>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotBalance {
+    pub packaging_id: Uuid,
+    pub quantity: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SnapshotCustomer {
+    pub id: Uuid,
+    pub code: String,
+    pub name: String,
+    pub phone: Option<String>,
+    pub containers: Vec<SnapshotQty>,
+}
