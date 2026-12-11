@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Le paquet est construit à partir d'une copie propre du commit courant (`git archive HEAD`)
-    dans release\build\<nom>\ : le dossier de travail n'est jamais touché (node_modules, fichiers
+    dans %TEMP%\gstock27-build\<nom>\ : le dossier de travail n'est jamais touché (node_modules, fichiers
     non validés, serveurs de développement lancés) et le paquet correspond exactement au commit.
     Les dépendances Rust déjà compilées sont réutilisées (CARGO_TARGET_DIR = backend\target).
 
@@ -40,12 +40,15 @@ try {
     $commit = (git rev-parse --short HEAD).Trim()
     $name = 'gstock27-{0:yyyyMMdd}-{1}' -f (Get-Date), $commit
     $releaseDir = Join-Path $root 'release'
-    $src = Join-Path $releaseDir "build\$name"
+    # Copie propre HORS du dépôt : à l'intérieur, les outils qui suivent le .gitignore du dépôt
+    # (oxlint...) la verraient comme ignorée (`/release/`) et ne trouveraient aucun fichier.
+    $buildRoot = Join-Path ([IO.Path]::GetTempPath()) 'gstock27-build'
+    $src = Join-Path $buildRoot $name
 
     # Copie propre du commit
     if (Test-Path $src) { Remove-Item -Recurse -Force $src }
-    New-Item -ItemType Directory -Force -Path $src | Out-Null
-    $tar = Join-Path $releaseDir "build\$name.tar"
+    New-Item -ItemType Directory -Force -Path $src, $releaseDir | Out-Null
+    $tar = Join-Path $buildRoot "$name.tar"
     Invoke-Step "export du commit $commit" { git archive --format=tar --output=$tar HEAD }
     Invoke-Step 'extraction' { tar -xf $tar -C $src }
     Remove-Item $tar
