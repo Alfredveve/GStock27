@@ -5,6 +5,7 @@ import {
   applyResults,
   clearUserData,
   countPending,
+  countPendingElsewhere,
   enqueueSale,
   listRejected,
   listRejectedForDepot,
@@ -84,6 +85,14 @@ describe('outbox', () => {
     await applyResults([res('a', 'rejected', false), res('b', 'rejected', false), res('c', 'rejected', false)])
     const list = await listRejectedForDepot('d1')
     expect(list.map((r) => r.operation_id)).toEqual(['a', 'b'])
+  })
+
+  it('counts_pending_sales_in_other_depots', async () => {
+    await enqueueSale(item('a', '2026-12-11T10:00:01Z', 'u1', 'd1'))
+    await enqueueSale(item('b', '2026-12-11T10:00:02Z', 'u1', 'd2'))
+    await enqueueSale(item('c', '2026-12-11T10:00:03Z', 'u2', 'd2'))
+    expect(await countPendingElsewhere('u1', 'd1')).toBe(1)
+    expect(await countPendingElsewhere('u1', 'd2')).toBe(1)
   })
 
   it('clear_refused_while_pending', async () => {

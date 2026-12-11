@@ -1,12 +1,12 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { pendingBlockReason } from './guards'
+import { logoutBlockReason, pendingBlockReason } from './guards'
 import { OfflineStatus } from './OfflineStatus'
 import { useOfflineStatus } from './useOffline'
 
 beforeEach(() => {
-  useOfflineStatus.setState({ online: true, syncing: false, pending: 0, rejected: 0, lastShortages: [], blocked: null })
+  useOfflineStatus.setState({ online: true, syncing: false, pending: 0, pendingElsewhere: 0, rejected: 0, lastShortages: [], blocked: null })
 })
 
 afterEach(cleanup)
@@ -50,5 +50,13 @@ describe('OfflineStatus', () => {
     expect(pendingBlockReason(0)).toBeNull()
     expect(pendingBlockReason(1)).toBe("1 vente en attente d'envoi")
     expect(pendingBlockReason(4)).toBe("4 ventes en attente d'envoi")
+  })
+
+  it('logout_blocked_by_sales_pending_in_another_depot', () => {
+    expect(logoutBlockReason(0, 0)).toBeNull()
+    expect(logoutBlockReason(2, 1)).toBe("2 ventes en attente d'envoi")
+    expect(logoutBlockReason(0, 3)).toBe(
+      "3 ventes en attente d'envoi dans un autre dépôt : sélectionnez-le pour les envoyer",
+    )
   })
 })

@@ -28,6 +28,13 @@ async function countPendingForUser(userId: string): Promise<number> {
   return all.filter((i) => i.userId === userId).length
 }
 
+/** Ventes en attente de cet utilisateur dans les autres dépôts (envoyées depuis ces dépôts). */
+export async function countPendingElsewhere(userId: string, depotId: string): Promise<number> {
+  const db = await openOfflineDb()
+  const all = await db.getAll('outbox')
+  return all.filter((i) => i.userId === userId && i.depotId !== depotId).length
+}
+
 export interface ApplySummary {
   applied: number
   shortages: SyncResult[]

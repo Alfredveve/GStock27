@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { SyncResult } from '../../api/types'
 import { isAuthenticated, useAuth } from '../../stores/auth'
-import { countPending, listRejected } from './outbox'
+import { countPending, countPendingElsewhere, listRejected } from './outbox'
 import { nextDelay, pushPending, refreshSnapshot } from './sync'
 
 const REFRESH_MS = 120_000
@@ -13,6 +13,8 @@ interface OfflineStatus {
   online: boolean
   syncing: boolean
   pending: number
+  /** Ventes en attente du même utilisateur dans ses autres dépôts. */
+  pendingElsewhere: number
   rejected: number
   /** Ventes appliquées avec stock manquant lors du dernier envoi (notification). */
   lastShortages: SyncResult[]
@@ -24,6 +26,7 @@ export const useOfflineStatus = create<OfflineStatus>(() => ({
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
   syncing: false,
   pending: 0,
+  pendingElsewhere: 0,
   rejected: 0,
   lastShortages: [],
   blocked: null,
@@ -42,11 +45,12 @@ export function useOffline() {
 
 /** Recompte la file et les ventes à traiter de l'utilisateur courant. */
 export async function refreshCounts(userId: string, depotId: string): Promise<void> {
-  const [pending, rejected] = await Promise.all([
+  const [pending, pendingElsewhere, rejected] = await Promise.all([
     countPending(userId, depotId),
+    countPendingElsewhere(userId, depotId),
     listRejected(userId, depotId).then((r) => r.length),
   ])
-  useOfflineStatus.setState({ pending, rejected })
+  useOfflineStatus.setState({ pending, pendingElsewhere, rejected })
 }
 
 /**

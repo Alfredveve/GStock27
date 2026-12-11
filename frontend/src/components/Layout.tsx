@@ -27,7 +27,7 @@ import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useDepots, useMe, useResetRequests, useUsers } from '../api/queries'
 import { getDevice } from '../features/offline/device'
-import { pendingBlockReason } from '../features/offline/guards'
+import { logoutBlockReason, pendingBlockReason } from '../features/offline/guards'
 import { OfflineStatus } from '../features/offline/OfflineStatus'
 import { clearUserData } from '../features/offline/outbox'
 import { useOffline, useOfflineEngine } from '../features/offline/useOffline'
@@ -256,7 +256,8 @@ function UserMenu({ variant }: { variant: 'panel' | 'compact' }) {
   const logout = useAuth((s) => s.logout)
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const blocked = pendingBlockReason(useOffline().pending)
+  const { pending, pendingElsewhere } = useOffline()
+  const blocked = logoutBlockReason(pending, pendingElsewhere)
   if (!user) return null
   const cashier = getDevice().isCashier
   const avatar = (
@@ -326,7 +327,11 @@ function UserMenu({ variant }: { variant: 'panel' | 'compact' }) {
             <LogOut className="size-4" aria-hidden />
             {cashier ? 'Fin de service' : 'Se déconnecter'}
           </DropdownMenu.Item>
-          {blocked && <p className="px-3 pb-2 text-xs text-amber-700">{blocked} : reconnectez-vous au réseau.</p>}
+          {blocked && (
+            <p className="px-3 pb-2 text-xs text-amber-700">
+              {pending > 0 ? `${blocked} : reconnectez-vous au réseau.` : `${blocked}.`}
+            </p>
+          )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
