@@ -4,6 +4,7 @@ import type { SaleResponse } from '../../api/types'
 import { dateTime, PAYMENT_LABEL } from '../../lib/format'
 import { formatMoney } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
+import { useCurrency } from '../../stores/currency'
 import { isProvisional } from '../offline/offlineSale'
 import { isZero } from './totals'
 
@@ -19,6 +20,7 @@ function Row({ label, value, strong }: { label: ReactNode; value: string; strong
 /** Ticket de caisse (largeur 80 mm à l'impression). Les montants viennent du serveur. */
 export function Receipt({ sale, duplicate }: { sale: SaleResponse; duplicate?: boolean }) {
   const depotId = useAuth((s) => s.depotId)
+  const currency = useCurrency((s) => s.label)
   const depot = useDepots().data?.find((d) => d.id === depotId)
   const rule = 'border-t border-dashed border-slate-300'
   return (
@@ -85,7 +87,7 @@ export function Receipt({ sale, duplicate }: { sale: SaleResponse; duplicate?: b
       </dl>
 
       <footer className={`mt-4 pt-3 text-center text-xs text-slate-500 ${rule}`}>
-        Montants en FCFA. Merci de votre visite.
+        Montants en {currency}. Merci de votre visite.
       </footer>
     </article>
   )

@@ -25,7 +25,7 @@ import {
 import { DropdownMenu, Select } from 'radix-ui'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { useDepots, useMe, useResetRequests, useUsers } from '../api/queries'
+import { useCurrencySync, useDepots, useMe, useResetRequests, useUsers } from '../api/queries'
 import { getDevice } from '../features/offline/device'
 import { logoutBlockReason, pendingBlockReason } from '../features/offline/guards'
 import { OfflineStatus } from '../features/offline/OfflineStatus'
@@ -394,6 +394,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
 
 export function Layout() {
   useMe() // rafraîchit rôle et dépôts autorisés
+  useCurrencySync() // devise de l'installation
   useOfflineEngine() // envoi des ventes hors ligne et instantané de la caisse
   const nav = useNav()
   return (

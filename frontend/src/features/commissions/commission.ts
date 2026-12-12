@@ -29,7 +29,7 @@ export type RatePayload = { rate: string; effective_from?: string } | { error: s
 
 /** Taux (% de la marge) 0 à 100, 4 décimales au plus ; date d'effet facultative. */
 export function ratePayload(rate: string, effectiveFrom: string): RatePayload {
-  const r = parseAmountInput(rate)
+  const r = parseAmountInput(rate, 4) // pourcentage, pas un montant de la devise
   if (r === null || compareDecimal(r, '100') > 0) {
     return { error: 'Taux entre 0 et 100 %, 4 décimales au plus.' }
   }

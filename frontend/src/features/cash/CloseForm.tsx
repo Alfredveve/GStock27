@@ -6,7 +6,8 @@ import { Stepper } from '../../components/Stepper'
 import { Button, ErrorBox } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney, mulDecimalInt, parseAmountInput, subtractDecimal } from '../../lib/money'
-import { DENOMINATIONS, countTotal, differenceKind } from './summary'
+import { useCurrency } from '../../stores/currency'
+import { countTotal, differenceKind } from './summary'
 import { DifferenceBadge } from './DifferenceBadge'
 
 /**
@@ -26,6 +27,7 @@ export function CloseForm({
   const [note, setNote] = useState('')
   const [confirm, setConfirm] = useState(false)
   const mutation = useCloseCashSession(session.id)
+  const denominations = useCurrency((s) => s.denominations)
 
   const counted = mode === 'count' ? countTotal(counts) : parseAmountInput(typed)
   const difference = counted === null ? null : subtractDecimal(counted, session.current_cash)
@@ -77,7 +79,7 @@ export function CloseForm({
 
       {mode === 'count' ? (
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-          {DENOMINATIONS.map((d) => {
+          {denominations.map((d) => {
             const n = counts[d] ?? 0
             return (
               <li key={d} className="flex items-center justify-between gap-2 px-3 py-1.5">

@@ -900,8 +900,18 @@ export interface SyncQty {
 }
 
 /** Instantané du dépôt (catalogue, prix, emballages, stock connu, clients), sans coûts. */
+/** Devise unique de l'installation (`GET /settings/currency`). */
+export interface Currency {
+  code: string
+  label: string
+  decimals: number
+  /** Coupures du billetage, décroissantes. */
+  denominations: string[]
+}
+
 export interface SyncSnapshot {
   generated_at: string
+  currency: Currency
   depot: { id: string; code: string; name: string }
   user: { id: string; role: string }
   cash_session_id: string | null

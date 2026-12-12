@@ -66,7 +66,7 @@ export function adjustPayload(lines: AdjustLineForm[], reason: string): AdjustRe
       quantity: l.direction === 'in' ? q : -q,
     }
     if (l.direction === 'in' && l.unitCost.trim()) {
-      const c = parseAmountInput(l.unitCost)
+      const c = parseAmountInput(l.unitCost, 4) // coût de valorisation unitaire
       if (c == null) {
         errors[`cost-${i}`] = 'Coût invalide (4 décimales max).'
         return

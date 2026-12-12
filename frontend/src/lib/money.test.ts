@@ -43,7 +43,18 @@ describe('arithmétique décimale exacte', () => {
     expect(isValidAmount('12.3456')).toBe(true)
     expect(isValidAmount('12.34567')).toBe(false)
     expect(isValidAmount('-1')).toBe(false)
-    expect(parseAmountInput('1 500,50')).toBe('1500.5')
+    expect(parseAmountInput('1 500,50', 2)).toBe('1500.5')
     expect(parseAmountInput('abc')).toBeNull()
+  })
+})
+
+describe('parseAmountInput (devise)', () => {
+  it('parse_amount_input_respects_currency_decimals', () => {
+    expect(parseAmountInput('1 500,5', 0)).toBeNull()
+    expect(parseAmountInput('1 500', 0)).toBe('1500')
+    expect(parseAmountInput('1 500,00', 0)).toBe('1500')
+    expect(parseAmountInput('12,34', 2)).toBe('12.34')
+    expect(parseAmountInput('12,345', 2)).toBeNull()
+    expect(parseAmountInput('12,5', 1)).toBe('12.5')
   })
 })

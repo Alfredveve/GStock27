@@ -1,3 +1,5 @@
+import { useCurrency } from '../stores/currency'
+
 /**
  * Montants : l'API envoie des chaînes décimales exactes (« 1234.5 »). Aucun calcul en `number`
  * côté client : formatage textuel uniquement (« 1 234,5 »), sans arrondi.
@@ -49,10 +51,15 @@ export function isValidAmount(v: string): boolean {
   return /^\d+(\.\d{1,4})?$/.test(v.trim())
 }
 
-/** Saisie utilisateur « 1 500,5 » → « 1500.5 » (null si invalide). */
-export function parseAmountInput(v: string): string | null {
+/**
+ * Saisie utilisateur « 1 500,5 » → « 1500.5 » (null si invalide ou si plus de décimales
+ * significatives que `decimals`, par défaut celles de la devise de l'installation).
+ */
+export function parseAmountInput(v: string, decimals: number = useCurrency.getState().decimals): string | null {
   const s = v.replace(/[\s ]/g, '').replace(',', '.')
-  return isValidAmount(s) ? render(parseDecimal(s)!.int, parseDecimal(s)!.scale) : null
+  if (!isValidAmount(s)) return null
+  const out = render(parseDecimal(s)!.int, parseDecimal(s)!.scale)
+  return (out.split('.')[1] ?? '').length > decimals ? null : out
 }
 
 /** a + b exact. */

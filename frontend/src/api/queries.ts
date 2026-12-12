@@ -9,8 +9,10 @@ import {
 import { ApiError, api } from '../lib/api'
 import { useCart } from '../features/pos/cart'
 import { useAuth } from '../stores/auth'
+import { useCurrency } from '../stores/currency'
 import type { RefundMethod, SaleReturn } from '../features/sales/returns'
 import type {
+  Currency,
   CashSession,
   CashSessionRow,
   CommissionList,
@@ -105,6 +107,20 @@ export function useMe() {
       return me
     },
     staleTime: 60_000,
+  })
+}
+
+/** Devise de l'installation, recopiée dans le store local (ticket, billetage, saisie). */
+export function useCurrencySync() {
+  const setCurrency = useCurrency((s) => s.setCurrency)
+  return useQuery({
+    queryKey: ['settings', 'currency'],
+    queryFn: async () => {
+      const c = await api.get<Currency>('/settings/currency')
+      setCurrency(c)
+      return c
+    },
+    staleTime: 5 * 60_000,
   })
 }
 

@@ -31,11 +31,6 @@ export function summarize(movements: CashMovement[]): SummaryRow[] {
   return ORDER.flatMap((t) => acc.get(t) ?? [])
 }
 
-/** Coupures FCFA (billets puis pièces). */
-export const DENOMINATIONS = [
-  '10000', '5000', '2000', '1000', '500', '250', '200', '100', '50', '25', '10', '5',
-] as const
-
 /** Total du billetage (coupure × nombre), exact. */
 export function countTotal(counts: Record<string, number>): string {
   return Object.entries(counts).reduce(

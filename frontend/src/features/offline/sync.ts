@@ -1,5 +1,6 @@
 import type { SyncOperation, SyncResult, SyncSnapshot } from '../../api/types'
 import { ApiError, api, isNetworkError } from '../../lib/api'
+import { useCurrency } from '../../stores/currency'
 import { applyResults, loadSnapshot, pendingFor, saveSnapshot } from './outbox'
 import type { OutboxItem } from './types'
 
@@ -117,6 +118,7 @@ export async function refreshSnapshot(
     })
     if (!res) return 'unchanged'
     await saveSnapshot(userId, depotId, res.etag ?? '', res.data)
+    if (res.data.currency) useCurrency.getState().setCurrency(res.data.currency)
     return 'updated'
   } catch (e) {
     if (isNetworkError(e)) return 'offline'
