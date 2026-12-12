@@ -1,3 +1,4 @@
+pub mod accounting_repo;
 pub mod audit_repo;
 pub mod cash_repo;
 pub mod catalog_repo;

@@ -845,6 +845,211 @@
         }
       }
     },
+    "/api/v1/accounting/accounts": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/accounts — Admin : plan de comptes.",
+        "operationId": "list_accounts",
+        "responses": {
+          "200": {
+            "description": "Plan de comptes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountView"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "POST /api/v1/accounting/accounts — Admin, audité.",
+        "operationId": "create_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Compte créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Numéro ou libellé invalide"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          },
+          "409": {
+            "description": "Numéro déjà existant"
+          }
+        }
+      }
+    },
+    "/api/v1/accounting/accounts/{account_number}": {
+      "delete": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "DELETE /api/v1/accounting/accounts/{account_number} — Admin, si jamais utilisé.",
+        "operationId": "delete_account",
+        "parameters": [
+          {
+            "name": "account_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Compte supprimé"
+          },
+          "404": {
+            "description": "Introuvable"
+          },
+          "409": {
+            "description": "Compte utilisé"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "PATCH /api/v1/accounting/accounts/{account_number} — Admin, audité.",
+        "operationId": "update_account",
+        "parameters": [
+          {
+            "name": "account_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Compte modifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Libellé invalide"
+          },
+          "404": {
+            "description": "Introuvable"
+          },
+          "409": {
+            "description": "Compte affecté : désactivation refusée"
+          }
+        }
+      }
+    },
+    "/api/v1/accounting/mappings": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/mappings — Admin : affectations effectives (défauts inclus).",
+        "operationId": "list_mappings",
+        "responses": {
+          "200": {
+            "description": "Affectations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MappingView"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "PUT /api/v1/accounting/mappings — Admin, audité ; `account_number` absent = défaut.",
+        "operationId": "set_mapping",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMapping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Affectation effective",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rôle, clé ou compte invalide"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
     "/api/v1/settings/currency": {
       "get": {
         "tags": [
@@ -4849,6 +5054,54 @@
   },
   "components": {
     "schemas": {
+      "AccountRole": {
+        "type": "string",
+        "description": "Rôle comptable : une affectation rôle (+ clé) → numéro de compte.",
+        "enum": [
+          "sales_goods",
+          "sales_services",
+          "purchases",
+          "stock_variation",
+          "stock",
+          "customers",
+          "suppliers",
+          "container_deposits",
+          "mobile_money",
+          "card",
+          "bank_transfer",
+          "other_refunds",
+          "cash_shortage",
+          "commissions",
+          "suspense",
+          "cash_register",
+          "treasury",
+          "expense_category"
+        ]
+      },
+      "AccountView": {
+        "type": "object",
+        "description": "Compte du plan comptable. `used` : visé par une affectation ou une écriture figée.",
+        "required": [
+          "number",
+          "label",
+          "is_active",
+          "used"
+        ],
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "used": {
+            "type": "boolean"
+          }
+        }
+      },
       "AdjustmentLine": {
         "type": "object",
         "required": [
@@ -5213,6 +5466,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreateAccount": {
+        "type": "object",
+        "required": [
+          "number",
+          "label"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "description": "2 à 12 chiffres."
+          },
+          "label": {
+            "type": "string"
+          }
+        }
       },
       "CreateBankAccount": {
         "type": "object",
@@ -6116,6 +6385,45 @@
         },
         "additionalProperties": false
       },
+      "MappingView": {
+        "type": "object",
+        "description": "Affectation effective d'un rôle (et de sa clé) à un compte.",
+        "required": [
+          "role",
+          "account_number",
+          "account_label",
+          "is_default"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/AccountRole"
+          },
+          "key_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "key_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Code du dépôt, nom du compte de trésorerie ou de la catégorie."
+          },
+          "account_number": {
+            "type": "string"
+          },
+          "account_label": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Vrai si aucune affectation explicite : compte par défaut."
+          }
+        }
+      },
       "OfflineSale": {
         "type": "object",
         "description": "Vente hors ligne : champs de `CreateSale` sans clé d'idempotence, avec le prix affiché.",
@@ -6564,6 +6872,32 @@
             "description": "Montants en chaînes (`\"0.25\"`), décroissants."
           }
         }
+      },
+      "SetMapping": {
+        "type": "object",
+        "description": "`account_number` absent ou `null` : retour au compte par défaut.",
+        "required": [
+          "role"
+        ],
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/AccountRole"
+          },
+          "key_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "account_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "Shortage": {
         "type": "object",

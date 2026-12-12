@@ -141,6 +141,19 @@ fn api_v1() -> Router<AppState> {
             get(handlers::commissions::rates),
         )
         .route(
+            "/accounting/accounts",
+            get(handlers::accounting::list_accounts).post(handlers::accounting::create_account),
+        )
+        .route(
+            "/accounting/accounts/{account_number}",
+            patch(handlers::accounting::update_account)
+                .delete(handlers::accounting::delete_account),
+        )
+        .route(
+            "/accounting/mappings",
+            get(handlers::accounting::list_mappings).put(handlers::accounting::set_mapping),
+        )
+        .route(
             "/settings/currency",
             get(handlers::settings::currency).put(handlers::settings::set_currency),
         )

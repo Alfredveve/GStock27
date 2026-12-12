@@ -1,0 +1,115 @@
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
+
+use crate::{
+    dto::accounting::{AccountView, CreateAccount, MappingView, SetMapping, UpdateAccount},
+    errors::AppResult,
+    extract::AppJson,
+    middleware::auth::AuthUser,
+    services::accounting_chart as svc,
+    state::AppState,
+};
+
+/// GET /api/v1/accounting/accounts — Admin : plan de comptes.
+#[utoipa::path(
+    get, path = "/accounting/accounts", tag = "accounting",
+    responses((status = 200, description = "Plan de comptes", body = Vec<AccountView>), (status = 403, description = "Admin uniquement"))
+)]
+pub async fn list_accounts(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> AppResult<Json<Vec<AccountView>>> {
+    svc::list_accounts(&state, &auth).await.map(Json)
+}
+
+/// POST /api/v1/accounting/accounts — Admin, audité.
+#[utoipa::path(
+    post, path = "/accounting/accounts", tag = "accounting", request_body = CreateAccount,
+    responses(
+        (status = 201, description = "Compte créé", body = AccountView),
+        (status = 400, description = "Numéro ou libellé invalide"),
+        (status = 403, description = "Admin uniquement"),
+        (status = 409, description = "Numéro déjà existant")
+    )
+)]
+pub async fn create_account(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppJson(req): AppJson<CreateAccount>,
+) -> AppResult<(StatusCode, Json<AccountView>)> {
+    let v = svc::create_account(&state, &auth, req).await?;
+    Ok((StatusCode::CREATED, Json(v)))
+}
+
+/// PATCH /api/v1/accounting/accounts/{account_number} — Admin, audité.
+#[utoipa::path(
+    patch, path = "/accounting/accounts/{account_number}", tag = "accounting",
+    params(("account_number" = String, Path)), request_body = UpdateAccount,
+    responses(
+        (status = 200, description = "Compte modifié", body = AccountView),
+        (status = 400, description = "Libellé invalide"),
+        (status = 404, description = "Introuvable"),
+        (status = 409, description = "Compte affecté : désactivation refusée")
+    )
+)]
+pub async fn update_account(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(account_number): Path<String>,
+    AppJson(req): AppJson<UpdateAccount>,
+) -> AppResult<Json<AccountView>> {
+    svc::update_account(&state, &auth, &account_number, req)
+        .await
+        .map(Json)
+}
+
+/// DELETE /api/v1/accounting/accounts/{account_number} — Admin, si jamais utilisé.
+#[utoipa::path(
+    delete, path = "/accounting/accounts/{account_number}", tag = "accounting",
+    params(("account_number" = String, Path)),
+    responses(
+        (status = 204, description = "Compte supprimé"),
+        (status = 404, description = "Introuvable"),
+        (status = 409, description = "Compte utilisé")
+    )
+)]
+pub async fn delete_account(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(account_number): Path<String>,
+) -> AppResult<StatusCode> {
+    svc::delete_account(&state, &auth, &account_number).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// GET /api/v1/accounting/mappings — Admin : affectations effectives (défauts inclus).
+#[utoipa::path(
+    get, path = "/accounting/mappings", tag = "accounting",
+    responses((status = 200, description = "Affectations", body = Vec<MappingView>), (status = 403, description = "Admin uniquement"))
+)]
+pub async fn list_mappings(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> AppResult<Json<Vec<MappingView>>> {
+    svc::list_mappings(&state, &auth).await.map(Json)
+}
+
+/// PUT /api/v1/accounting/mappings — Admin, audité ; `account_number` absent = défaut.
+#[utoipa::path(
+    put, path = "/accounting/mappings", tag = "accounting", request_body = SetMapping,
+    responses(
+        (status = 200, description = "Affectation effective", body = MappingView),
+        (status = 400, description = "Rôle, clé ou compte invalide"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn set_mapping(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppJson(req): AppJson<SetMapping>,
+) -> AppResult<Json<MappingView>> {
+    svc::set_mapping(&state, &auth, req).await.map(Json)
+}
