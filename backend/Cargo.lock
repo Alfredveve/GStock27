@@ -927,6 +927,7 @@ dependencies = [
  "axum",
  "chrono",
  "dotenvy",
+ "flate2",
  "http-body-util",
  "jsonwebtoken",
  "printpdf",

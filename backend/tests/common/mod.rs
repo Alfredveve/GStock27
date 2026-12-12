@@ -144,3 +144,47 @@ impl Ctx {
 pub fn id_of(v: &Value) -> R<Uuid> {
     Ok(v["id"].as_str().ok_or("id manquant")?.parse()?)
 }
+
+/// Texte brut d'un PDF : flux décompressés (Flate) puis concaténés, pour chercher une mention.
+pub fn pdf_text(pdf: &[u8]) -> String {
+    use std::io::Read;
+    let mut out = String::new();
+    let mut rest = pdf;
+    while let Some(start) = find(rest, b"stream") {
+        let mut body = &rest[start + 6..];
+        body = body.strip_prefix(b"\r").unwrap_or(body);
+        body = body.strip_prefix(b"\n").unwrap_or(body);
+        let Some(end) = find(body, b"endstream") else {
+            break;
+        };
+        let mut text = Vec::new();
+        let raw = if flate2::read::ZlibDecoder::new(&body[..end])
+            .read_to_end(&mut text)
+            .is_ok()
+        {
+            String::from_utf8_lossy(&text).into_owned()
+        } else {
+            String::from_utf8_lossy(&body[..end]).into_owned()
+        };
+        // Opérateurs texte : `(littéral) Tj` tel quel, `<hex> Tj` (caractères accentués,
+        // WinAnsi) décodé octet par octet.
+        for line in raw.lines() {
+            let op = line.trim_end_matches("Tj").trim();
+            if let Some(hex) = op.strip_prefix('<').and_then(|h| h.strip_suffix('>')) {
+                let bytes: Vec<u8> = (0..hex.len() / 2)
+                    .filter_map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
+                    .collect();
+                out.extend(bytes.iter().map(|&b| char::from(b)));
+            } else {
+                out.push_str(line);
+            }
+            out.push('\n');
+        }
+        rest = &body[end + 9..];
+    }
+    out
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}

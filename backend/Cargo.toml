@@ -27,6 +27,7 @@ utoipa = { version = "6.0.0", features = ["uuid", "chrono", "decimal", "preserve
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 [dev-dependencies]
+flate2 = "1.1.11"
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
 

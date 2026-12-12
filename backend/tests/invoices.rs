@@ -608,3 +608,144 @@ async fn invoice_and_credit_note_keep_issue_currency(db: PgPool) -> R {
     assert_eq!(cn["currency_label"], "GNF");
     Ok(())
 }
+
+/// PDF : la mention de devise est celle de l'émission (facture FCFA réimprimée après passage
+/// au GNF), les nouveaux documents (facture, avoir) portent la nouvelle devise.
+#[sqlx::test]
+async fn invoice_pdf_keeps_issue_currency(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (depot, pk, customer) = invoice_shop(&c, &admin).await?;
+    let sales = format!("/depots/{depot}/sales");
+    let invoice = |sale: Value| {
+        let c = &c;
+        let admin = admin.clone();
+        async move {
+            let (_, f) = c
+                .call(
+                    Method::POST,
+                    &format!("/sales/{}/invoice", id_of(&sale)?),
+                    &admin,
+                    Some(json!({})),
+                )
+                .await?;
+            R::<Value>::Ok(f)
+        }
+    };
+    let pdf_text = |path: String| {
+        let c = &c;
+        let admin = admin.clone();
+        async move {
+            let (st, _, body) = c.raw(&path, &admin).await?;
+            assert_eq!(st, StatusCode::OK);
+            R::<String>::Ok(common::pdf_text(&body))
+        }
+    };
+    let (_, s1) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale("vente-pdf-01", &pk, 1, Some(&customer), "cash", "650")),
+        )
+        .await?;
+    let f1 = invoice(s1).await?;
+    c.call(
+        Method::PUT,
+        "/settings/currency",
+        &admin,
+        Some(json!({
+            "code": "GNF", "label": "GNF", "decimals": 0, "denominations": ["20000", "1"]
+        })),
+    )
+    .await?;
+    let (_, s2) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale(
+                "vente-pdf-02",
+                &pk,
+                2,
+                Some(&customer),
+                "cash",
+                "1300",
+            )),
+        )
+        .await?;
+    let line = s2["lines"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let f2 = invoice(s2.clone()).await?;
+
+    let t1 = pdf_text(format!("/invoices/{}/pdf", id_of(&f1)?)).await?;
+    assert!(t1.contains("Montants en FCFA."), "facture 1");
+    assert!(!t1.contains("Montants en GNF."), "facture 1");
+    let t2 = pdf_text(format!("/invoices/{}/pdf", id_of(&f2)?)).await?;
+    assert!(t2.contains("Montants en GNF."), "facture 2");
+
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/returns", id_of(&s2)?),
+            &admin,
+            Some(json!({
+                "idempotency_key": "retour-pdf-01", "reason": "casse", "refund_method": "cash",
+                "lines": [{"sale_line_id": line, "quantity": 1}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    let av = r["credit_note_id"].as_str().ok_or("avoir")?;
+    let t3 = pdf_text(format!("/credit-notes/{av}/pdf")).await?;
+    assert!(t3.contains("Montants en GNF."), "avoir");
+    Ok(())
+}
+
+/// Dépôt D1, soda 650 (10 en stock), caisse ouverte, client C1.
+async fn invoice_shop(c: &Ctx, admin: &str) -> R<(uuid::Uuid, String, String)> {
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            admin,
+            Some(json!({"code": "D1", "name": "Central"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+    let (_, p) = c
+        .call(Method::POST, "/products", admin, Some(json!({
+            "sku": "SOD", "name": "Soda", "base_unit": {"name": "bouteille", "price_retail": "650"}
+        })))
+        .await?;
+    let pk = p["packagings"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/stock/adjustments"),
+        admin,
+        Some(json!({"idempotency_key": "stock-init-01", "reason": "init",
+                    "lines": [{"packaging_id": pk, "quantity": 10, "unit_cost": "400"}]})),
+    )
+    .await?;
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/cash-sessions"),
+        admin,
+        Some(json!({"opening_float": "0"})),
+    )
+    .await?;
+    let (_, cu) = c
+        .call(
+            Method::POST,
+            "/customers",
+            admin,
+            Some(json!({"code": "C1", "name": "Bar", "credit_limit": "10000"})),
+        )
+        .await?;
+    Ok((depot, pk, id_of(&cu)?.to_string()))
+}

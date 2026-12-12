@@ -133,3 +133,47 @@ async fn sales_and_stock_exports(db: PgPool) -> R {
     assert_eq!(st, StatusCode::FORBIDDEN, "Staff");
     Ok(())
 }
+
+/// Les exports PDF (ventes, stock) mentionnent la devise courante de l'installation.
+#[sqlx::test]
+async fn exports_mention_currency(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            &admin,
+            Some(json!({"code": "D1", "name": "Central"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+    let sales = format!("/depots/{depot}/reports/sales/export?format=pdf&group_by=day");
+    let stock = format!("/depots/{depot}/reports/stock/export?format=pdf");
+    for path in [&sales, &stock] {
+        let (st, _, body) = c.raw(path, &admin).await?;
+        assert_eq!(st, StatusCode::OK, "{path}");
+        assert!(
+            common::pdf_text(&body).contains("Montants en FCFA."),
+            "{path}"
+        );
+    }
+    let (st, _) = c
+        .call(
+            Method::PUT,
+            "/settings/currency",
+            &admin,
+            Some(json!({
+                "code": "GNF", "label": "GNF", "decimals": 0, "denominations": ["20000", "1"]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    for path in [&sales, &stock] {
+        let (_, _, body) = c.raw(path, &admin).await?;
+        let text = common::pdf_text(&body);
+        assert!(text.contains("Montants en GNF."), "{path}");
+        assert!(!text.contains("Montants en FCFA."), "{path}");
+    }
+    Ok(())
+}
