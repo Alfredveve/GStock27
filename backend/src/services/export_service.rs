@@ -726,10 +726,21 @@ fn footer(ops: &mut Vec<Op>, label: &str, page: usize, total: usize, page_w: f32
     );
 }
 
+/// Mention de la devise des montants (documents et exports).
+pub fn amounts_note(label: &str) -> String {
+    format!("Montants en {label}.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::str::FromStr;
+
+    #[test]
+    fn amounts_note_names_currency() {
+        assert_eq!(amounts_note("GNF"), "Montants en GNF.");
+        assert_eq!(amounts_note("FCFA"), "Montants en FCFA.");
+    }
 
     #[test]
     fn money_is_grouped_and_exact() {

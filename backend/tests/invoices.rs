@@ -466,3 +466,145 @@ async fn returns_on_invoiced_sales_issue_frozen_credit_notes(db: PgPool) -> R {
     );
     Ok(())
 }
+
+/// La devise est figée à l'émission : changer la devise de l'installation ne modifie ni la
+/// facture ni l'avoir déjà émis ; les nouveaux documents prennent la nouvelle devise.
+#[sqlx::test]
+async fn invoice_and_credit_note_keep_issue_currency(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            &admin,
+            Some(json!({"code": "D1", "name": "Central"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+    let (_, p) = c
+        .call(Method::POST, "/products", &admin, Some(json!({
+            "sku": "SOD", "name": "Soda", "base_unit": {"name": "bouteille", "price_retail": "650"}
+        })))
+        .await?;
+    let pk = p["packagings"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/stock/adjustments"),
+        &admin,
+        Some(json!({"idempotency_key": "stock-init-01", "reason": "init",
+                    "lines": [{"packaging_id": pk, "quantity": 10, "unit_cost": "400"}]})),
+    )
+    .await?;
+    c.call(
+        Method::POST,
+        &format!("/depots/{depot}/cash-sessions"),
+        &admin,
+        Some(json!({"opening_float": "0"})),
+    )
+    .await?;
+    let (_, cu) = c
+        .call(
+            Method::POST,
+            "/customers",
+            &admin,
+            Some(json!({"code": "C1", "name": "Bar", "credit_limit": "10000"})),
+        )
+        .await?;
+    let customer = id_of(&cu)?.to_string();
+    let sales = format!("/depots/{depot}/sales");
+    let (_, s1) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale(
+                "vente-cur-01",
+                &pk,
+                2,
+                Some(&customer),
+                "cash",
+                "1300",
+            )),
+        )
+        .await?;
+    let (st, f1) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/invoice", id_of(&s1)?),
+            &admin,
+            Some(json!({})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{f1}");
+    assert_eq!(f1["currency_code"], "XOF");
+    assert_eq!(f1["currency_label"], "FCFA");
+
+    let (st, _) = c
+        .call(
+            Method::PUT,
+            "/settings/currency",
+            &admin,
+            Some(json!({
+                "code": "GNF", "label": "GNF", "decimals": 0, "denominations": ["20000", "1"]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+
+    let (_, f1) = c
+        .call(
+            Method::GET,
+            &format!("/invoices/{}", id_of(&f1)?),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(f1["currency_label"], "FCFA");
+    let (_, s2) = c
+        .call(
+            Method::POST,
+            &sales,
+            &admin,
+            Some(sale("vente-cur-02", &pk, 1, Some(&customer), "cash", "650")),
+        )
+        .await?;
+    let (_, f2) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/invoice", id_of(&s2)?),
+            &admin,
+            Some(json!({})),
+        )
+        .await?;
+    assert_eq!(f2["currency_code"], "GNF");
+    assert_eq!(f2["currency_label"], "GNF");
+
+    // Avoir émis après le changement : devise courante (GNF) figée.
+    let line = s1["lines"][0]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let (st, r) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/returns", id_of(&s1)?),
+            &admin,
+            Some(json!({
+                "idempotency_key": "retour-cur-01", "reason": "casse", "refund_method": "cash",
+                "lines": [{"sale_line_id": line, "quantity": 1}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{r}");
+    let av = r["credit_note_id"].as_str().ok_or("avoir")?;
+    let (_, cn) = c
+        .call(Method::GET, &format!("/credit-notes/{av}"), &admin, None)
+        .await?;
+    assert_eq!(cn["currency_code"], "GNF");
+    assert_eq!(cn["currency_label"], "GNF");
+    Ok(())
+}

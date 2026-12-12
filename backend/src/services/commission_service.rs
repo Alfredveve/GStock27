@@ -24,7 +24,7 @@ use crate::{
         audit_repo::{self, AuditEntry},
         commission_repo as repo,
         idempotency_repo::{self, Claim},
-        user_repo,
+        settings_repo, user_repo,
     },
     services::cash_service,
     state::AppState,
@@ -56,10 +56,10 @@ pub fn commission(margin: Decimal, rate: Decimal) -> Decimal {
     (margin * rate / HUNDRED).normalize()
 }
 
-/// Partie entière (FCFA) d'un solde dû positif, sinon 0.
-pub fn payable_amount(due: Decimal) -> Decimal {
+/// Solde dû positif tronqué aux décimales de la devise, sinon 0.
+pub fn payable_amount(due: Decimal, decimals: u32) -> Decimal {
     if due > Decimal::ZERO {
-        due.floor()
+        due.trunc_with_scale(decimals).normalize()
     } else {
         Decimal::ZERO
     }
@@ -169,6 +169,7 @@ async fn rows(
     sellers.sort();
     sellers.dedup();
     let names = repo::user_names(conn, &sellers).await?;
+    let decimals = u32::from(settings_repo::currency(conn).await?.decimals.unsigned_abs());
     let current = repo::current_rates(conn, tz, &sellers).await?;
     let find = |v: &[(Uuid, Decimal)], s: Uuid| {
         v.iter()
@@ -197,7 +198,7 @@ async fn rows(
         if seller_id.is_none() && !has_activity && due.is_zero() && payout.is_none() {
             continue;
         }
-        let amount_payable = payable_amount(due);
+        let amount_payable = payable_amount(due, decimals);
         out.push(CommissionRow {
             seller_id: s,
             seller_name: names
@@ -428,8 +429,15 @@ mod tests {
         assert_eq!(commission(d("400"), d("10")), d("40"));
         assert_eq!(commission(d("333.3333"), d("7.5")), d("24.9999975"));
         assert_eq!(commission(d("-500"), d("10")), d("-50"));
-        assert_eq!(payable_amount(d("30.9")), d("30"));
-        assert_eq!(payable_amount(d("-3")), Decimal::ZERO);
+        assert_eq!(payable_amount(d("30.9"), 0), d("30"));
+        assert_eq!(payable_amount(d("-3"), 0), Decimal::ZERO);
+    }
+
+    #[test]
+    fn payable_amount_truncates_to_currency_decimals() {
+        assert_eq!(payable_amount(d("10.5789"), 2), d("10.57"));
+        assert_eq!(payable_amount(d("10.5789"), 0), d("10"));
+        assert_eq!(payable_amount(d("-3"), 2), Decimal::ZERO);
     }
 
     #[test]

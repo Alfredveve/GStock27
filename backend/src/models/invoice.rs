@@ -28,6 +28,9 @@ pub struct Invoice {
     pub change_due: Decimal,
     pub credit_total: Decimal,
     pub payments: Value,
+    /// Devise figée à l'émission.
+    pub currency_code: String,
+    pub currency_label: String,
     pub issued_by_name: String,
 }
 

@@ -21,14 +21,16 @@ pub struct NewCreditNote<'a> {
     pub reason: &'a str,
     pub refund_method: &'a str,
     pub total: Decimal,
+    pub currency_code: &'a str,
+    pub currency_label: &'a str,
 }
 
 pub async fn insert(conn: &mut PgConnection, c: NewCreditNote<'_>) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO credit_notes (depot_id, number, invoice_id, sale_return_id, customer_id, \
                 issued_by, seller, buyer, invoice_number, return_number, sale_number, reason, \
-                refund_method, total) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id",
+                refund_method, total, currency_code, currency_label) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id",
     )
     .bind(c.depot_id)
     .bind(c.number)
@@ -44,6 +46,8 @@ pub async fn insert(conn: &mut PgConnection, c: NewCreditNote<'_>) -> Result<Uui
     .bind(c.reason)
     .bind(c.refund_method)
     .bind(c.total)
+    .bind(c.currency_code)
+    .bind(c.currency_label)
     .fetch_one(conn)
     .await
 }
@@ -74,7 +78,7 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<CreditNote
     sqlx::query_as::<_, CreditNote>(
         "SELECT c.id, c.depot_id, c.number, c.invoice_id, c.sale_return_id, c.customer_id, \
                 c.issued_by, c.issued_at, c.seller, c.buyer, c.invoice_number, c.return_number, \
-                c.sale_number, c.reason, c.refund_method, c.total, u.full_name AS issued_by_name, sr.sale_id \
+                c.sale_number, c.reason, c.refund_method, c.total, c.currency_code, c.currency_label, u.full_name AS issued_by_name, sr.sale_id \
          FROM credit_notes c JOIN users u ON u.id = c.issued_by \
          JOIN sale_returns sr ON sr.id = c.sale_return_id WHERE c.id = $1",
     )
@@ -124,7 +128,7 @@ pub async fn list(db: &PgPool, f: CreditNoteFilter) -> Result<Vec<CreditNote>, s
     sqlx::query_as::<_, CreditNote>(
         "SELECT c.id, c.depot_id, c.number, c.invoice_id, c.sale_return_id, c.customer_id, \
                 c.issued_by, c.issued_at, c.seller, c.buyer, c.invoice_number, c.return_number, \
-                c.sale_number, c.reason, c.refund_method, c.total, u.full_name AS issued_by_name, sr.sale_id \
+                c.sale_number, c.reason, c.refund_method, c.total, c.currency_code, c.currency_label, u.full_name AS issued_by_name, sr.sale_id \
          FROM credit_notes c JOIN users u ON u.id = c.issued_by \
          JOIN sale_returns sr ON sr.id = c.sale_return_id \
          WHERE c.depot_id = $1 \

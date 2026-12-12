@@ -24,6 +24,9 @@ pub struct CreditNote {
     /// `cash` | `credit` | `other`.
     pub refund_method: String,
     pub total: Decimal,
+    /// Devise figée à l'émission.
+    pub currency_code: String,
+    pub currency_label: String,
     pub issued_by_name: String,
     pub sale_id: Uuid,
 }

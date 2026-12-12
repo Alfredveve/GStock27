@@ -18,7 +18,7 @@ use crate::{
     repositories::{
         audit_repo::{self, AuditEntry},
         credit_note_repo::{self as repo, CreditNoteFilter, NewCreditNote},
-        invoice_repo, sale_repo,
+        invoice_repo, sale_repo, settings_repo,
     },
     services::{
         export_service::{self, Cell, Column, DocHeader, ExportFormat, Table},
@@ -77,6 +77,7 @@ pub async fn issue_for_return(
         });
     }
 
+    let currency = settings_repo::currency(conn).await?;
     let period = Utc::now().year();
     let seq = sale_repo::next_number(conn, r.depot_id, "credit_note", period).await?;
     let number = format!(
@@ -100,6 +101,8 @@ pub async fn issue_for_return(
             reason: r.reason,
             refund_method: r.refund_method,
             total: r.total,
+            currency_code: &currency.code,
+            currency_label: &currency.label,
         },
     )
     .await?;
@@ -241,9 +244,10 @@ pub fn document(r: &CreditNoteResponse) -> Table {
         ]],
         notes: vec![
             format!("Motif du retour : {}", c.reason),
-            "Montants en FCFA. TVA non applicable. Montants remises déduites, au prorata de la \
-             facture."
-                .into(),
+            format!(
+                "{} TVA non applicable. Montants remises déduites, au prorata de la facture.",
+                export_service::amounts_note(&c.currency_label)
+            ),
             format!(
                 "Avoir sur la facture {} émis le {} par {}. Document figé.",
                 c.invoice_number,

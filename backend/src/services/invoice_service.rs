@@ -21,7 +21,7 @@ use crate::{
         audit_repo::{self, AuditEntry},
         credit_note_repo, customer_repo, depot_repo,
         invoice_repo::{self as repo, InvoiceFilter, NewInvoice},
-        sale_repo, sale_return_repo,
+        sale_repo, sale_return_repo, settings_repo,
     },
     services::{
         export_service::{self, Cell, Column, DocHeader, ExportFormat, Party, Table},
@@ -109,6 +109,7 @@ pub async fn issue(
         .map(|p| p.amount)
         .sum();
 
+    let currency = settings_repo::currency(&mut tx).await?;
     let period = Utc::now().year();
     let seq = sale_repo::next_number(&mut tx, depot_id, "invoice", period).await?;
     let number = format!("{}-F{period}-{seq:06}", depot.code);
@@ -142,6 +143,8 @@ pub async fn issue(
             paid_total: sale.paid_total,
             change_due: sale.change_due,
             credit_total,
+            currency_code: &currency.code,
+            currency_label: &currency.label,
             payments: Value::Array(
                 payments
                     .iter()
@@ -394,7 +397,10 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
         ]),
         summary,
         notes: vec![
-            "Montants en FCFA. TVA non applicable.".into(),
+            format!(
+                "{} TVA non applicable.",
+                export_service::amounts_note(&i.currency_label)
+            ),
             format!(
                 "Facture émise le {} par {}. Document figé : toute correction passe par un retour et son avoir.",
                 i.issued_at.format("%d/%m/%Y %H:%M UTC"),

@@ -161,7 +161,9 @@ pub async fn sales(
         rows,
         totals: Some(totals),
         summary: vec![],
-        notes: vec![],
+        notes: vec![export_service::amounts_note(
+            &crate::services::settings_service::get(state).await?.label,
+        )],
         portrait: false,
         header: None,
     };
@@ -234,7 +236,9 @@ pub async fn stock(
             Cell::Money(value),
         ]),
         summary: vec![],
-        notes: vec![],
+        notes: vec![export_service::amounts_note(
+            &crate::services::settings_service::get(state).await?.label,
+        )],
         portrait: false,
         header: None,
     };

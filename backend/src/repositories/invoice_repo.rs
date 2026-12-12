@@ -25,14 +25,16 @@ pub struct NewInvoice<'a> {
     pub change_due: Decimal,
     pub credit_total: Decimal,
     pub payments: Value,
+    pub currency_code: &'a str,
+    pub currency_label: &'a str,
 }
 
 pub async fn insert(conn: &mut PgConnection, i: NewInvoice<'_>) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO invoices (depot_id, number, sale_id, customer_id, issued_by, seller, buyer, \
                 sale_number, sale_date, price_type, subtotal, discount_total, total, \
-                deposit_total, paid_total, change_due, credit_total, payments) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) \
+                deposit_total, paid_total, change_due, credit_total, payments, currency_code, currency_label) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) \
          RETURNING id",
     )
     .bind(i.depot_id)
@@ -53,6 +55,8 @@ pub async fn insert(conn: &mut PgConnection, i: NewInvoice<'_>) -> Result<Uuid, 
     .bind(i.change_due)
     .bind(i.credit_total)
     .bind(i.payments)
+    .bind(i.currency_code)
+    .bind(i.currency_label)
     .fetch_one(conn)
     .await
 }
@@ -85,7 +89,7 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Invoice>, 
         "SELECT i.id, i.depot_id, i.number, i.sale_id, i.customer_id, i.issued_by, i.issued_at, \
                 i.seller, i.buyer, i.sale_number, i.sale_date, i.price_type, i.subtotal, \
                 i.discount_total, i.total, i.deposit_total, i.paid_total, i.change_due, \
-                i.credit_total, i.payments, u.full_name AS issued_by_name \
+                i.credit_total, i.payments, i.currency_code, i.currency_label, u.full_name AS issued_by_name \
          FROM invoices i JOIN users u ON u.id = i.issued_by WHERE i.id = $1",
     )
     .bind(id)
@@ -131,7 +135,7 @@ pub async fn list(db: &PgPool, f: InvoiceFilter) -> Result<Vec<Invoice>, sqlx::E
         "SELECT i.id, i.depot_id, i.number, i.sale_id, i.customer_id, i.issued_by, i.issued_at, \
                 i.seller, i.buyer, i.sale_number, i.sale_date, i.price_type, i.subtotal, \
                 i.discount_total, i.total, i.deposit_total, i.paid_total, i.change_due, \
-                i.credit_total, i.payments, u.full_name AS issued_by_name \
+                i.credit_total, i.payments, i.currency_code, i.currency_label, u.full_name AS issued_by_name \
          FROM invoices i JOIN users u ON u.id = i.issued_by \
          WHERE i.depot_id = $1 \
            AND ($2::timestamptz IS NULL OR i.issued_at >= $2) \
