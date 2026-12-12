@@ -935,3 +935,134 @@ export interface SyncSnapshot {
   stock: { product_id: string; quantity_base: number; balances: { packaging_id: string; quantity: number }[] }[]
   customers: { id: string; code: string; name: string; phone: string | null; containers: SyncQty[] }[]
 }
+
+/* Comptabilité SYSCOHADA (Admin) */
+export type JournalCode = 'VE' | 'AC' | 'CA' | 'BQ' | 'OD'
+export type AccountRole =
+  | 'sales_goods'
+  | 'sales_services'
+  | 'purchases'
+  | 'stock_variation'
+  | 'stock'
+  | 'customers'
+  | 'suppliers'
+  | 'container_deposits'
+  | 'mobile_money'
+  | 'card'
+  | 'bank_transfer'
+  | 'other_refunds'
+  | 'cash_shortage'
+  | 'commissions'
+  | 'suspense'
+  | 'cash_register'
+  | 'treasury'
+  | 'expense_category'
+
+export interface AccountingAccount {
+  number: string
+  label: string
+  is_active: boolean
+  /** Visé par une affectation ou une écriture figée : suppression impossible. */
+  used: boolean
+}
+
+export interface AccountMapping {
+  role: AccountRole
+  key_id: string | null
+  key_label: string | null
+  account_number: string
+  account_label: string
+  is_default: boolean
+}
+
+export interface AccountingLine {
+  account: string
+  account_label: string
+  auxiliary: string | null
+  label: string
+  debit: string
+  credit: string
+}
+
+export interface AccountingEntry {
+  journal: JournalCode
+  number: string | null
+  date: string
+  piece: string
+  label: string
+  source_type: string
+  source_id: string
+  depot_code: string
+  debit_total: string
+  credit_total: string
+  lines: AccountingLine[]
+}
+
+export interface AccountingJournal {
+  period: string
+  provisional: boolean
+  currency_label: string
+  entries: AccountingEntry[]
+}
+
+export interface AccountingPeriod {
+  period: string
+  status: 'open' | 'closed'
+  closed_at: string | null
+  closed_by_name: string | null
+  entry_count: number | null
+}
+
+export interface AccountingLedger {
+  account: string
+  account_label: string
+  auxiliary: string | null
+  opening: string
+  lines: {
+    date: string
+    journal: JournalCode
+    number: string | null
+    piece: string
+    label: string
+    auxiliary: string | null
+    debit: string
+    credit: string
+    balance: string
+  }[]
+  debit_total: string
+  credit_total: string
+  closing: string
+}
+
+export interface AccountingBalance {
+  rows: {
+    account: string
+    account_label: string
+    auxiliary: string | null
+    opening: string
+    debit: string
+    credit: string
+    closing: string
+  }[]
+  totals: { opening: string; debit: string; credit: string; closing: string }
+}
+
+export interface AccountingChecks {
+  period: string
+  cash_surpluses: {
+    cash_session_id: string
+    depot_code: string
+    user_name: string
+    closed_at: string
+    difference: string
+    closing_note: string | null
+  }[]
+  suspense_entries: AccountingEntry[]
+  offline_shortages: {
+    sale_id: string
+    sale_number: string
+    offline_ref: string | null
+    product_name: string
+    shortage_base: number
+  }[]
+}

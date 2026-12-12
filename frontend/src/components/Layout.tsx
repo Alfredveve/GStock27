@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import {
+  BookOpen,
   Boxes,
   ChevronDown,
   ChevronsUpDown,
@@ -82,7 +83,10 @@ function useNav(): NavItem[] {
         ] as NavItem[])
       : []),
     ...(admin
-      ? [{ to: '/admin', label: 'Administration', icon: Settings, end: false, group: 'manage' as const, badge: pending + requests }]
+      ? ([
+          { to: '/accounting', label: 'Comptabilité', icon: BookOpen, end: false, group: 'manage' },
+          { to: '/admin', label: 'Administration', icon: Settings, end: false, group: 'manage', badge: pending + requests },
+        ] as NavItem[])
       : []),
   ]
 }

@@ -12,6 +12,15 @@ import { useAuth } from '../stores/auth'
 import { useCurrency } from '../stores/currency'
 import type { RefundMethod, SaleReturn } from '../features/sales/returns'
 import type {
+  AccountingAccount,
+  AccountingBalance,
+  AccountingChecks,
+  AccountingJournal,
+  AccountingLedger,
+  AccountingPeriod,
+  AccountMapping,
+  AccountRole,
+  JournalCode,
   Currency,
   CashSession,
   CashSessionRow,
@@ -1641,3 +1650,141 @@ export function useExpenseSummary(depotId: string | null) {
     enabled: !!depotId,
   })
 }
+
+/* ---------- Comptabilité (Admin) ---------- */
+
+export interface JournalFilter {
+  period: string
+  journal?: JournalCode
+  depotId?: string
+}
+
+export interface LedgerFilter {
+  account: string
+  auxiliary?: string
+  fromPeriod: string
+  toPeriod: string
+}
+
+export interface BalanceFilter {
+  fromPeriod: string
+  toPeriod: string
+  auxiliaries: boolean
+}
+
+const journalQuery = (f: JournalFilter) => ({ period: f.period, journal: f.journal, depot_id: f.depotId })
+const ledgerQuery = (f: LedgerFilter) => ({
+  account: f.account.trim(),
+  auxiliary: f.auxiliary?.trim() || undefined,
+  from_period: f.fromPeriod,
+  to_period: f.toPeriod,
+})
+const balanceQuery = (f: BalanceFilter) => ({
+  from_period: f.fromPeriod,
+  to_period: f.toPeriod,
+  auxiliaries: f.auxiliaries ? 'true' : undefined,
+})
+
+export function useAccountingPeriods() {
+  return useQuery({
+    queryKey: ['accounting', 'periods'],
+    queryFn: () => api.get<AccountingPeriod[]>('/accounting/periods'),
+  })
+}
+
+export function useJournal(f: JournalFilter) {
+  return useQuery({
+    queryKey: ['accounting', 'journal', f],
+    queryFn: () => api.get<AccountingJournal>('/accounting/journal', journalQuery(f)),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useLedger(f: LedgerFilter) {
+  return useQuery({
+    queryKey: ['accounting', 'ledger', f],
+    queryFn: () => api.get<AccountingLedger>('/accounting/ledger', ledgerQuery(f)),
+    enabled: /^[0-9]{2,12}$/.test(f.account.trim()) && f.fromPeriod <= f.toPeriod,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useBalance(f: BalanceFilter) {
+  return useQuery({
+    queryKey: ['accounting', 'balance', f],
+    queryFn: () => api.get<AccountingBalance>('/accounting/balance', balanceQuery(f)),
+    enabled: f.fromPeriod <= f.toPeriod,
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useAccountingChecks(period: string | null) {
+  return useQuery({
+    queryKey: ['accounting', 'checks', period],
+    queryFn: () => api.get<AccountingChecks>('/accounting/checks', { period: period ?? undefined }),
+    enabled: !!period,
+  })
+}
+
+export function useAccounts() {
+  return useQuery({
+    queryKey: ['accounting', 'accounts'],
+    queryFn: () => api.get<AccountingAccount[]>('/accounting/accounts'),
+  })
+}
+
+export function useMappings() {
+  return useQuery({
+    queryKey: ['accounting', 'mappings'],
+    queryFn: () => api.get<AccountMapping[]>('/accounting/mappings'),
+  })
+}
+
+/** Toute écriture de paramétrage ou clôture : brouillards, balances et périodes à relire. */
+function invalidateAccounting(qc: ReturnType<typeof useQueryClient>) {
+  qc.invalidateQueries({ queryKey: ['accounting'] })
+}
+
+export function useClosePeriodMutation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (period: string) => api.post<AccountingPeriod>(`/accounting/periods/${period}/close`),
+    onSuccess: () => invalidateAccounting(qc),
+  })
+}
+
+export function useSetMapping() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { role: AccountRole; key_id: string | null; account_number: string | null }) =>
+      api.put<AccountMapping>('/accounting/mappings', body),
+    onSuccess: () => invalidateAccounting(qc),
+  })
+}
+
+export function useAccountMutations() {
+  const qc = useQueryClient()
+  const onSuccess = () => invalidateAccounting(qc)
+  return {
+    create: useMutation({
+      mutationFn: (body: { number: string; label: string }) => api.post<AccountingAccount>('/accounting/accounts', body),
+      onSuccess,
+    }),
+    update: useMutation({
+      mutationFn: ({ number, ...body }: { number: string; label?: string; is_active?: boolean }) =>
+        api.patch<AccountingAccount>(`/accounting/accounts/${number}`, body),
+      onSuccess,
+    }),
+    remove: useMutation({
+      mutationFn: (number: string) => api.delete<void>(`/accounting/accounts/${number}`),
+      onSuccess,
+    }),
+  }
+}
+
+export const downloadJournal = (f: JournalFilter, format: 'csv' | 'xlsx') =>
+  api.download('/accounting/journal/export', { ...journalQuery(f), format })
+export const downloadLedger = (f: LedgerFilter, format: 'xlsx' | 'pdf') =>
+  api.download('/accounting/ledger/export', { ...ledgerQuery(f), format })
+export const downloadBalance = (f: BalanceFilter, format: 'xlsx' | 'pdf') =>
+  api.download('/accounting/balance/export', { ...balanceQuery(f), format })
