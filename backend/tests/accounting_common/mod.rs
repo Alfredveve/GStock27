@@ -225,3 +225,52 @@ pub fn entries_by_type(journal: &Value, source_type: &str) -> Vec<(String, Strin
         })
         .unwrap_or_default()
 }
+
+/// Décale d'un mois en arrière toute l'activité enregistrée (horodatages des tables sources).
+/// Les journaux en ajout seul ont leurs déclencheurs suspendus le temps de la mise à jour ;
+/// `invoices` / `credit_notes` (immuables) ne sont pas touchées.
+pub async fn shift_to_previous_month(db: &sqlx::PgPool) -> R {
+    const SHIFTS: [(&str, &[&str]); 13] = [
+        ("sales", &["created_at", "cancelled_at"]),
+        ("sale_payments", &["created_at"]),
+        ("sale_returns", &["created_at"]),
+        ("purchases", &["created_at"]),
+        ("supplier_ledger", &["created_at"]),
+        ("customer_ledger", &["created_at"]),
+        ("cash_sessions", &["opened_at", "closed_at"]),
+        ("cash_movements", &["created_at"]),
+        ("treasury_movements", &["created_at"]),
+        ("stock_movements", &["created_at"]),
+        ("expenses", &["created_at", "cancelled_at"]),
+        ("commission_payouts", &["created_at"]),
+        ("container_movements", &["created_at"]),
+    ];
+    let mut tx = db.begin().await?;
+    for (table, cols) in SHIFTS {
+        let sets: Vec<String> = cols
+            .iter()
+            .map(|c| format!("{c} = {c} - interval '1 month'"))
+            .collect();
+        for sql in [
+            format!("ALTER TABLE {table} DISABLE TRIGGER USER"),
+            format!("UPDATE {table} SET {}", sets.join(", ")),
+            format!("ALTER TABLE {table} ENABLE TRIGGER USER"),
+        ] {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Mois `offset` (0 = courant) au format AAAA-MM, en UTC.
+pub async fn month(db: &sqlx::PgPool, offset: i32) -> R<String> {
+    Ok(sqlx::query_scalar(
+        "SELECT to_char(date_trunc('month', now() AT TIME ZONE 'UTC') + make_interval(months => $1), 'YYYY-MM')",
+    )
+    .bind(offset)
+    .fetch_one(db)
+    .await?)
+}

@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -127,4 +127,16 @@ impl From<DraftEntry> for EntryView {
                 .collect(),
         }
     }
+}
+
+/// Période comptable mensuelle (`status` = `open` | `closed`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PeriodView {
+    /// `AAAA-MM`.
+    pub period: String,
+    pub status: String,
+    pub closed_at: Option<DateTime<Utc>>,
+    pub closed_by_name: Option<String>,
+    /// Nombre d'écritures figées (`null` si ouverte).
+    pub entry_count: Option<i32>,
 }

@@ -1106,6 +1106,75 @@
         }
       }
     },
+    "/api/v1/accounting/periods": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/periods — Admin : mois de la première opération au mois courant.",
+        "operationId": "periods",
+        "responses": {
+          "200": {
+            "description": "Périodes, de la plus récente à la plus ancienne",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PeriodView"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
+    "/api/v1/accounting/periods/{period}/close": {
+      "post": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "POST /api/v1/accounting/periods/{period}/close — Admin, auditée : fige et numérote le mois.",
+        "operationId": "close_period",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "path",
+            "description": "AAAA-MM",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Mois clos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Format invalide, mois courant ou futur"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          },
+          "409": {
+            "description": "Déjà clos, mois précédent ouvert ou écriture déséquilibrée"
+          }
+        }
+      }
+    },
     "/api/v1/settings/currency": {
       "get": {
         "tags": [
@@ -6796,6 +6865,44 @@
           "bank_transfer",
           "credit"
         ]
+      },
+      "PeriodView": {
+        "type": "object",
+        "description": "Période comptable mensuelle (`status` = `open` | `closed`).",
+        "required": [
+          "period",
+          "status"
+        ],
+        "properties": {
+          "period": {
+            "type": "string",
+            "description": "`AAAA-MM`."
+          },
+          "status": {
+            "type": "string"
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closed_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entry_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Nombre d'écritures figées (`null` si ouverte)."
+          }
+        }
       },
       "PriceType": {
         "type": "string",

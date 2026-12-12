@@ -162,6 +162,12 @@ impl Journal {
             Self::Od => "OD",
         }
     }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::Ve, Self::Ac, Self::Ca, Self::Bq, Self::Od]
+            .into_iter()
+            .find(|j| j.as_str() == s)
+    }
 }
 
 /// Ligne d'écriture du brouillard : exactement un montant > 0.
@@ -311,4 +317,40 @@ pub struct ExpenseSource {
     pub created_date: NaiveDate,
     pub cancelled_at: Option<DateTime<Utc>>,
     pub cancelled_date: Option<NaiveDate>,
+}
+
+/// Période close (lue avec le nom de l'auteur de la clôture).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ClosedPeriod {
+    pub period: NaiveDate,
+    pub closed_at: DateTime<Utc>,
+    pub closed_by_name: Option<String>,
+    pub entry_count: i32,
+}
+
+/// Écriture figée.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FrozenEntry {
+    pub id: Uuid,
+    pub journal: String,
+    pub number: String,
+    pub entry_date: NaiveDate,
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub piece: String,
+    pub label: String,
+    pub source_type: String,
+    pub source_id: String,
+}
+
+/// Ligne d'écriture figée.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FrozenLine {
+    pub entry_id: Uuid,
+    pub account_number: String,
+    pub account_label: String,
+    pub auxiliary: Option<String>,
+    pub label: String,
+    pub debit: Decimal,
+    pub credit: Decimal,
 }

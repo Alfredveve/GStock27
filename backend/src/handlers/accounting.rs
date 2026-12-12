@@ -6,13 +6,13 @@ use axum::{
 
 use crate::{
     dto::accounting::{
-        AccountView, CreateAccount, JournalParams, JournalView, MappingView, SetMapping,
-        UpdateAccount,
+        AccountView, CreateAccount, JournalParams, JournalView, MappingView, PeriodView,
+        SetMapping, UpdateAccount,
     },
     errors::AppResult,
     extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    services::{accounting_chart as svc, accounting_service},
+    services::{accounting_chart as svc, accounting_close_service, accounting_service},
     state::AppState,
 };
 
@@ -134,4 +134,41 @@ pub async fn journal(
     accounting_service::journal(&state, &auth, params)
         .await
         .map(Json)
+}
+
+/// GET /api/v1/accounting/periods — Admin : mois de la première opération au mois courant.
+#[utoipa::path(
+    get, path = "/accounting/periods", tag = "accounting",
+    responses(
+        (status = 200, description = "Périodes, de la plus récente à la plus ancienne", body = Vec<PeriodView>),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn periods(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> AppResult<Json<Vec<PeriodView>>> {
+    accounting_close_service::periods(&state, &auth)
+        .await
+        .map(Json)
+}
+
+/// POST /api/v1/accounting/periods/{period}/close — Admin, auditée : fige et numérote le mois.
+#[utoipa::path(
+    post, path = "/accounting/periods/{period}/close", tag = "accounting",
+    params(("period" = String, Path, description = "AAAA-MM", example = "2026-11")),
+    responses(
+        (status = 201, description = "Mois clos", body = PeriodView),
+        (status = 400, description = "Format invalide, mois courant ou futur"),
+        (status = 403, description = "Admin uniquement"),
+        (status = 409, description = "Déjà clos, mois précédent ouvert ou écriture déséquilibrée")
+    )
+)]
+pub async fn close_period(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(period): Path<String>,
+) -> AppResult<(StatusCode, Json<PeriodView>)> {
+    let v = accounting_close_service::close(&state, &auth, &period).await?;
+    Ok((StatusCode::CREATED, Json(v)))
 }

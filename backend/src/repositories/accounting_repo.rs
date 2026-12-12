@@ -1,14 +1,14 @@
 //! Plan de comptes, affectations et rangs (dépôts, comptes bancaires) de la comptabilité.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::dto::accounting::AccountView;
 use crate::models::accounting::{
-    ExpenseSource, FlowSource, PurchaseSource, ReturnSource, SaleSource, ShortageSource,
-    TreasurySource,
+    ClosedPeriod, ExpenseSource, FlowSource, FrozenEntry, FrozenLine, PurchaseSource, ReturnSource,
+    SaleSource, ShortageSource, TreasurySource,
 };
 
 pub async fn list_accounts(conn: &mut PgConnection) -> Result<Vec<AccountView>, sqlx::Error> {
@@ -503,4 +503,192 @@ pub async fn stock_variation_in_period(
     .bind(end)
     .fetch_all(conn)
     .await
+}
+
+// ─── Périodes et écritures figées ──────────────────────────────────────────────────────────
+
+/// Premier mois (fuseau métier) où une opération comptabilisable a été enregistrée.
+pub async fn first_activity_month(
+    conn: &mut PgConnection,
+    tz: &str,
+) -> Result<Option<NaiveDate>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT date_trunc('month', LEAST( \
+                (SELECT MIN(created_at) FROM sales), \
+                (SELECT MIN(created_at) FROM purchases), \
+                (SELECT MIN(created_at) FROM treasury_movements), \
+                (SELECT MIN(created_at) FROM cash_movements), \
+                (SELECT MIN(created_at) FROM stock_movements), \
+                (SELECT MIN(created_at) FROM customer_ledger), \
+                (SELECT MIN(created_at) FROM supplier_ledger), \
+                (SELECT MIN(created_at) FROM expenses), \
+                (SELECT MIN(created_at) FROM commission_payouts) \
+         ) AT TIME ZONE $1)::date",
+    )
+    .bind(tz)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn closed_periods(conn: &mut PgConnection) -> Result<Vec<ClosedPeriod>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT p.period, p.closed_at, u.full_name AS closed_by_name, p.entry_count \
+         FROM accounting_periods p LEFT JOIN users u ON u.id = p.closed_by \
+         ORDER BY p.period DESC",
+    )
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn is_closed(conn: &mut PgConnection, first: NaiveDate) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounting_periods WHERE period = $1)")
+        .bind(first)
+        .fetch_one(conn)
+        .await
+}
+
+/// Dernier numéro d'ordre attribué dans un journal pour une année (0 si aucun).
+pub async fn max_seq(
+    conn: &mut PgConnection,
+    journal: &str,
+    year: i32,
+) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(MAX(seq), 0) FROM journal_entries WHERE journal = $1 AND year = $2",
+    )
+    .bind(journal)
+    .bind(year)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn insert_period(
+    conn: &mut PgConnection,
+    first: NaiveDate,
+    closed_by: Uuid,
+    entry_count: i32,
+    debit_total: Decimal,
+) -> Result<DateTime<Utc>, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO accounting_periods (period, closed_at, closed_by, entry_count, debit_total) \
+         VALUES ($1, now(), $2, $3, $4) RETURNING closed_at",
+    )
+    .bind(first)
+    .bind(closed_by)
+    .bind(entry_count)
+    .bind(debit_total)
+    .fetch_one(conn)
+    .await
+}
+
+pub struct NewJournalEntry<'a> {
+    pub id: Uuid,
+    pub period: NaiveDate,
+    pub journal: &'a str,
+    pub year: i32,
+    pub seq: i32,
+    pub number: &'a str,
+    pub entry_date: NaiveDate,
+    pub posted_at: DateTime<Utc>,
+    pub depot_id: Uuid,
+    pub depot_code: &'a str,
+    pub piece: &'a str,
+    pub label: &'a str,
+    pub source_type: &'a str,
+    pub source_id: &'a str,
+}
+
+pub async fn insert_entry(
+    conn: &mut PgConnection,
+    e: NewJournalEntry<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO journal_entries (id, period, journal, year, seq, number, entry_date, posted_at, \
+                                      depot_id, depot_code, piece, label, source_type, source_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+    )
+    .bind(e.id)
+    .bind(e.period)
+    .bind(e.journal)
+    .bind(e.year)
+    .bind(e.seq)
+    .bind(e.number)
+    .bind(e.entry_date)
+    .bind(e.posted_at)
+    .bind(e.depot_id)
+    .bind(e.depot_code)
+    .bind(e.piece)
+    .bind(e.label)
+    .bind(e.source_type)
+    .bind(e.source_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn insert_line(
+    conn: &mut PgConnection,
+    entry_id: Uuid,
+    line_no: i32,
+    account_number: &str,
+    account_label: &str,
+    auxiliary: Option<&str>,
+    label: &str,
+    debit: Decimal,
+    credit: Decimal,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO journal_lines (entry_id, line_no, account_number, account_label, auxiliary, \
+                                    label, debit, credit) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(entry_id)
+    .bind(line_no)
+    .bind(account_number)
+    .bind(account_label)
+    .bind(auxiliary)
+    .bind(label)
+    .bind(debit)
+    .bind(credit)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Écritures figées d'un mois, dans l'ordre chronologique du brouillard d'origine.
+pub async fn frozen_entries(
+    conn: &mut PgConnection,
+    first: NaiveDate,
+) -> Result<Vec<FrozenEntry>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, journal, number, entry_date, depot_id, depot_code, piece, label, source_type, \
+                source_id \
+         FROM journal_entries WHERE period = $1 \
+         ORDER BY posted_at, journal, source_type, source_id",
+    )
+    .bind(first)
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn frozen_lines(
+    conn: &mut PgConnection,
+    first: NaiveDate,
+) -> Result<Vec<FrozenLine>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT l.entry_id, l.account_number, l.account_label, l.auxiliary, l.label, l.debit, l.credit \
+         FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id \
+         WHERE e.period = $1 ORDER BY l.entry_id, l.line_no",
+    )
+    .bind(first)
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn user_name(conn: &mut PgConnection, id: Uuid) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT full_name FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(conn)
+        .await
 }

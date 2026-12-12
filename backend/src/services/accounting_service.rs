@@ -8,7 +8,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::{
-    dto::accounting::{EntryView, JournalParams, JournalView},
+    dto::accounting::{JournalParams, JournalView},
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::accounting::{
@@ -16,7 +16,10 @@ use crate::{
     },
     models::user::Role,
     repositories::{accounting_repo as repo, commission_repo, settings_repo},
-    services::accounting_chart::{AccountRef, Chart},
+    services::{
+        accounting_chart::{AccountRef, Chart},
+        accounting_close_service,
+    },
     state::AppState,
 };
 
@@ -703,16 +706,17 @@ pub async fn journal(
     let mut conn = state.db.acquire().await?;
     let first = resolve_period(&mut conn, tz, params.period.as_deref()).await?;
     let currency = settings_repo::currency(&mut conn).await?;
-    let entries = draft(&mut conn, tz, first)
-        .await?
+    let (provisional, entries) =
+        accounting_close_service::entries_with_depot(&mut conn, tz, first).await?;
+    let entries = entries
         .into_iter()
-        .filter(|e| params.journal.is_none_or(|j| e.journal == j))
-        .filter(|e| params.depot_id.is_none_or(|d| e.depot_id == d))
-        .map(EntryView::from)
+        .filter(|(_, e)| params.journal.is_none_or(|j| e.journal == j))
+        .filter(|(d, _)| params.depot_id.is_none_or(|x| *d == x))
+        .map(|(_, e)| e)
         .collect();
     Ok(JournalView {
         period: first.format("%Y-%m").to_string(),
-        provisional: true,
+        provisional,
         currency_label: currency.label,
         entries,
     })
