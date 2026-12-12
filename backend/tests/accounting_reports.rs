@@ -4,7 +4,7 @@ mod common;
 
 use accounting_common::{depot_setup, month, open_session, sell, shift_to_previous_month, shop};
 use axum::http::{Method, StatusCode};
-use common::{Ctx, R, id_of};
+use common::{Ctx, R, id_of, pdf_text};
 use gstock27_backend::models::user::Role;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -219,5 +219,125 @@ async fn checks_list_surplus_and_suspense(db: PgPool) -> R {
             .is_some_and(|ls| ls.iter().any(|l| l["account"] == "471"))
     }));
     assert_eq!(k["offline_shortages"].as_array().map(Vec::len), Some(0));
+    Ok(())
+}
+
+#[sqlx::test]
+async fn journal_csv_format(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let sh = shop(&c, &admin).await?;
+    sell(
+        &c,
+        &admin,
+        sh.depot,
+        "vente-0001",
+        None,
+        &[(&sh.soda_pk, 2)],
+        &[("cash", "1500")],
+    )
+    .await?;
+    let (s, headers, body) = c
+        .raw("/accounting/journal/export?format=csv", &admin)
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let period = month(&c.db, 0).await?;
+    assert_eq!(
+        headers
+            .get("content-disposition")
+            .and_then(|v| v.to_str().ok()),
+        Some(format!("attachment; filename=\"journal-{period}.csv\"").as_str())
+    );
+    assert_eq!(
+        headers.get("cache-control").and_then(|v| v.to_str().ok()),
+        Some("no-store")
+    );
+    assert!(body.starts_with(&[0xEF, 0xBB, 0xBF]), "BOM");
+    let text = String::from_utf8(body[3..].to_vec())?;
+    let mut lines = text.lines();
+    assert_eq!(
+        lines.next(),
+        Some("journal;numero;date;compte;auxiliaire;libelle;piece;debit;credit;depot")
+    );
+    let sale = text
+        .lines()
+        .map(|l| l.split(';').collect::<Vec<_>>())
+        .find(|f| f.len() == 10 && f[3] == "701")
+        .ok_or("ligne 701")?;
+    assert_eq!(sale[0], "VE");
+    assert_eq!(sale[1], "", "brouillard : pas de numéro");
+    assert_eq!(sale[4], "");
+    assert!(sale[5].starts_with("Vente "), "{sale:?}");
+    assert_eq!((sale[7], sale[8], sale[9]), ("0", "1300", "D1"));
+    // Excel : archive ZIP.
+    let (s, _, body) = c
+        .raw("/accounting/journal/export?format=xlsx", &admin)
+        .await?;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.starts_with(b"PK"));
+    let (s, _, _) = c
+        .raw("/accounting/journal/export?format=pdf", &admin)
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn balance_pdf_and_xlsx(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, sup) = c.user("sup", Role::Superuser).await?;
+    let sh = shop(&c, &admin).await?;
+    sell(
+        &c,
+        &admin,
+        sh.depot,
+        "vente-0001",
+        None,
+        &[(&sh.soda_pk, 2)],
+        &[("cash", "1500")],
+    )
+    .await?;
+    let (s, headers, body) = c
+        .raw("/accounting/balance/export?format=pdf", &admin)
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(
+        headers.get("content-type").and_then(|v| v.to_str().ok()),
+        Some("application/pdf")
+    );
+    let text = pdf_text(&body);
+    assert!(text.contains("Montants en FCFA."), "{text}");
+    assert!(text.contains("Provisoire"), "{text}");
+    let (s, _, body) = c
+        .raw("/accounting/balance/export?format=xlsx", &admin)
+        .await?;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.starts_with(b"PK"));
+    let (s, _, _) = c
+        .raw("/accounting/balance/export?format=csv", &admin)
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (s, headers, body) = c
+        .raw(
+            "/accounting/ledger/export?format=pdf&account=411&auxiliary=COMPTOIR",
+            &admin,
+        )
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    assert!(
+        headers
+            .get("content-disposition")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|d| d.contains("ledger-411")),
+        "{headers:?}"
+    );
+    assert!(pdf_text(&body).contains("Grand livre"));
+    let (s, _, _) = c
+        .raw("/accounting/ledger/export?format=xlsx", &admin)
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "compte requis");
+    let (s, _, _) = c.raw("/accounting/balance/export?format=pdf", &sup).await?;
+    assert_eq!(s, StatusCode::FORBIDDEN);
     Ok(())
 }

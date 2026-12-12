@@ -1333,6 +1333,187 @@
         }
       }
     },
+    "/api/v1/accounting/journal/export": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/journal/export — Admin : journal du mois en CSV ou Excel.",
+        "operationId": "export_journal",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JournalExportFormat"
+            },
+            "example": "csv"
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "journal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Journal"
+            },
+            "example": "VE"
+          },
+          {
+            "name": "depot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pièce jointe CSV (UTF-8 avec BOM, `;`) ou XLSX"
+          },
+          "400": {
+            "description": "Format ou période invalide"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
+    "/api/v1/accounting/ledger/export": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/ledger/export — Admin : grand livre en Excel ou PDF.",
+        "operationId": "export_ledger",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportFormatParam"
+            },
+            "example": "xlsx"
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "411"
+          },
+          {
+            "name": "auxiliary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "to_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pièce jointe XLSX ou PDF"
+          },
+          "400": {
+            "description": "Format, compte ou période invalide"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
+    "/api/v1/accounting/balance/export": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/balance/export — Admin : balance en Excel ou PDF.",
+        "operationId": "export_balance",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ExportFormatParam"
+            },
+            "example": "xlsx"
+          },
+          {
+            "name": "from_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "to_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "auxiliaries",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pièce jointe XLSX ou PDF"
+          },
+          "400": {
+            "description": "Format ou période invalide"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
     "/api/v1/settings/currency": {
       "get": {
         "tags": [
@@ -6815,6 +6996,14 @@
           "CA",
           "BQ",
           "OD"
+        ]
+      },
+      "JournalExportFormat": {
+        "type": "string",
+        "description": "Format d'export du journal.",
+        "enum": [
+          "csv",
+          "xlsx"
         ]
       },
       "JournalView": {

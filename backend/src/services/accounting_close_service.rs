@@ -313,7 +313,7 @@ pub async fn close(state: &AppState, auth: &AuthUser, period: &str) -> AppResult
 // ─── Grand livre, balance, points à vérifier ────────────────────────────────────────────────
 
 /// Plage `[from, to]` de mois (défaut : mois courant) ; mois futur ou `from > to` refusés.
-async fn resolve_range(
+pub async fn resolve_range(
     conn: &mut PgConnection,
     tz: &str,
     from: Option<&str>,
@@ -327,6 +327,16 @@ async fn resolve_range(
         ));
     }
     Ok((from, to))
+}
+
+/// Vrai si un mois de `[from, to]` n'est pas clos (écritures provisoires).
+pub async fn any_open(conn: &mut PgConnection, from: NaiveDate, to: NaiveDate) -> AppResult<bool> {
+    for m in months(from, to) {
+        if !repo::is_closed(conn, m).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Mois de `from` à `to` inclus, dans l'ordre chronologique.

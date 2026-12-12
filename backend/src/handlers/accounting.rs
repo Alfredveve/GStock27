@@ -2,18 +2,23 @@ use axum::{
     Json,
     extract::{Path, State},
     http::StatusCode,
+    response::IntoResponse,
 };
 
 use crate::{
     dto::accounting::{
-        AccountView, BalanceParams, BalanceView, ChecksParams, ChecksView, CreateAccount,
-        JournalParams, JournalView, LedgerParams, LedgerView, MappingView, PeriodView, SetMapping,
-        UpdateAccount,
+        AccountView, BalanceExportParams, BalanceParams, BalanceView, ChecksParams, ChecksView,
+        CreateAccount, JournalExportParams, JournalParams, JournalView, LedgerExportParams,
+        LedgerParams, LedgerView, MappingView, PeriodView, SetMapping, UpdateAccount,
     },
     errors::AppResult,
     extract::{AppJson, AppQuery},
+    handlers::reports::attachment,
     middleware::auth::AuthUser,
-    services::{accounting_chart as svc, accounting_close_service, accounting_service},
+    services::{
+        accounting_chart as svc, accounting_close_service, accounting_export_service,
+        accounting_service,
+    },
     state::AppState,
 };
 
@@ -229,4 +234,61 @@ pub async fn checks(
     accounting_close_service::checks(&state, &auth, params)
         .await
         .map(Json)
+}
+
+/// GET /api/v1/accounting/journal/export — Admin : journal du mois en CSV ou Excel.
+#[utoipa::path(
+    get, path = "/accounting/journal/export", tag = "accounting", params(JournalExportParams),
+    responses(
+        (status = 200, description = "Pièce jointe CSV (UTF-8 avec BOM, `;`) ou XLSX"),
+        (status = 400, description = "Format ou période invalide"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn export_journal(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(params): AppQuery<JournalExportParams>,
+) -> AppResult<impl IntoResponse> {
+    accounting_export_service::journal(&state, &auth, params)
+        .await
+        .map(attachment)
+}
+
+/// GET /api/v1/accounting/ledger/export — Admin : grand livre en Excel ou PDF.
+#[utoipa::path(
+    get, path = "/accounting/ledger/export", tag = "accounting", params(LedgerExportParams),
+    responses(
+        (status = 200, description = "Pièce jointe XLSX ou PDF"),
+        (status = 400, description = "Format, compte ou période invalide"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn export_ledger(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(params): AppQuery<LedgerExportParams>,
+) -> AppResult<impl IntoResponse> {
+    accounting_export_service::ledger(&state, &auth, params)
+        .await
+        .map(attachment)
+}
+
+/// GET /api/v1/accounting/balance/export — Admin : balance en Excel ou PDF.
+#[utoipa::path(
+    get, path = "/accounting/balance/export", tag = "accounting", params(BalanceExportParams),
+    responses(
+        (status = 200, description = "Pièce jointe XLSX ou PDF"),
+        (status = 400, description = "Format ou période invalide"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn export_balance(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(params): AppQuery<BalanceExportParams>,
+) -> AppResult<impl IntoResponse> {
+    accounting_export_service::balance(&state, &auth, params)
+        .await
+        .map(attachment)
 }

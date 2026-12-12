@@ -159,6 +159,18 @@ fn api_v1() -> Router<AppState> {
         .route("/accounting/balance", get(handlers::accounting::balance))
         .route("/accounting/checks", get(handlers::accounting::checks))
         .route(
+            "/accounting/journal/export",
+            get(handlers::accounting::export_journal),
+        )
+        .route(
+            "/accounting/ledger/export",
+            get(handlers::accounting::export_ledger),
+        )
+        .route(
+            "/accounting/balance/export",
+            get(handlers::accounting::export_balance),
+        )
+        .route(
             "/accounting/periods/{period}/close",
             post(handlers::accounting::close_period),
         )

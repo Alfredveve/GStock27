@@ -1,6 +1,7 @@
 pub mod account_service;
 pub mod accounting_chart;
 pub mod accounting_close_service;
+pub mod accounting_export_service;
 pub mod accounting_service;
 pub mod audit_service;
 pub mod auth_service;

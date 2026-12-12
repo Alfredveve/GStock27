@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::dto::report::ExportFormatParam;
 use crate::models::accounting::{AccountRole, DraftEntry, Journal};
 
 /// Compte du plan comptable. `used` : visé par une affectation ou une écriture figée.
@@ -259,4 +260,53 @@ pub struct ChecksView {
     /// Écritures mouvementant le compte d'attente.
     pub suspense_entries: Vec<EntryView>,
     pub offline_shortages: Vec<OfflineShortageView>,
+}
+
+/// Format d'export du journal.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JournalExportFormat {
+    Csv,
+    Xlsx,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct JournalExportParams {
+    #[param(example = "csv")]
+    pub format: JournalExportFormat,
+    #[param(example = "2026-11")]
+    pub period: Option<String>,
+    #[param(example = "VE")]
+    pub journal: Option<Journal>,
+    pub depot_id: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct LedgerExportParams {
+    #[param(example = "xlsx")]
+    pub format: ExportFormatParam,
+    #[param(example = "411")]
+    pub account: Option<String>,
+    pub auxiliary: Option<String>,
+    #[param(example = "2026-11")]
+    pub from_period: Option<String>,
+    #[param(example = "2026-11")]
+    pub to_period: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct BalanceExportParams {
+    #[param(example = "xlsx")]
+    pub format: ExportFormatParam,
+    #[param(example = "2026-11")]
+    pub from_period: Option<String>,
+    #[param(example = "2026-11")]
+    pub to_period: Option<String>,
+    pub auxiliaries: Option<bool>,
 }

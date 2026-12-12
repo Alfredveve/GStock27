@@ -54,6 +54,9 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::accounting::ledger,
         handlers::accounting::balance,
         handlers::accounting::checks,
+        handlers::accounting::export_journal,
+        handlers::accounting::export_ledger,
+        handlers::accounting::export_balance,
         handlers::settings::currency,
         handlers::settings::set_currency,
         handlers::treasury::list_accounts,
@@ -163,6 +166,7 @@ pub const API_PREFIX: &str = "/api/v1";
         crate::dto::sale::SaleStatusParam,
         crate::dto::report::SalesGroupBy,
         crate::dto::report::ExportFormatParam,
+        crate::dto::accounting::JournalExportFormat,
         crate::dto::transfer::TransferDirection,
     ))
 )]
