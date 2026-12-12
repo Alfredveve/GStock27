@@ -120,6 +120,8 @@ pub struct SyncSnapshot {
     pub depot: SnapshotDepot,
     pub user: SnapshotUser,
     pub cash_session_id: Option<Uuid>,
+    /// Devise de l'installation (ticket et billetage hors ligne).
+    pub currency: crate::dto::settings::Currency,
     pub products: Vec<SnapshotProduct>,
     pub containers: Vec<SnapshotContainer>,
     pub stock: Vec<SnapshotStock>,

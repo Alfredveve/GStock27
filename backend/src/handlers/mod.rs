@@ -18,6 +18,7 @@ pub mod quotes;
 pub mod reports;
 pub mod sale_returns;
 pub mod sales;
+pub mod settings;
 pub mod stock;
 pub mod sync;
 pub mod transfers;

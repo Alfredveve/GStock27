@@ -314,6 +314,7 @@ pub async fn snapshot(
             role: auth.role.as_str().to_string(),
         },
         cash_session_id: repo::open_cash_session(db, auth.id(), depot_id).await?,
+        currency: crate::services::settings_service::get(state).await?,
         products,
         containers,
         stock,

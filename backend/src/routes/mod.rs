@@ -141,6 +141,10 @@ fn api_v1() -> Router<AppState> {
             get(handlers::commissions::rates),
         )
         .route(
+            "/settings/currency",
+            get(handlers::settings::currency).put(handlers::settings::set_currency),
+        )
+        .route(
             "/depots/{depot_id}/commissions",
             get(handlers::commissions::list),
         )

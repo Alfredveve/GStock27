@@ -42,6 +42,8 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::commissions::list,
         handlers::commissions::statement,
         handlers::commissions::pay,
+        handlers::settings::currency,
+        handlers::settings::set_currency,
         handlers::treasury::list_accounts,
         handlers::treasury::create_bank,
         handlers::treasury::update_account,

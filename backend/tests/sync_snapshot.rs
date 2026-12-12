@@ -189,3 +189,29 @@ async fn snapshot_requires_depot_access(db: PgPool) -> R {
     assert_eq!(st, StatusCode::FORBIDDEN);
     Ok(())
 }
+
+#[sqlx::test]
+async fn snapshot_includes_currency(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (depot, _) = shop(&c, &admin).await?;
+    let uri = format!("/depots/{depot}/sync/snapshot");
+    let (_, h1, body) = c.raw(&uri, &admin).await?;
+    let v: Value = serde_json::from_slice(&body)?;
+    assert_eq!(v["currency"]["code"], "XOF");
+    let (s, _) = c
+        .call(
+            Method::PUT,
+            "/settings/currency",
+            &admin,
+            Some(json!({"code": "GNF", "label": "GNF", "decimals": 0, "denominations": ["20000", "1"]})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::OK);
+    let (_, h2, body) = c.raw(&uri, &admin).await?;
+    let v: Value = serde_json::from_slice(&body)?;
+    assert_eq!(v["currency"]["code"], "GNF");
+    assert_eq!(v["currency"]["label"], "GNF");
+    assert_ne!(h1.get(header::ETAG), h2.get(header::ETAG));
+    Ok(())
+}

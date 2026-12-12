@@ -845,6 +845,48 @@
         }
       }
     },
+    "/api/v1/settings/currency": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "GET /api/v1/settings/currency — tout utilisateur connecté.",
+        "operationId": "currency",
+        "responses": {
+          "200": {
+            "description": "Devise de l'installation"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "PUT /api/v1/settings/currency — Admin. Aucun montant converti, audité.",
+        "operationId": "set_currency",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCurrency"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Devise modifiée"
+          },
+          "400": {
+            "description": "Devise invalide"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
     "/api/v1/treasury/accounts": {
       "get": {
         "tags": [
@@ -5898,6 +5940,38 @@
         },
         "additionalProperties": false
       },
+      "Currency": {
+        "type": "object",
+        "description": "Devise unique de l'installation (montants affichés, billetage, décimales des versements).",
+        "required": [
+          "code",
+          "label",
+          "decimals",
+          "denominations"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Code à 3 lettres (ex. `GNF`, `XOF`)."
+          },
+          "label": {
+            "type": "string",
+            "description": "Libellé affiché (ex. « GNF », « FCFA », « $ »)."
+          },
+          "decimals": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Décimales de la devise (0 à 4)."
+          },
+          "denominations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Coupures du billetage, décroissantes."
+          }
+        }
+      },
       "CustomerPayment": {
         "type": "object",
         "description": "Règlement client (réduit la créance, plafonné au solde dû). Idempotent.",
@@ -6462,6 +6536,35 @@
         },
         "additionalProperties": false
       },
+      "SetCurrency": {
+        "type": "object",
+        "description": "Nouvelle devise (Admin). Aucun montant n'est converti.",
+        "required": [
+          "code",
+          "label",
+          "decimals",
+          "denominations"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "decimals": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "denominations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Montants en chaînes (`\"0.25\"`), décroissants."
+          }
+        }
+      },
       "Shortage": {
         "type": "object",
         "required": [
@@ -6895,6 +6998,7 @@
           "generated_at",
           "depot",
           "user",
+          "currency",
           "products",
           "containers",
           "stock",
@@ -6918,6 +7022,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency",
+            "description": "Devise de l'installation (ticket et billetage hors ligne)."
           },
           "products": {
             "type": "array",

@@ -21,6 +21,7 @@ pub mod report_export_service;
 pub mod report_service;
 pub mod sale_return_service;
 pub mod sale_service;
+pub mod settings_service;
 pub mod stock_service;
 pub mod sync_service;
 pub mod transfer_service;
