@@ -5,11 +5,14 @@ use axum::{
 };
 
 use crate::{
-    dto::accounting::{AccountView, CreateAccount, MappingView, SetMapping, UpdateAccount},
+    dto::accounting::{
+        AccountView, CreateAccount, JournalParams, JournalView, MappingView, SetMapping,
+        UpdateAccount,
+    },
     errors::AppResult,
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    services::accounting_chart as svc,
+    services::{accounting_chart as svc, accounting_service},
     state::AppState,
 };
 
@@ -112,4 +115,23 @@ pub async fn set_mapping(
     AppJson(req): AppJson<SetMapping>,
 ) -> AppResult<Json<MappingView>> {
     svc::set_mapping(&state, &auth, req).await.map(Json)
+}
+
+/// GET /api/v1/accounting/journal — Admin : écritures du mois (brouillard provisoire).
+#[utoipa::path(
+    get, path = "/accounting/journal", tag = "accounting", params(JournalParams),
+    responses(
+        (status = 200, description = "Journal du mois", body = JournalView),
+        (status = 400, description = "Période invalide ou future"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn journal(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(params): AppQuery<JournalParams>,
+) -> AppResult<Json<JournalView>> {
+    accounting_service::journal(&state, &auth, params)
+        .await
+        .map(Json)
 }

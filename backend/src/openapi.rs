@@ -48,6 +48,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::accounting::delete_account,
         handlers::accounting::list_mappings,
         handlers::accounting::set_mapping,
+        handlers::accounting::journal,
         handlers::settings::currency,
         handlers::settings::set_currency,
         handlers::treasury::list_accounts,

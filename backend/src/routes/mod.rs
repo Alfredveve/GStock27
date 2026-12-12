@@ -153,6 +153,7 @@ fn api_v1() -> Router<AppState> {
             "/accounting/mappings",
             get(handlers::accounting::list_mappings).put(handlers::accounting::set_mapping),
         )
+        .route("/accounting/journal", get(handlers::accounting::journal))
         .route(
             "/settings/currency",
             get(handlers::settings::currency).put(handlers::settings::set_currency),

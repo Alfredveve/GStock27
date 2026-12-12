@@ -1050,6 +1050,60 @@
         }
       }
     },
+    "/api/v1/accounting/journal": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/journal — Admin : écritures du mois (brouillard provisoire).",
+        "operationId": "journal",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "journal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Journal"
+            }
+          },
+          {
+            "name": "depot_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journal du mois",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Période invalide ou future"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
     "/api/v1/settings/currency": {
       "get": {
         "tags": [
@@ -6288,6 +6342,64 @@
           "adjustment"
         ]
       },
+      "EntryView": {
+        "type": "object",
+        "required": [
+          "journal",
+          "date",
+          "piece",
+          "label",
+          "source_type",
+          "source_id",
+          "depot_code",
+          "debit_total",
+          "credit_total",
+          "lines"
+        ],
+        "properties": {
+          "journal": {
+            "$ref": "#/components/schemas/Journal"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Numéro attribué à la clôture (`null` en brouillard)."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "piece": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "source_type": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "depot_code": {
+            "type": "string"
+          },
+          "debit_total": {
+            "type": "string"
+          },
+          "credit_total": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineView"
+            }
+          }
+        }
+      },
       "ExpenseStatus": {
         "type": "string",
         "enum": [
@@ -6315,6 +6427,77 @@
           }
         },
         "additionalProperties": false
+      },
+      "Journal": {
+        "type": "string",
+        "description": "Journal comptable.",
+        "enum": [
+          "VE",
+          "AC",
+          "CA",
+          "BQ",
+          "OD"
+        ]
+      },
+      "JournalView": {
+        "type": "object",
+        "description": "Journal d'un mois : `provisional` = brouillard calculé (mois non clos).",
+        "required": [
+          "period",
+          "provisional",
+          "currency_label",
+          "entries"
+        ],
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "provisional": {
+            "type": "boolean"
+          },
+          "currency_label": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryView"
+            }
+          }
+        }
+      },
+      "LineView": {
+        "type": "object",
+        "required": [
+          "account",
+          "account_label",
+          "label",
+          "debit",
+          "credit"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "account_label": {
+            "type": "string"
+          },
+          "auxiliary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "debit": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          }
+        }
       },
       "LoginRequest": {
         "type": "object",

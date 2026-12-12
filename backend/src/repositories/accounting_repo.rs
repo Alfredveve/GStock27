@@ -1,9 +1,11 @@
 //! Plan de comptes, affectations et rangs (dépôts, comptes bancaires) de la comptabilité.
 
+use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::dto::accounting::AccountView;
+use crate::models::accounting::{ReturnSource, SaleSource};
 
 pub async fn list_accounts(conn: &mut PgConnection) -> Result<Vec<AccountView>, sqlx::Error> {
     sqlx::query_as(
@@ -229,4 +231,69 @@ pub async fn category_exists(conn: &mut PgConnection, id: Uuid) -> Result<bool, 
         .bind(id)
         .fetch_one(conn)
         .await
+}
+
+/// Ventes créées ou annulées dans `[start, end[`, avec totaux par nature et par moyen de paiement.
+pub async fn sales_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<SaleSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT s.id, s.depot_id, s.number, i.number AS invoice_number, cu.code AS customer_code, \
+                s.created_at, (s.created_at AT TIME ZONE $1)::date AS created_date, \
+                s.cancelled_at, (s.cancelled_at AT TIME ZONE $1)::date AS cancelled_date, \
+                s.is_offline, \
+                to_char(s.client_created_at AT TIME ZONE $1, 'YYYY-MM-DD HH24:MI') AS offline_at, \
+                s.total, s.deposit_total, s.change_due, \
+                COALESCE((SELECT SUM(l.line_total) FROM sale_lines l JOIN products p ON p.id = l.product_id \
+                          WHERE l.sale_id = s.id AND p.kind = 'product'), 0) AS goods_total, \
+                COALESCE((SELECT SUM(l.line_total) FROM sale_lines l JOIN products p ON p.id = l.product_id \
+                          WHERE l.sale_id = s.id AND p.kind = 'service'), 0) AS services_total, \
+                COALESCE((SELECT SUM(amount) FROM sale_payments WHERE sale_id = s.id AND method = 'cash'), 0) AS cash_total, \
+                COALESCE((SELECT SUM(amount) FROM sale_payments WHERE sale_id = s.id AND method = 'mobile_money'), 0) AS mobile_total, \
+                COALESCE((SELECT SUM(amount) FROM sale_payments WHERE sale_id = s.id AND method = 'card'), 0) AS card_total, \
+                COALESCE((SELECT SUM(amount) FROM sale_payments WHERE sale_id = s.id AND method = 'bank_transfer'), 0) AS bank_total \
+         FROM sales s \
+         LEFT JOIN customers cu ON cu.id = s.customer_id \
+         LEFT JOIN invoices i ON i.sale_id = s.id \
+         WHERE (s.created_at >= $2 AND s.created_at < $3) \
+            OR (s.cancelled_at >= $2 AND s.cancelled_at < $3) \
+         ORDER BY s.created_at, s.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Retours de vente créés dans `[start, end[`, remboursements par nature de produit.
+pub async fn returns_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<ReturnSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT r.id, r.depot_id, r.number, cn.number AS credit_note_number, cu.code AS customer_code, \
+                r.created_at, (r.created_at AT TIME ZONE $1)::date AS created_date, \
+                r.refund_method, r.refund_total, \
+                COALESCE((SELECT SUM(l.refund_amount) FROM sale_return_lines l JOIN products p ON p.id = l.product_id \
+                          WHERE l.return_id = r.id AND p.kind = 'product'), 0) AS goods_refund, \
+                COALESCE((SELECT SUM(l.refund_amount) FROM sale_return_lines l JOIN products p ON p.id = l.product_id \
+                          WHERE l.return_id = r.id AND p.kind = 'service'), 0) AS services_refund \
+         FROM sale_returns r \
+         JOIN sales s ON s.id = r.sale_id \
+         LEFT JOIN customers cu ON cu.id = s.customer_id \
+         LEFT JOIN credit_notes cn ON cn.sale_return_id = r.id \
+         WHERE r.created_at >= $2 AND r.created_at < $3 \
+         ORDER BY r.created_at, r.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
 }

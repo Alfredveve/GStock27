@@ -1,5 +1,8 @@
+use chrono::{DateTime, NaiveDate, Utc};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 /// Rôle comptable : une affectation rôle (+ clé) → numéro de compte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, ToSchema)]
@@ -130,4 +133,102 @@ impl AccountRole {
             Self::ExpenseCategory => "Charges diverses",
         }
     }
+}
+
+/// Journal comptable.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize, ToSchema,
+)]
+pub enum Journal {
+    #[serde(rename = "VE")]
+    Ve,
+    #[serde(rename = "AC")]
+    Ac,
+    #[serde(rename = "CA")]
+    Ca,
+    #[serde(rename = "BQ")]
+    Bq,
+    #[serde(rename = "OD")]
+    Od,
+}
+
+impl Journal {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ve => "VE",
+            Self::Ac => "AC",
+            Self::Ca => "CA",
+            Self::Bq => "BQ",
+            Self::Od => "OD",
+        }
+    }
+}
+
+/// Ligne d'écriture du brouillard : exactement un montant > 0.
+#[derive(Debug, Clone)]
+pub struct DraftLine {
+    pub account: String,
+    pub account_label: String,
+    pub auxiliary: Option<String>,
+    pub label: String,
+    pub debit: Decimal,
+    pub credit: Decimal,
+}
+
+/// Écriture du brouillard (non numérotée), équilibrée, ≥ 2 lignes.
+#[derive(Debug, Clone)]
+pub struct DraftEntry {
+    pub journal: Journal,
+    pub at: DateTime<Utc>,
+    /// Date locale (fuseau métier).
+    pub date: NaiveDate,
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub piece: String,
+    pub label: String,
+    pub source_type: String,
+    pub source_id: String,
+    pub lines: Vec<DraftLine>,
+}
+
+/// Vente lue pour le brouillard (créée ou annulée dans le mois).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SaleSource {
+    pub id: Uuid,
+    pub depot_id: Uuid,
+    pub number: String,
+    pub invoice_number: Option<String>,
+    pub customer_code: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub created_date: NaiveDate,
+    pub cancelled_at: Option<DateTime<Utc>>,
+    pub cancelled_date: Option<NaiveDate>,
+    pub is_offline: bool,
+    /// `client_created_at` local, « AAAA-MM-JJ HH:MM ».
+    pub offline_at: Option<String>,
+    pub total: Decimal,
+    pub deposit_total: Decimal,
+    pub change_due: Decimal,
+    pub goods_total: Decimal,
+    pub services_total: Decimal,
+    pub cash_total: Decimal,
+    pub mobile_total: Decimal,
+    pub card_total: Decimal,
+    pub bank_total: Decimal,
+}
+
+/// Retour de vente lu pour le brouillard.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ReturnSource {
+    pub id: Uuid,
+    pub depot_id: Uuid,
+    pub number: String,
+    pub credit_note_number: Option<String>,
+    pub customer_code: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub created_date: NaiveDate,
+    pub refund_method: String,
+    pub refund_total: Decimal,
+    pub goods_refund: Decimal,
+    pub services_refund: Decimal,
 }
