@@ -236,7 +236,8 @@ impl Chart {
     }
 }
 
-fn is_valid_number(n: &str) -> bool {
+/// Numéro de compte du plan : 2 à 12 chiffres.
+pub(crate) fn is_valid_number(n: &str) -> bool {
     (2..=12).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit())
 }
 

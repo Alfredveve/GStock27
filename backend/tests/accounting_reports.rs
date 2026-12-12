@@ -341,3 +341,34 @@ async fn balance_pdf_and_xlsx(db: PgPool) -> R {
     assert_eq!(s, StatusCode::FORBIDDEN);
     Ok(())
 }
+
+/// Scan HawkScan : un compte contenant CR/LF finissait dans `Content-Disposition` → 500.
+#[sqlx::test]
+async fn ledger_rejects_malformed_account(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    for account in ["411%0D%0ASet-cookie%3A+x%3D1", "41A", "4", "1234567890123"] {
+        let (s, v) = c
+            .call(
+                Method::GET,
+                &format!("/accounting/ledger?account={account}"),
+                &admin,
+                None,
+            )
+            .await?;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{account} : {v}");
+        let (s, _, body) = c
+            .raw(
+                &format!("/accounting/ledger/export?format=xlsx&account={account}"),
+                &admin,
+            )
+            .await?;
+        assert_eq!(
+            s,
+            StatusCode::BAD_REQUEST,
+            "{account} : {}",
+            String::from_utf8_lossy(&body)
+        );
+    }
+    Ok(())
+}

@@ -27,7 +27,10 @@ use crate::{
         audit_repo::{self, AuditEntry},
         commission_repo,
     },
-    services::{accounting_chart::Chart, accounting_service, commission_service},
+    services::{
+        accounting_chart::{Chart, is_valid_number},
+        accounting_service, commission_service,
+    },
     state::AppState,
 };
 
@@ -386,6 +389,12 @@ pub async fn ledger(state: &AppState, auth: &AuthUser, p: LedgerParams) -> AppRe
         .filter(|a| !a.is_empty())
         .ok_or_else(|| AppError::BadRequest("account : requis".into()))?
         .to_string();
+    // Repris tel quel dans le nom de fichier de l'export (`Content-Disposition`).
+    if !is_valid_number(&account) {
+        return Err(AppError::BadRequest(
+            "account : numéro de compte de 2 à 12 chiffres".into(),
+        ));
+    }
     let aux = p
         .auxiliary
         .as_deref()
