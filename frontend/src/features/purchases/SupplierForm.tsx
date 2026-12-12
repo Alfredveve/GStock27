@@ -27,6 +27,7 @@ export function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone
         <Field label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} error={errors.code} autoFocus={!supplier} />
         <Field label="Nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} />
       </div>
+      {supplier && <p className="text-xs text-slate-500">Code = référence comptable du tiers : figé dès qu'il figure dans un mois clôturé.</p>}
       <Field label="Téléphone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
       <Field label="Adresse" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
       {supplier && (

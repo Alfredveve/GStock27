@@ -456,3 +456,133 @@ async fn periods_flag_the_closable_month(db: PgPool) -> R {
     );
     Ok(())
 }
+
+async fn audit_codes(c: &Ctx, admin: &str, action: &str) -> R<Vec<Value>> {
+    let (s, v) = c
+        .call(
+            Method::GET,
+            &format!("/audit-logs?action={action}"),
+            admin,
+            None,
+        )
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    Ok(v["items"].as_array().cloned().unwrap_or_default())
+}
+
+async fn patch(c: &Ctx, path: &str, token: &str, body: Value) -> R<(StatusCode, Value)> {
+    c.call(Method::PATCH, path, token, Some(body)).await
+}
+
+/// Code client = auxiliaire comptable : modifiable par Admin/Superuser seulement, audité, et
+/// figé dès qu'il figure dans une période clôturée (sinon le grand livre du tiers se coupe).
+#[sqlx::test]
+async fn customer_code_locked_once_closed(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, staff) = c.user("vendeur", Role::Staff).await?;
+    let sh = shop(&c, &admin).await?;
+    let path = format!("/customers/{}", sh.customer);
+
+    let (s, v) = patch(&c, &path, &staff, json!({"code": "C7"})).await?;
+    assert_eq!(s, StatusCode::FORBIDDEN, "vendeur : {v}");
+    let (s, v) = patch(&c, &path, &staff, json!({"name": "Bar du coin"})).await?;
+    assert_eq!(s, StatusCode::OK, "nom modifiable : {v}");
+    let (s, v) = patch(&c, &path, &staff, json!({"code": "C1"})).await?;
+    assert_eq!(s, StatusCode::OK, "code inchangé accepté : {v}");
+
+    // Avant toute clôture : renommage permis et audité.
+    let (s, v) = patch(&c, &path, &admin, json!({"code": "C2"})).await?;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let logs = audit_codes(&c, &admin, "customer.code").await?;
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    assert_eq!(logs[0]["old_values"]["code"], "C1");
+    assert_eq!(logs[0]["new_values"]["code"], "C2");
+    assert_eq!(logs[0]["entity_id"], sh.customer.to_string());
+
+    sell(
+        &c,
+        &admin,
+        sh.depot,
+        "vente-0001",
+        Some(sh.customer),
+        &[(&sh.soda_pk, 1)],
+        &[("credit", "650")],
+    )
+    .await?;
+    shift_to_previous_month(&c.db).await?;
+    let (s, v) = close(&c, &admin, &month(&c.db, -1).await?).await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+
+    for code in ["C9", "c2"] {
+        let (s, v) = patch(&c, &path, &admin, json!({"code": code})).await?;
+        assert_eq!(s, StatusCode::CONFLICT, "{code} : {v}");
+    }
+    let (s, v) = patch(
+        &c,
+        &path,
+        &admin,
+        json!({"code": " C2 ", "phone": "620000000"}),
+    )
+    .await?;
+    assert_eq!(s, StatusCode::OK, "même code, autres champs : {v}");
+    assert_eq!(audit_codes(&c, &admin, "customer.code").await?.len(), 1);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn supplier_code_locked_once_closed(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let sh = shop(&c, &admin).await?;
+    let (s, su) = c
+        .call(
+            Method::POST,
+            "/suppliers",
+            &admin,
+            Some(json!({"code": "F1", "name": "Brasserie"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{su}");
+    let supplier = id_of(&su)?;
+    let path = format!("/suppliers/{supplier}");
+    let (s, v) = c
+        .call(Method::PATCH, &path, &admin, Some(json!({"code": "F2"})))
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let logs = audit_codes(&c, &admin, "supplier.code").await?;
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    assert_eq!(logs[0]["old_values"]["code"], "F1");
+    assert_eq!(logs[0]["new_values"]["code"], "F2");
+
+    let (s, p) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/purchases", sh.depot),
+            &admin,
+            Some(
+                json!({"idempotency_key": "achat-000001", "supplier_id": supplier,
+                        "lines": [{"packaging_id": sh.soda_pk, "quantity": 10, "unit_cost": "400"}],
+                        "payments": []}),
+            ),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{p}");
+    shift_to_previous_month(&c.db).await?;
+    let (s, v) = close(&c, &admin, &month(&c.db, -1).await?).await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let (s, v) = c
+        .call(Method::PATCH, &path, &admin, Some(json!({"code": "F3"})))
+        .await?;
+    assert_eq!(s, StatusCode::CONFLICT, "{v}");
+    let (s, v) = c
+        .call(
+            Method::PATCH,
+            &path,
+            &admin,
+            Some(json!({"name": "Brasserie du Nord"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    Ok(())
+}

@@ -44,8 +44,9 @@ export const customerForm = (c?: Customer): CustomerForm => ({
 type Result = { ok: true; value: Record<string, unknown> } | { ok: false; errors: Record<string, string> }
 
 /**
- * Création (`orig` absent) ou correctif minimal. Plafond et activation réservés aux
- * Admin/Superuser (le serveur renvoie 403 sinon) ; téléphone/adresse vides = effacés.
+ * Création (`orig` absent) ou correctif minimal. Plafond, activation et changement de code
+ * (auxiliaire comptable) réservés aux Admin/Superuser (le serveur renvoie 403 sinon) ;
+ * téléphone/adresse vides = effacés.
  */
 export function customerPayload(f: CustomerForm, manager: boolean, orig?: Customer): Result {
   const errors: Record<string, string> = {}
@@ -60,7 +61,7 @@ export function customerPayload(f: CustomerForm, manager: boolean, orig?: Custom
     const t = v.trim()
     if (orig ? t !== (before ?? '') : t !== '') out[key] = t
   }
-  text('code', f.code, orig?.code)
+  if (manager || !orig) text('code', f.code, orig?.code)
   text('name', f.name, orig?.name)
   text('phone', f.phone, orig?.phone)
   text('address', f.address, orig?.address)

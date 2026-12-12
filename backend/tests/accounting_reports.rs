@@ -407,6 +407,7 @@ async fn checks_flag_party_code_renamed_after_close(db: PgPool) -> R {
         )
         .await?;
     assert_eq!(s, StatusCode::CREATED, "{r}");
+    // L'API refuse ce renommage (code figé) : données antérieures à la règle, simulées en SQL.
     let (s, r) = c
         .call(
             Method::PATCH,
@@ -415,7 +416,11 @@ async fn checks_flag_party_code_renamed_after_close(db: PgPool) -> R {
             Some(json!({"code": "C9"})),
         )
         .await?;
-    assert!(s.is_success(), "{r}");
+    assert_eq!(s, StatusCode::CONFLICT, "{r}");
+    sqlx::query("UPDATE customers SET code = 'C9' WHERE id = $1")
+        .bind(sh.customer)
+        .execute(&c.db)
+        .await?;
     let (s, r) = c
         .call(
             Method::POST,

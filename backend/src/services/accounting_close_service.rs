@@ -19,7 +19,7 @@ use crate::{
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
-        accounting::{AccountRole, DraftEntry},
+        accounting::{AccountRole, DraftEntry, PartyKind},
         user::Role,
     },
     repositories::{
@@ -172,6 +172,31 @@ async fn period_range(conn: &mut PgConnection, tz: &str) -> AppResult<Vec<NaiveD
         }
     }
     Ok(months)
+}
+
+/// Changement du code d'un client / fournisseur (son auxiliaire comptable) : refusé (409) dès
+/// que l'ancien code figure dans une période clôturée, sinon le grand livre du tiers se coupe.
+/// Prend le verrou de clôture : une clôture en cours fige l'ancien code ou voit le nouveau,
+/// jamais un mélange. À appeler dans la transaction du changement, seulement s'il a lieu.
+pub async fn ensure_party_code_editable(
+    conn: &mut PgConnection,
+    kind: PartyKind,
+    old_code: &str,
+) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('accounting.close'))")
+        .execute(&mut *conn)
+        .await?;
+    let prefix = match kind {
+        PartyKind::Customer => "41",
+        PartyKind::Supplier => "40",
+    };
+    if repo::auxiliary_frozen(conn, prefix, old_code).await? {
+        return Err(AppError::Conflict(format!(
+            "code : « {old_code} » figure dans une période comptable clôturée et ne peut plus \
+             changer (créer un nouveau tiers si besoin)"
+        )));
+    }
+    Ok(())
 }
 
 /// GET /accounting/periods — Admin.

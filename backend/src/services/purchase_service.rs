@@ -21,6 +21,7 @@ use crate::{
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
+        accounting::PartyKind,
         container::ContainerMovementType,
         purchase::{PurchaseSummary, Supplier, SupplierLedgerEntry},
         sale::PaymentMethod,
@@ -37,8 +38,9 @@ use crate::{
         sale_repo,
     },
     services::{
-        cash_service,
+        accounting_close_service, cash_service,
         container_service::{self, ApplyCtx, Party},
+        customer_service,
         purchase_order_service::{self, OrderReceipt},
         stock_service::{self, MoveCtx, Valuation},
     },
@@ -185,8 +187,19 @@ pub async fn update_supplier(
     let mut s = repo::lock_supplier(&mut tx, id)
         .await?
         .ok_or_else(supplier_not_found)?;
+    // Code = auxiliaire comptable : audité, refusé une fois présent dans une période close.
+    let mut code_change = None;
     if let Some(code) = &req.code {
-        s.code = required_text("code", code, 50)?;
+        let code = required_text("code", code, 50)?;
+        if code != s.code {
+            accounting_close_service::ensure_party_code_editable(
+                &mut tx,
+                PartyKind::Supplier,
+                &s.code,
+            )
+            .await?;
+            code_change = Some(std::mem::replace(&mut s.code, code));
+        }
     }
     if let Some(name) = &req.name {
         s.name = required_text("name", name, 200)?;
@@ -201,6 +214,18 @@ pub async fn update_supplier(
         s.is_active = a;
     }
     let s = repo::update_supplier(&mut tx, &s).await?;
+    if let Some(old_code) = code_change {
+        customer_service::audit_code(
+            &mut tx,
+            auth,
+            "supplier.code",
+            "supplier",
+            s.id,
+            &old_code,
+            &s.code,
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(s)
 }

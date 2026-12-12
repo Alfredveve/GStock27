@@ -696,6 +696,23 @@ pub async fn user_name(conn: &mut PgConnection, id: Uuid) -> Result<Option<Strin
         .await
 }
 
+/// Un auxiliaire figure-t-il dans une écriture figée sur les comptes `prefix%` (`41` clients,
+/// `40` fournisseurs) ? Comparaison exacte : l'auxiliaire est le code au moment de l'écriture.
+pub async fn auxiliary_frozen(
+    conn: &mut PgConnection,
+    prefix: &'static str,
+    code: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM journal_lines \
+                        WHERE account_number LIKE $1 || '%' AND auxiliary = $2)",
+    )
+    .bind(prefix)
+    .bind(code)
+    .fetch_one(conn)
+    .await
+}
+
 /// Soldes métier de tous les clients et fournisseurs (`kind` = `customer` | `supplier`).
 pub async fn party_balances(conn: &mut PgConnection) -> Result<Vec<PartyBalance>, sqlx::Error> {
     sqlx::query_as(

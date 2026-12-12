@@ -135,6 +135,13 @@ impl AccountRole {
     }
 }
 
+/// Tiers dont le code sert d'auxiliaire (411 / 401).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartyKind {
+    Customer,
+    Supplier,
+}
+
 /// Journal comptable.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize, ToSchema,

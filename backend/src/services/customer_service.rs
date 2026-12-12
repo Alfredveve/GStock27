@@ -17,6 +17,7 @@ use crate::{
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
+        accounting::PartyKind,
         customer::{Customer, LedgerEntry},
         sale::PaymentMethod,
         user::Role,
@@ -26,7 +27,7 @@ use crate::{
         customer_repo::{self as repo, CustomerFilter, NewCustomer, NewEntry},
         idempotency_repo::{self, Claim},
     },
-    services::cash_service,
+    services::{accounting_close_service, cash_service},
     state::AppState,
 };
 
@@ -250,6 +251,34 @@ async fn audit_credit(
     Ok(())
 }
 
+/// Journal d'audit d'un changement de code de tiers (client ou fournisseur).
+pub async fn audit_code(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    action: &'static str,
+    entity_type: &'static str,
+    id: Uuid,
+    old_code: &str,
+    new_code: &str,
+) -> AppResult<()> {
+    audit_repo::insert(
+        conn,
+        AuditEntry {
+            user_id: Some(auth.id()),
+            depot_id: None,
+            action,
+            entity_type,
+            entity_id: Some(id.to_string()),
+            old_values: Some(json!({ "code": old_code })),
+            new_values: Some(json!({ "code": new_code })),
+            reason: None,
+            ip_address: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
 pub async fn update(
     state: &AppState,
     auth: &AuthUser,
@@ -264,8 +293,21 @@ pub async fn update(
     let mut tx = state.db.begin().await?;
     let mut c = repo::lock(&mut tx, id).await?.ok_or_else(not_found)?;
     let old = json!({ "credit_limit": c.credit_limit, "is_active": c.is_active });
+    // Code = auxiliaire comptable : changement réservé Admin/Superuser, audité, refusé une
+    // fois le code présent dans une période clôturée.
+    let mut code_change = None;
     if let Some(code) = &req.code {
-        c.code = customer_code(code)?;
+        let code = customer_code(code)?;
+        if code != c.code {
+            auth.require_role(CREDIT_MANAGERS)?;
+            accounting_close_service::ensure_party_code_editable(
+                &mut tx,
+                PartyKind::Customer,
+                &c.code,
+            )
+            .await?;
+            code_change = Some(std::mem::replace(&mut c.code, code));
+        }
     }
     if let Some(name) = &req.name {
         c.name = required_text("name", name, 200)?;
@@ -287,6 +329,18 @@ pub async fn update(
     let c = repo::update(&mut tx, &c).await?;
     if sensitive {
         audit_credit(&mut tx, auth, &c, Some(old)).await?;
+    }
+    if let Some(old_code) = code_change {
+        audit_code(
+            &mut tx,
+            auth,
+            "customer.code",
+            "customer",
+            c.id,
+            &old_code,
+            &c.code,
+        )
+        .await?;
     }
     tx.commit().await?;
     Ok(c)

@@ -34,6 +34,15 @@ describe('customerPayload', () => {
     expect(customerPayload(f, false, c)).toEqual({ ok: true, value: { phone: '', address: 'Rue 12' } })
     expect(customerPayload({ ...customerForm(c), creditLimit: '50000.00' }, true, c)).toEqual({ ok: true, value: {} })
   })
+  it('code : modifiable par un gérant seulement (auxiliaire comptable)', () => {
+    const f = { ...customerForm(c), code: 'C9', name: 'Maquis 2' }
+    expect(customerPayload(f, true, c)).toEqual({ ok: true, value: { code: 'C9', name: 'Maquis 2' } })
+    expect(customerPayload(f, false, c)).toEqual({ ok: true, value: { name: 'Maquis 2' } })
+    expect(customerPayload({ ...customerForm(), code: 'C2', name: 'Bar' }, false)).toEqual({
+      ok: true,
+      value: { code: 'C2', name: 'Bar' },
+    })
+  })
   it('création : champs vides omis, plafond 0 omis', () => {
     expect(customerPayload({ ...customerForm(), code: 'C2', name: 'Bar' }, true)).toEqual({
       ok: true,

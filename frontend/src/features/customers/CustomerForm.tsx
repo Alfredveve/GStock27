@@ -28,9 +28,18 @@ export function CustomerForm({ customer, onDone }: { customer?: Customer; onDone
       }}
     >
       <div className="grid grid-cols-[8rem_1fr] gap-3">
-        <Field label="Code" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} error={errors.code} autoFocus={!customer} />
+        <Field
+          label="Code"
+          value={f.code}
+          onChange={(e) => setF({ ...f, code: e.target.value })}
+          error={errors.code}
+          autoFocus={!customer}
+          disabled={!!customer && !manager}
+          title={customer && !manager ? 'Modifiable par un gérant' : undefined}
+        />
         <Field label="Nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} />
       </div>
+      {customer && <p className="text-xs text-slate-500">Code = référence comptable du tiers : figé dès qu'il figure dans un mois clôturé.</p>}
       <Field label="Téléphone" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
       <Field label="Adresse" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
       {manager && (
