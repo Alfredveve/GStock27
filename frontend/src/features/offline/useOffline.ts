@@ -91,7 +91,8 @@ export function useOfflineEngine(): void {
         }
         if (out.status === 'unauthorized') return
         const snap = await refreshSnapshot(userId, depotId)
-        attempt = 0
+        // Délai croissant conservé tant que l'instantané reste injoignable (file vide hors ligne).
+        if (snap !== 'offline') attempt = 0
         useOfflineStatus.setState({ online: snap !== 'offline' })
         if (out.shortages.length) useOfflineStatus.setState({ lastShortages: out.shortages })
         if (out.applied > 0 || snap === 'updated') {
