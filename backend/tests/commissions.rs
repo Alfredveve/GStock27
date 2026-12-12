@@ -486,3 +486,43 @@ async fn cash(c: &Ctx, token: &str) -> R<String> {
         .await?;
     Ok(s["current_cash"].as_str().unwrap_or_default().to_string())
 }
+
+/// Devise à 2 décimales : le versement prend les centimes (60,5 dû → 60,5 versé), alors qu'en
+/// FCFA il est tronqué à l'unité (60).
+#[sqlx::test]
+async fn commission_payout_in_usd_pays_cents(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (admin_id, admin) = c.user("admin", Role::Admin).await?;
+    let (depot, seller, _, month) = last_month_activity(&c, admin_id, &admin).await?;
+    let (st, _) = c
+        .call(
+            Method::PUT,
+            "/settings/currency",
+            &admin,
+            Some(json!({"code": "USD", "label": "$", "decimals": 2,
+                        "denominations": ["100", "1", "0.01"]})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    let (_, s) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{depot}/commissions/{seller}?month={month}"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(s["amount_payable"], json!("60.5"), "{s}");
+    let (st, p) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/commissions/{seller}/payouts"),
+            &admin,
+            Some(json!({"idempotency_key": "versement-usd", "month": month, "expected_amount": "60.5"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{p}");
+    assert_eq!(p["payout"]["amount"], json!("60.5"));
+    assert_eq!(p["payout"]["due_before"], json!("60.5"));
+    Ok(())
+}
