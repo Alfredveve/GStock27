@@ -1175,6 +1175,164 @@
         }
       }
     },
+    "/api/v1/accounting/ledger": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/ledger — Admin : grand livre d'un compte (et d'un auxiliaire).",
+        "operationId": "ledger",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "411"
+          },
+          {
+            "name": "auxiliary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "to_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Grand livre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Compte manquant, période invalide ou future, plage inversée"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
+    "/api/v1/accounting/balance": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/balance — Admin : balance générale (ou auxiliaire).",
+        "operationId": "balance",
+        "parameters": [
+          {
+            "name": "from_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "to_period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          },
+          {
+            "name": "auxiliaries",
+            "in": "query",
+            "description": "Une ligne par auxiliaire (clients, fournisseurs) au lieu d'une par compte.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Période invalide ou future, plage inversée"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
+    "/api/v1/accounting/checks": {
+      "get": {
+        "tags": [
+          "accounting"
+        ],
+        "summary": "GET /api/v1/accounting/checks — Admin : points à vérifier avant clôture.",
+        "operationId": "checks",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Points à vérifier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecksView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Période invalide ou future"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
     "/api/v1/settings/currency": {
       "get": {
         "tags": [
@@ -5277,6 +5435,85 @@
         },
         "additionalProperties": false
       },
+      "BalanceRow": {
+        "type": "object",
+        "required": [
+          "account",
+          "account_label",
+          "opening",
+          "debit",
+          "credit",
+          "closing"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "account_label": {
+            "type": "string"
+          },
+          "auxiliary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opening": {
+            "type": "string"
+          },
+          "debit": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "closing": {
+            "type": "string"
+          }
+        }
+      },
+      "BalanceTotals": {
+        "type": "object",
+        "required": [
+          "opening",
+          "debit",
+          "credit",
+          "closing"
+        ],
+        "properties": {
+          "opening": {
+            "type": "string"
+          },
+          "debit": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "closing": {
+            "type": "string"
+          }
+        }
+      },
+      "BalanceView": {
+        "type": "object",
+        "description": "Balance générale : soldes d'ouverture, mouvements de la plage et soldes de clôture.",
+        "required": [
+          "rows",
+          "totals"
+        ],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BalanceRow"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BalanceTotals"
+          }
+        }
+      },
       "BaseUnitInput": {
         "type": "object",
         "description": "Unité de base (facteur 1) fournie à la création du produit.",
@@ -5356,6 +5593,42 @@
         },
         "additionalProperties": false
       },
+      "CashSurplusView": {
+        "type": "object",
+        "description": "Excédent de caisse déclaré à la clôture (jamais comptabilisé).",
+        "required": [
+          "cash_session_id",
+          "depot_code",
+          "user_name",
+          "closed_at",
+          "difference"
+        ],
+        "properties": {
+          "cash_session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "depot_code": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "difference": {
+            "type": "string"
+          },
+          "closing_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ChangePassword": {
         "type": "object",
         "required": [
@@ -5371,6 +5644,40 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChecksView": {
+        "type": "object",
+        "description": "Points à vérifier d'un mois avant clôture.",
+        "required": [
+          "period",
+          "cash_surpluses",
+          "suspense_entries",
+          "offline_shortages"
+        ],
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "cash_surpluses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashSurplusView"
+            }
+          },
+          "suspense_entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryView"
+            },
+            "description": "Écritures mouvementant le compte d'attente."
+          },
+          "offline_shortages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfflineShortageView"
+            }
+          }
+        }
       },
       "ClosePurchaseOrder": {
         "type": "object",
@@ -6537,6 +6844,101 @@
           }
         }
       },
+      "LedgerLineView": {
+        "type": "object",
+        "required": [
+          "date",
+          "journal",
+          "piece",
+          "label",
+          "debit",
+          "credit",
+          "balance"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "journal": {
+            "$ref": "#/components/schemas/Journal"
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "piece": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "auxiliary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "debit": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "balance": {
+            "type": "string",
+            "description": "Solde cumulé (débit − crédit) après la ligne."
+          }
+        }
+      },
+      "LedgerView": {
+        "type": "object",
+        "description": "Grand livre d'un compte (et éventuellement d'un auxiliaire) sur une plage de mois.",
+        "required": [
+          "account",
+          "account_label",
+          "opening",
+          "lines",
+          "debit_total",
+          "credit_total",
+          "closing"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "account_label": {
+            "type": "string"
+          },
+          "auxiliary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opening": {
+            "type": "string",
+            "description": "Solde (débit − crédit) avant la première période."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerLineView"
+            }
+          },
+          "debit_total": {
+            "type": "string"
+          },
+          "credit_total": {
+            "type": "string"
+          },
+          "closing": {
+            "type": "string"
+          }
+        }
+      },
       "LineView": {
         "type": "object",
         "required": [
@@ -6751,6 +7153,38 @@
           }
         },
         "additionalProperties": false
+      },
+      "OfflineShortageView": {
+        "type": "object",
+        "description": "Vente hors ligne ayant rendu un stock négatif (manque à régulariser).",
+        "required": [
+          "sale_id",
+          "sale_number",
+          "product_name",
+          "shortage_base"
+        ],
+        "properties": {
+          "sale_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sale_number": {
+            "type": "string"
+          },
+          "offline_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "shortage_base": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "OpenInventory": {
         "type": "object",

@@ -12,16 +12,22 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::{
-    dto::accounting::{EntryView, LineView, PeriodView},
+    dto::accounting::{
+        BalanceParams, BalanceRow, BalanceTotals, BalanceView, ChecksParams, ChecksView, EntryView,
+        LedgerLineView, LedgerParams, LedgerView, LineView, PeriodView,
+    },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
-    models::{accounting::DraftEntry, user::Role},
+    models::{
+        accounting::{AccountRole, DraftEntry},
+        user::Role,
+    },
     repositories::{
         accounting_repo::{self as repo, NewJournalEntry},
         audit_repo::{self, AuditEntry},
         commission_repo,
     },
-    services::{accounting_service, commission_service},
+    services::{accounting_chart::Chart, accounting_service, commission_service},
     state::AppState,
 };
 
@@ -301,6 +307,227 @@ pub async fn close(state: &AppState, auth: &AuthUser, period: &str) -> AppResult
         closed_at: Some(closed_at),
         closed_by_name,
         entry_count: Some(entry_count),
+    })
+}
+
+// ─── Grand livre, balance, points à vérifier ────────────────────────────────────────────────
+
+/// Plage `[from, to]` de mois (défaut : mois courant) ; mois futur ou `from > to` refusés.
+async fn resolve_range(
+    conn: &mut PgConnection,
+    tz: &str,
+    from: Option<&str>,
+    to: Option<&str>,
+) -> AppResult<(NaiveDate, NaiveDate)> {
+    let from = accounting_service::resolve_period(conn, tz, from).await?;
+    let to = accounting_service::resolve_period(conn, tz, to).await?;
+    if from > to {
+        return Err(AppError::BadRequest(
+            "from_period postérieur à to_period".into(),
+        ));
+    }
+    Ok((from, to))
+}
+
+/// Mois de `from` à `to` inclus, dans l'ordre chronologique.
+fn months(from: NaiveDate, to: NaiveDate) -> Vec<NaiveDate> {
+    let mut out = Vec::new();
+    let mut m = from;
+    while m <= to {
+        out.push(m);
+        match m.checked_add_months(Months::new(1)) {
+            Some(n) => m = n,
+            None => break,
+        }
+    }
+    out
+}
+
+/// Écritures des mois antérieurs à `from` (depuis la première activité) puis de la plage.
+async fn range_entries(
+    conn: &mut PgConnection,
+    tz: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> AppResult<(Vec<EntryView>, Vec<EntryView>)> {
+    let mut before = Vec::new();
+    if let Some(start) = repo::first_activity_month(conn, tz).await?
+        && let Some(last) = previous_month(from)
+        && start <= last
+    {
+        for m in months(start, last) {
+            before.extend(entries(conn, tz, m).await?.1);
+        }
+    }
+    let mut within = Vec::new();
+    for m in months(from, to) {
+        within.extend(entries(conn, tz, m).await?.1);
+    }
+    Ok((before, within))
+}
+
+/// GET /accounting/ledger — Admin.
+pub async fn ledger(state: &AppState, auth: &AuthUser, p: LedgerParams) -> AppResult<LedgerView> {
+    auth.require_role(&[Role::Admin])?;
+    let account = p
+        .account
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .ok_or_else(|| AppError::BadRequest("account : requis".into()))?
+        .to_string();
+    let aux = p
+        .auxiliary
+        .as_deref()
+        .map(str::trim)
+        .filter(|a| !a.is_empty());
+    let tz = &*state.business_tz;
+    let mut conn = state.db.acquire().await?;
+    let (from, to) = resolve_range(
+        &mut conn,
+        tz,
+        p.from_period.as_deref(),
+        p.to_period.as_deref(),
+    )
+    .await?;
+    let (before, within) = range_entries(&mut conn, tz, from, to).await?;
+    let matches = |l: &LineView| {
+        l.account == account && aux.is_none_or(|a| l.auxiliary.as_deref() == Some(a))
+    };
+    let mut label = None;
+    let opening: Decimal = before
+        .iter()
+        .flat_map(|e| e.lines.iter())
+        .filter(|l| matches(l))
+        .inspect(|l| label = Some(l.account_label.clone()))
+        .map(|l| l.debit - l.credit)
+        .sum();
+    let mut balance = opening;
+    let (mut debit_total, mut credit_total) = (Decimal::ZERO, Decimal::ZERO);
+    let mut lines = Vec::new();
+    for e in &within {
+        for l in e.lines.iter().filter(|l| matches(l)) {
+            label = Some(l.account_label.clone());
+            balance += l.debit - l.credit;
+            debit_total += l.debit;
+            credit_total += l.credit;
+            lines.push(LedgerLineView {
+                date: e.date,
+                journal: e.journal,
+                number: e.number.clone(),
+                piece: e.piece.clone(),
+                label: l.label.clone(),
+                auxiliary: l.auxiliary.clone(),
+                debit: l.debit,
+                credit: l.credit,
+                balance,
+            });
+        }
+    }
+    let account_label = match label {
+        Some(l) => l,
+        None => repo::get_account(&mut conn, &account)
+            .await?
+            .map(|a| a.label)
+            .unwrap_or_default(),
+    };
+    Ok(LedgerView {
+        account,
+        account_label,
+        auxiliary: aux.map(str::to_string),
+        opening,
+        lines,
+        debit_total,
+        credit_total,
+        closing: balance,
+    })
+}
+
+/// GET /accounting/balance — Admin.
+pub async fn balance(
+    state: &AppState,
+    auth: &AuthUser,
+    p: BalanceParams,
+) -> AppResult<BalanceView> {
+    auth.require_role(&[Role::Admin])?;
+    let tz = &*state.business_tz;
+    let mut conn = state.db.acquire().await?;
+    let (from, to) = resolve_range(
+        &mut conn,
+        tz,
+        p.from_period.as_deref(),
+        p.to_period.as_deref(),
+    )
+    .await?;
+    let by_aux = p.auxiliaries.unwrap_or(false);
+    let (before, within) = range_entries(&mut conn, tz, from, to).await?;
+    // Clé (compte, auxiliaire) → ligne ; BTreeMap : tri par compte puis auxiliaire.
+    let mut rows: std::collections::BTreeMap<(String, Option<String>), BalanceRow> =
+        std::collections::BTreeMap::new();
+    let mut apply = |l: &LineView, opening: bool| {
+        let aux = if by_aux { l.auxiliary.clone() } else { None };
+        let r = rows
+            .entry((l.account.clone(), aux.clone()))
+            .or_insert_with(|| BalanceRow {
+                account: l.account.clone(),
+                account_label: l.account_label.clone(),
+                auxiliary: aux,
+                opening: Decimal::ZERO,
+                debit: Decimal::ZERO,
+                credit: Decimal::ZERO,
+                closing: Decimal::ZERO,
+            });
+        if opening {
+            r.opening += l.debit - l.credit;
+        } else {
+            r.account_label.clone_from(&l.account_label);
+            r.debit += l.debit;
+            r.credit += l.credit;
+        }
+    };
+    for l in before.iter().flat_map(|e| e.lines.iter()) {
+        apply(l, true);
+    }
+    for l in within.iter().flat_map(|e| e.lines.iter()) {
+        apply(l, false);
+    }
+    let mut totals = BalanceTotals::default();
+    let rows: Vec<BalanceRow> = rows
+        .into_values()
+        .map(|mut r| {
+            r.closing = r.opening + r.debit - r.credit;
+            totals.opening += r.opening;
+            totals.debit += r.debit;
+            totals.credit += r.credit;
+            totals.closing += r.closing;
+            r
+        })
+        .collect();
+    Ok(BalanceView { rows, totals })
+}
+
+/// GET /accounting/checks — Admin : excédents de caisse, compte d'attente, manques hors ligne.
+pub async fn checks(state: &AppState, auth: &AuthUser, p: ChecksParams) -> AppResult<ChecksView> {
+    auth.require_role(&[Role::Admin])?;
+    let tz = &*state.business_tz;
+    let mut conn = state.db.acquire().await?;
+    let first = accounting_service::resolve_period(&mut conn, tz, p.period.as_deref()).await?;
+    let (start, end) = commission_repo::month_bounds(&mut conn, tz, first).await?;
+    let suspense = Chart::load(&mut conn)
+        .await?
+        .account(AccountRole::Suspense, None)
+        .number;
+    let suspense_entries = entries(&mut conn, tz, first)
+        .await?
+        .1
+        .into_iter()
+        .filter(|e| e.lines.iter().any(|l| l.account == suspense))
+        .collect();
+    Ok(ChecksView {
+        period: month_label(first),
+        cash_surpluses: repo::cash_surpluses(&mut conn, start, end).await?,
+        suspense_entries,
+        offline_shortages: repo::offline_shortages(&mut conn, start, end).await?,
     })
 }
 

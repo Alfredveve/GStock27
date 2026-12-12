@@ -6,8 +6,9 @@ use axum::{
 
 use crate::{
     dto::accounting::{
-        AccountView, CreateAccount, JournalParams, JournalView, MappingView, PeriodView,
-        SetMapping, UpdateAccount,
+        AccountView, BalanceParams, BalanceView, ChecksParams, ChecksView, CreateAccount,
+        JournalParams, JournalView, LedgerParams, LedgerView, MappingView, PeriodView, SetMapping,
+        UpdateAccount,
     },
     errors::AppResult,
     extract::{AppJson, AppQuery},
@@ -171,4 +172,61 @@ pub async fn close_period(
 ) -> AppResult<(StatusCode, Json<PeriodView>)> {
     let v = accounting_close_service::close(&state, &auth, &period).await?;
     Ok((StatusCode::CREATED, Json(v)))
+}
+
+/// GET /api/v1/accounting/ledger — Admin : grand livre d'un compte (et d'un auxiliaire).
+#[utoipa::path(
+    get, path = "/accounting/ledger", tag = "accounting", params(LedgerParams),
+    responses(
+        (status = 200, description = "Grand livre", body = LedgerView),
+        (status = 400, description = "Compte manquant, période invalide ou future, plage inversée"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn ledger(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(params): AppQuery<LedgerParams>,
+) -> AppResult<Json<LedgerView>> {
+    accounting_close_service::ledger(&state, &auth, params)
+        .await
+        .map(Json)
+}
+
+/// GET /api/v1/accounting/balance — Admin : balance générale (ou auxiliaire).
+#[utoipa::path(
+    get, path = "/accounting/balance", tag = "accounting", params(BalanceParams),
+    responses(
+        (status = 200, description = "Balance", body = BalanceView),
+        (status = 400, description = "Période invalide ou future, plage inversée"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn balance(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(params): AppQuery<BalanceParams>,
+) -> AppResult<Json<BalanceView>> {
+    accounting_close_service::balance(&state, &auth, params)
+        .await
+        .map(Json)
+}
+
+/// GET /api/v1/accounting/checks — Admin : points à vérifier avant clôture.
+#[utoipa::path(
+    get, path = "/accounting/checks", tag = "accounting", params(ChecksParams),
+    responses(
+        (status = 200, description = "Points à vérifier", body = ChecksView),
+        (status = 400, description = "Période invalide ou future"),
+        (status = 403, description = "Admin uniquement")
+    )
+)]
+pub async fn checks(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(params): AppQuery<ChecksParams>,
+) -> AppResult<Json<ChecksView>> {
+    accounting_close_service::checks(&state, &auth, params)
+        .await
+        .map(Json)
 }

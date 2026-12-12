@@ -5,7 +5,7 @@ use rust_decimal::Decimal;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::dto::accounting::AccountView;
+use crate::dto::accounting::{AccountView, CashSurplusView, OfflineShortageView};
 use crate::models::accounting::{
     ClosedPeriod, ExpenseSource, FlowSource, FrozenEntry, FrozenLine, PurchaseSource, ReturnSource,
     SaleSource, ShortageSource, TreasurySource,
@@ -691,4 +691,42 @@ pub async fn user_name(conn: &mut PgConnection, id: Uuid) -> Result<Option<Strin
         .bind(id)
         .fetch_optional(conn)
         .await
+}
+
+/// Sessions closes dans `[start, end[` avec un excédent déclaré.
+pub async fn cash_surpluses(
+    conn: &mut PgConnection,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<CashSurplusView>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT s.id AS cash_session_id, d.code AS depot_code, u.full_name AS user_name, \
+                s.closed_at, s.difference, s.closing_note \
+         FROM cash_sessions s JOIN depots d ON d.id = s.depot_id JOIN users u ON u.id = s.user_id \
+         WHERE s.status = 'closed' AND s.difference > 0 AND s.closed_at >= $1 AND s.closed_at < $2 \
+         ORDER BY s.closed_at, s.id",
+    )
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Lignes de ventes hors ligne du mois vendues au-delà du stock disponible.
+pub async fn offline_shortages(
+    conn: &mut PgConnection,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<OfflineShortageView>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT s.id AS sale_id, s.number AS sale_number, s.offline_ref, p.name AS product_name, \
+                l.shortage_base \
+         FROM sale_lines l JOIN sales s ON s.id = l.sale_id JOIN products p ON p.id = l.product_id \
+         WHERE s.is_offline AND l.shortage_base > 0 AND s.created_at >= $1 AND s.created_at < $2 \
+         ORDER BY s.created_at, s.id, l.line_no",
+    )
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
 }

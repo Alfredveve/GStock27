@@ -140,3 +140,123 @@ pub struct PeriodView {
     /// Nombre d'écritures figées (`null` si ouverte).
     pub entry_count: Option<i32>,
 }
+
+/// `account` requis ; périodes `AAAA-MM` (défaut : mois courant).
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct LedgerParams {
+    #[param(example = "411")]
+    pub account: Option<String>,
+    pub auxiliary: Option<String>,
+    #[param(example = "2026-11")]
+    pub from_period: Option<String>,
+    #[param(example = "2026-11")]
+    pub to_period: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LedgerLineView {
+    pub date: NaiveDate,
+    pub journal: Journal,
+    pub number: Option<String>,
+    pub piece: String,
+    pub label: String,
+    pub auxiliary: Option<String>,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    /// Solde cumulé (débit − crédit) après la ligne.
+    pub balance: Decimal,
+}
+
+/// Grand livre d'un compte (et éventuellement d'un auxiliaire) sur une plage de mois.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LedgerView {
+    pub account: String,
+    pub account_label: String,
+    pub auxiliary: Option<String>,
+    /// Solde (débit − crédit) avant la première période.
+    pub opening: Decimal,
+    pub lines: Vec<LedgerLineView>,
+    pub debit_total: Decimal,
+    pub credit_total: Decimal,
+    pub closing: Decimal,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct BalanceParams {
+    #[param(example = "2026-11")]
+    pub from_period: Option<String>,
+    #[param(example = "2026-11")]
+    pub to_period: Option<String>,
+    /// Une ligne par auxiliaire (clients, fournisseurs) au lieu d'une par compte.
+    pub auxiliaries: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BalanceRow {
+    pub account: String,
+    pub account_label: String,
+    pub auxiliary: Option<String>,
+    pub opening: Decimal,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    pub closing: Decimal,
+}
+
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+pub struct BalanceTotals {
+    pub opening: Decimal,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    pub closing: Decimal,
+}
+
+/// Balance générale : soldes d'ouverture, mouvements de la plage et soldes de clôture.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BalanceView {
+    pub rows: Vec<BalanceRow>,
+    pub totals: BalanceTotals,
+}
+
+/// `period` = `AAAA-MM` (défaut : mois courant).
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ChecksParams {
+    #[param(example = "2026-11")]
+    pub period: Option<String>,
+}
+
+/// Excédent de caisse déclaré à la clôture (jamais comptabilisé).
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct CashSurplusView {
+    pub cash_session_id: Uuid,
+    pub depot_code: String,
+    pub user_name: String,
+    pub closed_at: DateTime<Utc>,
+    pub difference: Decimal,
+    pub closing_note: Option<String>,
+}
+
+/// Vente hors ligne ayant rendu un stock négatif (manque à régulariser).
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct OfflineShortageView {
+    pub sale_id: Uuid,
+    pub sale_number: String,
+    pub offline_ref: Option<String>,
+    pub product_name: String,
+    pub shortage_base: i64,
+}
+
+/// Points à vérifier d'un mois avant clôture.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ChecksView {
+    pub period: String,
+    pub cash_surpluses: Vec<CashSurplusView>,
+    /// Écritures mouvementant le compte d'attente.
+    pub suspense_entries: Vec<EntryView>,
+    pub offline_shortages: Vec<OfflineShortageView>,
+}
