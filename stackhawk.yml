@@ -54,6 +54,10 @@ app:
       # Comptabilité : mois passé (mois futur = 400) et compte du plan par défaut.
       - { field: period, values: ["2026-11"] }
       - { field: account_number, values: ["4718"] }
+      - { field: from_period, values: ["2026-11"] }
+      - { field: to_period, values: ["2026-11"] }
+      # Grand livre : compte valide (sinon 400, `^[0-9]{2,12}$`).
+      - { field: account, values: ["411"] }
       - { field: format, values: ["xlsx", "pdf"] }
   authentication:
     usernamePassword:
