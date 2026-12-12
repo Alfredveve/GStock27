@@ -56,7 +56,9 @@ pub struct SetMapping {
 #[serde(deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct JournalParams {
+    #[param(example = "2026-11")]
     pub period: Option<String>,
+    #[param(example = "VE")]
     pub journal: Option<Journal>,
     pub depot_id: Option<Uuid>,
 }

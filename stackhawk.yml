@@ -51,6 +51,9 @@ app:
       - { field: to, values: ["2026-12-31T00:00:00Z"] }
       - { field: updated_since, values: ["2026-01-01T00:00:00Z"] }
       - { field: month, values: ["2026-11"] }
+      # Comptabilité : mois passé (mois futur = 400) et compte du plan par défaut.
+      - { field: period, values: ["2026-11"] }
+      - { field: account_number, values: ["4718"] }
       - { field: format, values: ["xlsx", "pdf"] }
   authentication:
     usernamePassword:

@@ -1064,7 +1064,8 @@
             "required": false,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "2026-11"
           },
           {
             "name": "journal",
@@ -1072,7 +1073,8 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Journal"
-            }
+            },
+            "example": "VE"
           },
           {
             "name": "depot_id",
