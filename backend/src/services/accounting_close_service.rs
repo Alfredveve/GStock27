@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::{
     dto::accounting::{
         BalanceParams, BalanceRow, BalanceTotals, BalanceView, ChecksParams, ChecksView, EntryView,
-        LedgerLineView, LedgerParams, LedgerView, LineView, PeriodView,
+        LedgerLineView, LedgerParams, LedgerView, LineView, PartyMismatchView, PeriodView,
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
@@ -532,10 +532,10 @@ pub async fn checks(state: &AppState, auth: &AuthUser, p: ChecksParams) -> AppRe
     let mut conn = state.db.acquire().await?;
     let first = accounting_service::resolve_period(&mut conn, tz, p.period.as_deref()).await?;
     let (start, end) = commission_repo::month_bounds(&mut conn, tz, first).await?;
-    let suspense = Chart::load(&mut conn)
-        .await?
-        .account(AccountRole::Suspense, None)
-        .number;
+    let chart = Chart::load(&mut conn).await?;
+    let suspense = chart.account(AccountRole::Suspense, None).number;
+    let customers = chart.account(AccountRole::Customers, None).number;
+    let suppliers = chart.account(AccountRole::Suppliers, None).number;
     let suspense_entries = entries(&mut conn, tz, first)
         .await?
         .1
@@ -547,7 +547,72 @@ pub async fn checks(state: &AppState, auth: &AuthUser, p: ChecksParams) -> AppRe
         cash_surpluses: repo::cash_surpluses(&mut conn, start, end).await?,
         suspense_entries,
         offline_shortages: repo::offline_shortages(&mut conn, start, end).await?,
+        party_mismatches: party_mismatches(&mut conn, tz, &customers, &suppliers).await?,
     })
+}
+
+/// Concordance tiers à ce jour : solde de chaque auxiliaire 411 (débit − crédit) / 401
+/// (crédit − débit), toutes périodes figées et brouillards jusqu'au mois courant, comparé au
+/// solde métier du tiers qui porte ce code aujourd'hui. Les codes sont comparés tels quels
+/// (l'auxiliaire est le code au moment de l'écriture).
+async fn party_mismatches(
+    conn: &mut PgConnection,
+    tz: &str,
+    customers: &str,
+    suppliers: &str,
+) -> AppResult<Vec<PartyMismatchView>> {
+    let month = current_month(conn, tz).await?;
+    let (before, within) = range_entries(conn, tz, month, month).await?;
+    // (kind, code) → solde comptable au sens du tiers.
+    let mut acc: std::collections::BTreeMap<(&'static str, String), Decimal> =
+        std::collections::BTreeMap::new();
+    for l in before
+        .iter()
+        .chain(within.iter())
+        .flat_map(|e| e.lines.iter())
+    {
+        let Some(aux) = &l.auxiliary else { continue };
+        let (kind, signed) = if l.account == customers {
+            ("customer", l.debit - l.credit)
+        } else if l.account == suppliers {
+            ("supplier", l.credit - l.debit)
+        } else {
+            continue;
+        };
+        *acc.entry((kind, aux.clone())).or_default() += signed;
+    }
+    let mut out = Vec::new();
+    for p in repo::party_balances(conn).await? {
+        let kind = if p.kind == "customer" {
+            "customer"
+        } else {
+            "supplier"
+        };
+        let accounting = acc.remove(&(kind, p.code.clone())).unwrap_or_default();
+        if accounting != p.balance {
+            out.push(PartyMismatchView {
+                kind: kind.to_string(),
+                code: p.code,
+                name: Some(p.name),
+                operational_balance: Some(p.balance),
+                accounting_balance: accounting,
+            });
+        }
+    }
+    // Auxiliaires sans tiers actuel (code renommé ou supprimé) restés non soldés.
+    for ((kind, code), accounting) in acc {
+        if !accounting.is_zero() {
+            out.push(PartyMismatchView {
+                kind: kind.to_string(),
+                code,
+                name: None,
+                operational_balance: None,
+                accounting_balance: accounting,
+            });
+        }
+    }
+    out.sort_by(|a, b| (&a.kind, &a.code).cmp(&(&b.kind, &b.code)));
+    Ok(out)
 }
 
 #[cfg(test)]

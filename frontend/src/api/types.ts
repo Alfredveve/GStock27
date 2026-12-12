@@ -1064,5 +1064,12 @@ export interface AccountingChecks {
     offline_ref: string | null
     product_name: string
     shortage_base: number
+  }[]  /** Concordance tiers à ce jour : solde comptable de l'auxiliaire ≠ solde client/fournisseur. */
+  party_mismatches: {
+    kind: 'customer' | 'supplier'
+    code: string
+    name: string | null
+    operational_balance: string | null
+    accounting_balance: string
   }[]
 }

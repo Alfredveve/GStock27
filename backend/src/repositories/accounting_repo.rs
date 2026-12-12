@@ -5,7 +5,7 @@ use rust_decimal::Decimal;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::dto::accounting::{AccountView, CashSurplusView, OfflineShortageView};
+use crate::dto::accounting::{AccountView, CashSurplusView, OfflineShortageView, PartyBalance};
 use crate::models::accounting::{
     ClosedPeriod, ExpenseSource, FlowSource, FrozenEntry, FrozenLine, PurchaseSource, ReturnSource,
     SaleSource, ShortageSource, TreasurySource,
@@ -691,6 +691,17 @@ pub async fn user_name(conn: &mut PgConnection, id: Uuid) -> Result<Option<Strin
         .bind(id)
         .fetch_optional(conn)
         .await
+}
+
+/// Soldes métier de tous les clients et fournisseurs (`kind` = `customer` | `supplier`).
+pub async fn party_balances(conn: &mut PgConnection) -> Result<Vec<PartyBalance>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT 'customer' AS kind, code, name, balance FROM customers \
+         UNION ALL \
+         SELECT 'supplier' AS kind, code, name, balance FROM suppliers",
+    )
+    .fetch_all(conn)
+    .await
 }
 
 /// Sessions closes dans `[start, end[` avec un excédent déclaré.

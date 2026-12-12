@@ -252,6 +252,28 @@ pub struct OfflineShortageView {
     pub shortage_base: i64,
 }
 
+/// Tiers dont le solde comptable (auxiliaire 411 / 401, toutes périodes à ce jour) diffère du
+/// solde métier : code renommé ou réutilisé après une clôture, données antérieures… `kind` =
+/// `customer` | `supplier` ; `name` / `operational_balance` nuls si aucun tiers ne porte le code.
+/// Soldes au sens du tiers : dû par le client, dû au fournisseur.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PartyMismatchView {
+    pub kind: String,
+    pub code: String,
+    pub name: Option<String>,
+    pub operational_balance: Option<Decimal>,
+    pub accounting_balance: Decimal,
+}
+
+/// Solde métier d'un client ou fournisseur (lecture).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PartyBalance {
+    pub kind: String,
+    pub code: String,
+    pub name: String,
+    pub balance: Decimal,
+}
+
 /// Points à vérifier d'un mois avant clôture.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ChecksView {
@@ -260,6 +282,8 @@ pub struct ChecksView {
     /// Écritures mouvementant le compte d'attente.
     pub suspense_entries: Vec<EntryView>,
     pub offline_shortages: Vec<OfflineShortageView>,
+    /// Concordance tiers, à la date du jour (indépendante de `period`).
+    pub party_mismatches: Vec<PartyMismatchView>,
 }
 
 /// Format d'export du journal.

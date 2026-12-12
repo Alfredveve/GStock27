@@ -25,11 +25,19 @@ use crate::{
 
 const CSV_HEADER: &str = "journal;numero;date;compte;auxiliaire;libelle;piece;debit;credit;depot";
 
+/// Champ texte CSV. Un texte commençant par `=`, `+`, `-`, `@`, tabulation ou retour chariot
+/// (codes tiers, libellés saisis par le personnel) est préfixé de `'` : le tableur l'ouvre en
+/// texte, jamais en formule. Les montants passent par `csv_amount`, jamais par ici.
 fn csv_field(s: &str) -> String {
+    let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}")
+    } else {
+        s.to_string()
+    };
     if s.contains([';', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
-        s.to_string()
+        s
     }
 }
 
@@ -413,5 +421,21 @@ mod tests {
             "journal;numero;date;compte;auxiliaire;libelle;piece;debit;credit;depot\r\n\
              VE;VE-2026-000001;2026-11-03;701;;\"a;b\"\"c\";P1;0;1234.5;D1\r\n"
         );
+    }
+
+    /// Revue : codes tiers et libellés saisis par le personnel ouverts dans Excel → formules.
+    #[test]
+    fn csv_neutralizes_formulas() {
+        assert_eq!(csv_field("=1+1"), "'=1+1");
+        assert_eq!(csv_field("+33 6"), "'+33 6");
+        assert_eq!(csv_field("-x"), "'-x");
+        assert_eq!(csv_field("@SUM(A1)"), "'@SUM(A1)");
+        assert_eq!(csv_field("\tcmd"), "'\tcmd");
+        assert_eq!(
+            csv_field("=HYPERLINK(\"http://x\";\"ok\")"),
+            "\"'=HYPERLINK(\"\"http://x\"\";\"\"ok\"\")\""
+        );
+        assert_eq!(csv_field("C-12"), "C-12");
+        assert_eq!(csv_field(""), "");
     }
 }

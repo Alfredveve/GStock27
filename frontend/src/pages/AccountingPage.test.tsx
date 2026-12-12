@@ -18,7 +18,7 @@ vi.mock('../api/queries', () => ({
   useAccountingChecks: () => ({
     isPending: false,
     isError: false,
-    data: { period: '2026-10', cash_surpluses: [], suspense_entries: [], offline_shortages: [] },
+    data: { period: '2026-10', cash_surpluses: [], suspense_entries: [], offline_shortages: [], party_mismatches: [] },
   }),
   useClosePeriodMutation: () => ({ mutate, isPending: false, isError: false, error: null }),
 }))

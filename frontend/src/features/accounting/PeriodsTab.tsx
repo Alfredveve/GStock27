@@ -13,8 +13,8 @@ function Checks({ period }: { period: string }) {
   const q = useAccountingChecks(period)
   if (q.isPending) return <Spinner />
   if (q.isError) return <ErrorBox message={errorMessage(q.error)} />
-  const { cash_surpluses, suspense_entries, offline_shortages } = q.data
-  const none = cash_surpluses.length + suspense_entries.length + offline_shortages.length === 0
+  const { cash_surpluses, suspense_entries, offline_shortages, party_mismatches } = q.data
+  const none = cash_surpluses.length + suspense_entries.length + offline_shortages.length + party_mismatches.length === 0
   return (
     <Card title={`Points à vérifier — ${periodLabel(period)}`}>
       {none ? (
@@ -45,6 +45,27 @@ function Checks({ period }: { period: string }) {
                   <li key={`${s.sale_id}-${s.product_name}`}>
                     {s.sale_number}
                     {s.offline_ref && ` (${s.offline_ref})`} · {s.product_name} : manque {s.shortage_base}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {party_mismatches.length > 0 && (
+            <section>
+              <h3 className="mb-1 font-semibold">Tiers en écart avec la comptabilité (à ce jour)</h3>
+              <p className="mb-1 text-xs text-slate-500">
+                Souvent un code client ou fournisseur modifié après une clôture : l'ancien code garde son solde comptable.
+              </p>
+              <ul className="space-y-1">
+                {party_mismatches.map((m) => (
+                  <li key={`${m.kind}-${m.code}`} className="flex justify-between gap-3">
+                    <span>
+                      {m.kind === 'customer' ? 'Client' : 'Fournisseur'} {m.code}
+                      {m.name ? ` · ${m.name}` : ' · aucun tiers ne porte ce code'}
+                    </span>
+                    <span className="text-right tabular-nums">
+                      compta {formatMoney(m.accounting_balance)} · solde {formatMoney(m.operational_balance)}
+                    </span>
                   </li>
                 ))}
               </ul>

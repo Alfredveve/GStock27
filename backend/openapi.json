@@ -5833,7 +5833,8 @@
           "period",
           "cash_surpluses",
           "suspense_entries",
-          "offline_shortages"
+          "offline_shortages",
+          "party_mismatches"
         ],
         "properties": {
           "period": {
@@ -5857,6 +5858,13 @@
             "items": {
               "$ref": "#/components/schemas/OfflineShortageView"
             }
+          },
+          "party_mismatches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartyMismatchView"
+            },
+            "description": "Concordance tiers, à la date du jour (indépendante de `period`)."
           }
         }
       },
@@ -7409,6 +7417,38 @@
           "closed",
           "cancelled"
         ]
+      },
+      "PartyMismatchView": {
+        "type": "object",
+        "description": "Tiers dont le solde comptable (auxiliaire 411 / 401, toutes périodes à ce jour) diffère du\nsolde métier : code renommé ou réutilisé après une clôture, données antérieures… `kind` =\n`customer` | `supplier` ; `name` / `operational_balance` nuls si aucun tiers ne porte le code.\nSoldes au sens du tiers : dû par le client, dû au fournisseur.",
+        "required": [
+          "kind",
+          "code",
+          "accounting_balance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operational_balance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accounting_balance": {
+            "type": "string"
+          }
+        }
       },
       "PasswordResetRequestCreate": {
         "type": "object",

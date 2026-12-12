@@ -372,3 +372,75 @@ async fn ledger_rejects_malformed_account(db: PgPool) -> R {
     }
     Ok(())
 }
+
+/// Revue : code client renommé après une clôture → auxiliaires 411 en désaccord avec le solde client.
+#[sqlx::test]
+async fn checks_flag_party_code_renamed_after_close(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let sh = shop(&c, &admin).await?;
+    sell(
+        &c,
+        &admin,
+        sh.depot,
+        "vente-0001",
+        Some(sh.customer),
+        &[(&sh.soda_pk, 1)],
+        &[("credit", "650")],
+    )
+    .await?;
+    shift_to_previous_month(&c.db).await?;
+    let k = get(&c, &admin, "/accounting/checks").await?;
+    assert_eq!(
+        k["party_mismatches"].as_array().map(Vec::len),
+        Some(0),
+        "{k}"
+    );
+
+    let prev = month(&c.db, -1).await?;
+    let (s, r) = c
+        .call(
+            Method::POST,
+            &format!("/accounting/periods/{prev}/close"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    let (s, r) = c
+        .call(
+            Method::PATCH,
+            &format!("/customers/{}", sh.customer),
+            &admin,
+            Some(json!({"code": "C9"})),
+        )
+        .await?;
+    assert!(s.is_success(), "{r}");
+    let (s, r) = c
+        .call(
+            Method::POST,
+            &format!("/customers/{}/payments", sh.customer),
+            &admin,
+            Some(
+                json!({"idempotency_key": "regl-0000001", "depot_id": sh.depot,
+                        "method": "cash", "amount": "400"}),
+            ),
+        )
+        .await?;
+    assert!(s.is_success(), "{r}");
+
+    let k = get(&c, &admin, "/accounting/checks").await?;
+    let m = k["party_mismatches"].as_array().ok_or("écarts tiers")?;
+    let find = |code: &str| m.iter().find(|x| x["code"] == code).cloned();
+    let old = find("C1").ok_or(format!("C1 absent : {k}"))?;
+    assert_eq!(old["kind"], "customer");
+    assert_eq!(old["name"], Value::Null);
+    assert_eq!(old["operational_balance"], Value::Null);
+    assert_eq!(old["accounting_balance"], "650");
+    let new = find("C9").ok_or(format!("C9 absent : {k}"))?;
+    assert_eq!(new["name"], "Bar");
+    assert_eq!(new["operational_balance"], "250");
+    assert_eq!(new["accounting_balance"], "-400");
+    assert_eq!(m.len(), 2, "{k}");
+    Ok(())
+}
