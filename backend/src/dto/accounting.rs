@@ -185,6 +185,8 @@ pub struct LedgerView {
     pub debit_total: Decimal,
     pub credit_total: Decimal,
     pub closing: Decimal,
+    /// Vrai si un mois de la plage n'est pas clos (écritures provisoires).
+    pub provisional: bool,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -223,6 +225,8 @@ pub struct BalanceTotals {
 pub struct BalanceView {
     pub rows: Vec<BalanceRow>,
     pub totals: BalanceTotals,
+    /// Vrai si un mois de la plage n'est pas clos (écritures provisoires).
+    pub provisional: bool,
 }
 
 /// `period` = `AAAA-MM` (défaut : mois courant).

@@ -5681,7 +5681,8 @@
         "description": "Balance générale : soldes d'ouverture, mouvements de la plage et soldes de clôture.",
         "required": [
           "rows",
-          "totals"
+          "totals",
+          "provisional"
         ],
         "properties": {
           "rows": {
@@ -5692,6 +5693,10 @@
           },
           "totals": {
             "$ref": "#/components/schemas/BalanceTotals"
+          },
+          "provisional": {
+            "type": "boolean",
+            "description": "Vrai si un mois de la plage n'est pas clos (écritures provisoires)."
           }
         }
       },
@@ -7100,7 +7105,8 @@
           "lines",
           "debit_total",
           "credit_total",
-          "closing"
+          "closing",
+          "provisional"
         ],
         "properties": {
           "account": {
@@ -7133,6 +7139,10 @@
           },
           "closing": {
             "type": "string"
+          },
+          "provisional": {
+            "type": "boolean",
+            "description": "Vrai si un mois de la plage n'est pas clos (écritures provisoires)."
           }
         }
       },

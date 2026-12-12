@@ -1034,6 +1034,8 @@ export interface AccountingLedger {
   debit_total: string
   credit_total: string
   closing: string
+  /** Un mois de la plage n'est pas clos. */
+  provisional: boolean
 }
 
 export interface AccountingBalance {
@@ -1047,6 +1049,8 @@ export interface AccountingBalance {
     closing: string
   }[]
   totals: { opening: string; debit: string; credit: string; closing: string }
+  /** Un mois de la plage n'est pas clos. */
+  provisional: boolean
 }
 
 export interface AccountingChecks {

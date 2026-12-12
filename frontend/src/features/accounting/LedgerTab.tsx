@@ -6,7 +6,7 @@ import { errorMessage } from '../../lib/api'
 import { compareDecimal, formatMoney } from '../../lib/money'
 import { Field, input } from '../treasury/fields'
 import { currentPeriod } from './accounting'
-import { Empty, ExportButtons, PeriodField } from './parts'
+import { Empty, ExportButtons, PeriodField, ProvisionalBanner, ReportResult } from './parts'
 import { amount, td, tdNum, th, thNum } from './table'
 import { useDebounced } from './useDebounced'
 
@@ -70,7 +70,8 @@ export function LedgerTab() {
       ) : q.isError ? (
         <ErrorBox message={errorMessage(q.error)} />
       ) : (
-        <div className="space-y-2">
+        <ReportResult stale={settled !== filter || q.isPlaceholderData}>
+          {q.data.provisional && <ProvisionalBanner scope="range" />}
           <h2 className="font-bold">
             {q.data.account} — {q.data.account_label}
             {q.data.auxiliary && <span className="font-normal text-slate-500"> · {q.data.auxiliary}</span>}
@@ -126,7 +127,7 @@ export function LedgerTab() {
             </div>
           )}
           <p className="text-xs text-slate-500">Solde = débit − crédit (négatif : solde créditeur).</p>
-        </div>
+        </ReportResult>
       )}
     </div>
   )

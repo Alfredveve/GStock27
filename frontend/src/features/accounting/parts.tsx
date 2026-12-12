@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { Download } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, ErrorBox } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { Field, input } from '../treasury/fields'
@@ -56,11 +56,33 @@ export function ExportButtons<F extends string>({
   )
 }
 
-export function ProvisionalBanner() {
+const PROVISIONAL_TEXT = {
+  journal: 'Provisoire — période ouverte : les écritures sont recalculées à chaque lecture et seront numérotées à la clôture.',
+  range: 'Provisoire — la période comprend un mois ouvert : les montants peuvent encore changer jusqu’à sa clôture.',
+}
+
+export function ProvisionalBanner({ scope = 'journal' }: { scope?: keyof typeof PROVISIONAL_TEXT }) {
   return (
     <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-      Provisoire — période ouverte : les écritures sont recalculées à chaque lecture et seront numérotées à la clôture.
+      {PROVISIONAL_TEXT[scope]}
     </p>
+  )
+}
+
+/**
+ * Résultat d'un rapport : atténué et signalé (« Mise à jour… ») tant qu'il ne correspond pas
+ * encore aux filtres affichés (saisie en attente ou ancien résultat conservé pendant la requête).
+ */
+export function ReportResult({ stale, children }: { stale: boolean; children: ReactNode }) {
+  return (
+    <div data-testid="report-result" aria-busy={stale} className="space-y-2">
+      {stale && (
+        <p role="status" className="text-xs text-slate-500">
+          Mise à jour…
+        </p>
+      )}
+      <div className={clsx('space-y-2 transition-opacity', stale && 'opacity-50')}>{children}</div>
+    </div>
   )
 }
 

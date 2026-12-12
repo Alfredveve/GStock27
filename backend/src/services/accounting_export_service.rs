@@ -127,12 +127,10 @@ async fn range(
     state: &AppState,
     from: Option<&str>,
     to: Option<&str>,
-) -> AppResult<(NaiveDate, NaiveDate, bool)> {
+) -> AppResult<(NaiveDate, NaiveDate)> {
     let tz = &*state.business_tz;
     let mut conn = state.db.acquire().await?;
-    let (from, to) = close::resolve_range(&mut conn, tz, from, to).await?;
-    let open = close::any_open(&mut conn, from, to).await?;
-    Ok((from, to, open))
+    close::resolve_range(&mut conn, tz, from, to).await
 }
 
 /// GET /accounting/journal/export — CSV ou Excel.
@@ -238,7 +236,8 @@ pub async fn ledger(
         },
     )
     .await?;
-    let (from, to, provisional) = range(state, from_p.as_deref(), to_p.as_deref()).await?;
+    let (from, to) = range(state, from_p.as_deref(), to_p.as_deref()).await?;
+    let provisional = view.provisional;
     let mut rows = vec![vec![
         Cell::Empty,
         Cell::Empty,
@@ -331,7 +330,8 @@ pub async fn balance(
         },
     )
     .await?;
-    let (from, to, provisional) = range(state, from_p.as_deref(), to_p.as_deref()).await?;
+    let (from, to) = range(state, from_p.as_deref(), to_p.as_deref()).await?;
+    let provisional = view.provisional;
     let rows = view
         .rows
         .iter()

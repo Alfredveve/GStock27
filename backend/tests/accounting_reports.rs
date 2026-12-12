@@ -449,3 +449,50 @@ async fn checks_flag_party_code_renamed_after_close(db: PgPool) -> R {
     assert_eq!(m.len(), 2, "{k}");
     Ok(())
 }
+
+/// Grand livre et balance disent si la plage contient un mois ouvert (bandeau « Provisoire »
+/// à l'écran, comme sur les exports).
+#[sqlx::test]
+async fn ledger_and_balance_flag_open_months(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let sh = shop(&c, &admin).await?;
+    sell(
+        &c,
+        &admin,
+        sh.depot,
+        "vente-0001",
+        Some(sh.customer),
+        &[(&sh.soda_pk, 1)],
+        &[("credit", "650")],
+    )
+    .await?;
+    shift_to_previous_month(&c.db).await?;
+    let prev = month(&c.db, -1).await?;
+    let cur = month(&c.db, 0).await?;
+    let (s, r) = c
+        .call(
+            Method::POST,
+            &format!("/accounting/periods/{prev}/close"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    for (range, provisional) in [
+        (format!("from_period={prev}&to_period={prev}"), false),
+        (format!("from_period={cur}&to_period={cur}"), true),
+        (format!("from_period={prev}&to_period={cur}"), true),
+    ] {
+        let l = get(
+            &c,
+            &admin,
+            &format!("/accounting/ledger?account=411&{range}"),
+        )
+        .await?;
+        assert_eq!(l["provisional"], provisional, "grand livre {range}");
+        let b = get(&c, &admin, &format!("/accounting/balance?{range}")).await?;
+        assert_eq!(b["provisional"], provisional, "balance {range}");
+    }
+    Ok(())
+}

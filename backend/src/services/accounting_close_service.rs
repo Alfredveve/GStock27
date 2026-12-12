@@ -532,6 +532,7 @@ pub async fn ledger(state: &AppState, auth: &AuthUser, p: LedgerParams) -> AppRe
             .map(|a| a.label)
             .unwrap_or_default(),
     };
+    let provisional = any_open(&mut conn, from, to).await?;
     Ok(LedgerView {
         account,
         account_label,
@@ -541,6 +542,7 @@ pub async fn ledger(state: &AppState, auth: &AuthUser, p: LedgerParams) -> AppRe
         debit_total,
         credit_total,
         closing: balance,
+        provisional,
     })
 }
 
@@ -604,7 +606,11 @@ pub async fn balance(
             r
         })
         .collect();
-    Ok(BalanceView { rows, totals })
+    Ok(BalanceView {
+        rows,
+        totals,
+        provisional: any_open(&mut conn, from, to).await?,
+    })
 }
 
 /// GET /accounting/checks — Admin : excédents de caisse, compte d'attente, manques hors ligne.
