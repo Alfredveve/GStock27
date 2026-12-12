@@ -7,6 +7,7 @@ import type { AdminUser, DepotDetail } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
 import { AccountRequests } from '../features/admin/AccountRequests'
+import { CurrencyForm } from '../features/admin/CurrencyForm'
 import { ROLE_LABEL } from '../features/admin/admin'
 import { DepotForm } from '../features/admin/DepotForm'
 import { UserForm } from '../features/admin/UserForm'
@@ -112,11 +113,12 @@ function Depots() {
 const TABS = [
   { id: 'users', label: 'Utilisateurs' },
   { id: 'depots', label: 'Dépôts' },
+  { id: 'currency', label: 'Devise' },
 ] as const
 
 export function AdminPage() {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'depots' ? 'depots' : 'users'
+  const tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'users'
   return (
     <div className="space-y-3">
       <h1 className="text-2xl font-extrabold">Administration</h1>
@@ -134,7 +136,7 @@ export function AdminPage() {
           </button>
         ))}
       </div>
-      {tab === 'users' ? <Users /> : <Depots />}
+      {tab === 'users' ? <Users /> : tab === 'depots' ? <Depots /> : <CurrencyForm />}
     </div>
   )
 }

@@ -1415,6 +1415,19 @@ export function useSaveDepot(id?: string) {
   })
 }
 
+/** Admin : nouvelle devise (aucun montant converti) ; recopiée dans le store local. */
+export function useSetCurrency() {
+  const qc = useQueryClient()
+  const setCurrency = useCurrency((s) => s.setCurrency)
+  return useMutation({
+    mutationFn: (body: Currency) => api.put<Currency>('/settings/currency', body),
+    onSuccess: (c) => {
+      setCurrency(c)
+      qc.setQueryData(['settings', 'currency'], c)
+    },
+  })
+}
+
 // ------------------------------------ Journal d'audit ------------------------------------
 
 export interface AuditFilter {
