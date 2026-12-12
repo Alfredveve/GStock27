@@ -232,3 +232,34 @@ pub struct ReturnSource {
     pub goods_refund: Decimal,
     pub services_refund: Decimal,
 }
+
+/// Achat lu pour le brouillard.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct PurchaseSource {
+    pub id: Uuid,
+    pub depot_id: Uuid,
+    pub number: String,
+    pub supplier_code: String,
+    pub supplier_reference: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub created_date: NaiveDate,
+    pub total: Decimal,
+}
+
+/// Mouvement de trésorerie simple lu pour le brouillard (règlement fournisseur ou client,
+/// remboursement de consigne, versement de commission). `amount` > 0.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FlowSource {
+    pub id: String,
+    pub depot_id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub created_date: NaiveDate,
+    /// Code du tiers (fournisseur / client), si la source en a un.
+    pub party_code: Option<String>,
+    /// Moyen de paiement (`cash`, `mobile_money`, `card`, `bank_transfer`).
+    pub method: String,
+    pub amount: Decimal,
+    pub piece: String,
+    /// Référence complémentaire pour le libellé.
+    pub reference: Option<String>,
+}

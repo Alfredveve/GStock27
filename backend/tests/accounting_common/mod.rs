@@ -172,3 +172,23 @@ pub async fn sell(
     assert_eq!(s, StatusCode::CREATED, "{v}");
     id_of(&v)
 }
+
+/// Écritures d'un type de source : (journal, pièce, lignes triées), dans l'ordre du journal.
+pub fn entries_by_type(journal: &Value, source_type: &str) -> Vec<(String, String, Vec<Row>)> {
+    journal["entries"]
+        .as_array()
+        .map(|es| {
+            es.iter()
+                .filter(|e| e["source_type"] == source_type)
+                .map(|e| {
+                    let id = e["source_id"].as_str().unwrap_or_default();
+                    (
+                        e["journal"].as_str().unwrap_or_default().to_string(),
+                        e["piece"].as_str().unwrap_or_default().to_string(),
+                        entry_lines(journal, source_type, id),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}

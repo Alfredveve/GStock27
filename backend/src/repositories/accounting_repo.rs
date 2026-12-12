@@ -5,7 +5,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::dto::accounting::AccountView;
-use crate::models::accounting::{ReturnSource, SaleSource};
+use crate::models::accounting::{FlowSource, PurchaseSource, ReturnSource, SaleSource};
 
 pub async fn list_accounts(conn: &mut PgConnection) -> Result<Vec<AccountView>, sqlx::Error> {
     sqlx::query_as(
@@ -290,6 +290,122 @@ pub async fn returns_in_period(
          LEFT JOIN credit_notes cn ON cn.sale_return_id = r.id \
          WHERE r.created_at >= $2 AND r.created_at < $3 \
          ORDER BY r.created_at, r.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Achats créés dans `[start, end[`.
+pub async fn purchases_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<PurchaseSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT p.id, p.depot_id, p.number, su.code AS supplier_code, p.supplier_reference, \
+                p.created_at, (p.created_at AT TIME ZONE $1)::date AS created_date, p.total \
+         FROM purchases p JOIN suppliers su ON su.id = p.supplier_id \
+         WHERE p.created_at >= $2 AND p.created_at < $3 \
+         ORDER BY p.created_at, p.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Règlements fournisseurs (`supplier_ledger` `payment`) ; pièce = n° d'achat lié sinon `RGF-{id}`.
+pub async fn supplier_payments_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<FlowSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT l.id::text AS id, l.depot_id, l.created_at, \
+                (l.created_at AT TIME ZONE $1)::date AS created_date, su.code AS party_code, \
+                l.payment_method AS method, -l.amount AS amount, \
+                COALESCE(p.number, 'RGF-' || l.id::text) AS piece, p.number AS reference \
+         FROM supplier_ledger l \
+         JOIN suppliers su ON su.id = l.supplier_id \
+         LEFT JOIN purchases p ON l.reference_type = 'purchase' AND p.id::text = l.reference_id \
+         WHERE l.entry_type = 'payment' AND l.created_at >= $2 AND l.created_at < $3 \
+         ORDER BY l.created_at, l.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Règlements clients (`customer_ledger` `payment`) ; pièce `RGC-{id}`.
+pub async fn customer_payments_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<FlowSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT l.id::text AS id, l.depot_id, l.created_at, \
+                (l.created_at AT TIME ZONE $1)::date AS created_date, cu.code AS party_code, \
+                l.payment_method AS method, -l.amount AS amount, \
+                'RGC-' || l.id::text AS piece, l.reference_id AS reference \
+         FROM customer_ledger l JOIN customers cu ON cu.id = l.customer_id \
+         WHERE l.entry_type = 'payment' AND l.created_at >= $2 AND l.created_at < $3 \
+         ORDER BY l.created_at, l.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Remboursements de consigne anonymes (`cash_movements` `deposit_refund`) ; pièce `CONS-{id}`.
+pub async fn deposit_refunds_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<FlowSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT m.id::text AS id, m.depot_id, m.created_at, \
+                (m.created_at AT TIME ZONE $1)::date AS created_date, NULL::text AS party_code, \
+                'cash' AS method, -m.amount AS amount, 'CONS-' || m.id::text AS piece, \
+                NULL::text AS reference \
+         FROM cash_movements m \
+         WHERE m.movement_type = 'deposit_refund' AND m.created_at >= $2 AND m.created_at < $3 \
+         ORDER BY m.created_at, m.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Versements de commission ; pièce `COM-{AAAA-MM}-{identifiant du vendeur}`.
+pub async fn commission_payouts_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<FlowSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT c.id::text AS id, c.depot_id, c.created_at, \
+                (c.created_at AT TIME ZONE $1)::date AS created_date, u.username AS party_code, \
+                'cash' AS method, c.amount, \
+                'COM-' || to_char(c.period, 'YYYY-MM') || '-' || u.username AS piece, \
+                to_char(c.period, 'YYYY-MM') AS reference \
+         FROM commission_payouts c JOIN users u ON u.id = c.seller_id \
+         WHERE c.created_at >= $2 AND c.created_at < $3 \
+         ORDER BY c.created_at, c.id",
     )
     .bind(tz)
     .bind(start)

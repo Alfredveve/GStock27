@@ -11,7 +11,7 @@ use crate::{
     dto::accounting::{EntryView, JournalParams, JournalView},
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
-    models::accounting::{AccountRole, DraftEntry, DraftLine, Journal, SaleSource},
+    models::accounting::{AccountRole, DraftEntry, DraftLine, FlowSource, Journal, SaleSource},
     models::user::Role,
     repositories::{accounting_repo as repo, commission_repo, settings_repo},
     services::accounting_chart::{AccountRef, Chart},
@@ -121,6 +121,8 @@ pub async fn draft(
     let mut out = Vec::new();
     sales_entries(conn, tz, &chart, (start, end), &mut out).await?;
     returns_entries(conn, tz, &chart, (start, end), &mut out).await?;
+    purchases_entries(conn, tz, &chart, (start, end), &mut out).await?;
+    flows_entries(conn, tz, &chart, (start, end), &mut out).await?;
     out.sort_by(|a, b| {
         (a.at, a.journal, &a.source_type, &a.source_id).cmp(&(
             b.at,
@@ -288,6 +290,130 @@ async fn returns_entries(
         refund.debit(&customers, Some(aux), r.refund_total);
         refund.credit(&counter, None, r.refund_total);
         out.extend(refund.build());
+    }
+    Ok(())
+}
+
+/// Journal et compte de trésorerie d'un moyen de paiement : espèces → CA / caisse du dépôt,
+/// sinon OD / compte de virement de fonds du moyen.
+fn method_account(chart: &Chart, method: &str, depot_id: Uuid) -> (Journal, AccountRef) {
+    let role = match method {
+        "cash" => {
+            return (
+                Journal::Ca,
+                chart.account(AccountRole::CashRegister, Some(depot_id)),
+            );
+        }
+        "mobile_money" => AccountRole::MobileMoney,
+        "card" => AccountRole::Card,
+        _ => AccountRole::BankTransfer,
+    };
+    (Journal::Od, chart.account(role, None))
+}
+
+/// Achats du mois : D achats / C fournisseur.
+async fn purchases_entries(
+    conn: &mut PgConnection,
+    tz: &str,
+    chart: &Chart,
+    bounds: (DateTime<Utc>, DateTime<Utc>),
+    out: &mut Vec<DraftEntry>,
+) -> AppResult<()> {
+    let purchases = chart.account(AccountRole::Purchases, None);
+    let suppliers = chart.account(AccountRole::Suppliers, None);
+    for p in repo::purchases_in_period(conn, tz, bounds.0, bounds.1).await? {
+        let mut label = format!("Achat {} {}", p.number, p.supplier_code);
+        if let Some(r) = p
+            .supplier_reference
+            .as_deref()
+            .filter(|r| !r.trim().is_empty())
+        {
+            label.push(' ');
+            label.push_str(r.trim());
+        }
+        let mut e = EntryBuilder::new(
+            Journal::Ac,
+            p.created_at,
+            p.created_date,
+            p.depot_id,
+            chart.depot_code(p.depot_id),
+            &p.number,
+            &label,
+            "purchase",
+            &p.id.to_string(),
+        );
+        e.debit(&purchases, None, p.total);
+        e.credit(&suppliers, Some(&p.supplier_code), p.total);
+        out.extend(e.build());
+    }
+    Ok(())
+}
+
+/// Règlements fournisseurs et clients, remboursements de consigne, versements de commission.
+async fn flows_entries(
+    conn: &mut PgConnection,
+    tz: &str,
+    chart: &Chart,
+    (start, end): (DateTime<Utc>, DateTime<Utc>),
+    out: &mut Vec<DraftEntry>,
+) -> AppResult<()> {
+    let suppliers = chart.account(AccountRole::Suppliers, None);
+    let customers = chart.account(AccountRole::Customers, None);
+    let deposits = chart.account(AccountRole::ContainerDeposits, None);
+    let commissions = chart.account(AccountRole::Commissions, None);
+    let entry = |f: &FlowSource, journal: Journal, label: &str, source_type: &str| {
+        EntryBuilder::new(
+            journal,
+            f.created_at,
+            f.created_date,
+            f.depot_id,
+            chart.depot_code(f.depot_id),
+            &f.piece,
+            label,
+            source_type,
+            &f.id,
+        )
+    };
+    let with_ref = |base: String, f: &FlowSource| match f.reference.as_deref() {
+        Some(r) => format!("{base} ({r})"),
+        None => base,
+    };
+
+    for f in repo::supplier_payments_in_period(conn, tz, start, end).await? {
+        let (journal, treasury) = method_account(chart, &f.method, f.depot_id);
+        let aux = f.party_code.as_deref();
+        let label = format!("Règlement fournisseur {}", aux.unwrap_or_default());
+        let mut e = entry(&f, journal, &label, "supplier_payment");
+        e.debit(&suppliers, aux, f.amount);
+        e.credit(&treasury, None, f.amount);
+        out.extend(e.build());
+    }
+    for f in repo::customer_payments_in_period(conn, tz, start, end).await? {
+        let (journal, treasury) = method_account(chart, &f.method, f.depot_id);
+        let aux = f.party_code.as_deref();
+        let label = with_ref(format!("Règlement client {}", aux.unwrap_or_default()), &f);
+        let mut e = entry(&f, journal, &label, "customer_payment");
+        e.debit(&treasury, None, f.amount);
+        e.credit(&customers, aux, f.amount);
+        out.extend(e.build());
+    }
+    for f in repo::deposit_refunds_in_period(conn, tz, start, end).await? {
+        let (journal, cash) = method_account(chart, &f.method, f.depot_id);
+        let mut e = entry(&f, journal, "Remboursement de consigne", "deposit_refund");
+        e.debit(&deposits, None, f.amount);
+        e.credit(&cash, None, f.amount);
+        out.extend(e.build());
+    }
+    for f in repo::commission_payouts_in_period(conn, tz, start, end).await? {
+        let (journal, cash) = method_account(chart, &f.method, f.depot_id);
+        let label = with_ref(
+            format!("Commission {}", f.party_code.as_deref().unwrap_or_default()),
+            &f,
+        );
+        let mut e = entry(&f, journal, &label, "commission_payout");
+        e.debit(&commissions, None, f.amount);
+        e.credit(&cash, None, f.amount);
+        out.extend(e.build());
     }
     Ok(())
 }
