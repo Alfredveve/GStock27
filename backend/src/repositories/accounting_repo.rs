@@ -1,11 +1,15 @@
 //! Plan de comptes, affectations et rangs (dépôts, comptes bancaires) de la comptabilité.
 
 use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::dto::accounting::AccountView;
-use crate::models::accounting::{FlowSource, PurchaseSource, ReturnSource, SaleSource};
+use crate::models::accounting::{
+    ExpenseSource, FlowSource, PurchaseSource, ReturnSource, SaleSource, ShortageSource,
+    TreasurySource,
+};
 
 pub async fn list_accounts(conn: &mut PgConnection) -> Result<Vec<AccountView>, sqlx::Error> {
     sqlx::query_as(
@@ -408,6 +412,93 @@ pub async fn commission_payouts_in_period(
          ORDER BY c.created_at, c.id",
     )
     .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Mouvements de trésorerie du mois, hors dépenses (`expense`, `expense_reversal`).
+pub async fn treasury_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<TreasurySource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT m.id, m.account_id, a.kind, a.depot_id, m.movement_type, m.amount, \
+                m.reference_type, m.reference_id, m.transfer_id, m.reason, m.created_at, \
+                (m.created_at AT TIME ZONE $1)::date AS created_date \
+         FROM treasury_movements m JOIN treasury_accounts a ON a.id = m.account_id \
+         WHERE m.movement_type NOT IN ('expense', 'expense_reversal') \
+           AND m.created_at >= $2 AND m.created_at < $3 \
+         ORDER BY m.created_at, m.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Sessions de caisse closes dans le mois avec un manquant.
+pub async fn shortages_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<ShortageSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, depot_id, closed_at, (closed_at AT TIME ZONE $1)::date AS closed_date, difference \
+         FROM cash_sessions \
+         WHERE status = 'closed' AND difference < 0 AND closed_at >= $2 AND closed_at < $3 \
+         ORDER BY closed_at, id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Dépenses créées ou annulées dans le mois.
+pub async fn expenses_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<ExpenseSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT e.id, e.depot_id, e.number, e.account_id, a.kind AS account_kind, e.category_id, \
+                c.name AS category_name, e.payee, e.reason, e.amount, e.created_at, \
+                (e.created_at AT TIME ZONE $1)::date AS created_date, e.cancelled_at, \
+                (e.cancelled_at AT TIME ZONE $1)::date AS cancelled_date \
+         FROM expenses e \
+         JOIN treasury_accounts a ON a.id = e.account_id \
+         JOIN expense_categories c ON c.id = e.category_id \
+         WHERE (e.created_at >= $2 AND e.created_at < $3) \
+            OR (e.cancelled_at >= $2 AND e.cancelled_at < $3) \
+         ORDER BY e.created_at, e.id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Σ `value_delta` des mouvements de stock du mois, par dépôt (sommes non nulles).
+pub async fn stock_variation_in_period(
+    conn: &mut PgConnection,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<(uuid::Uuid, Decimal)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT depot_id, SUM(value_delta) FROM stock_movements \
+         WHERE created_at >= $1 AND created_at < $2 \
+         GROUP BY depot_id HAVING SUM(value_delta) <> 0 \
+         ORDER BY depot_id",
+    )
     .bind(start)
     .bind(end)
     .fetch_all(conn)

@@ -125,6 +125,11 @@ impl Chart {
     }
 
     /// Code du dépôt (vide si inconnu).
+    /// Premier dépôt (rang 1) : porte les écritures bancaires sans dépôt (banque ↔ hors coffre).
+    pub fn main_depot(&self) -> Option<Uuid> {
+        self.depots.iter().min_by_key(|d| d.rank).map(|d| d.id)
+    }
+
     pub fn depot_code(&self, depot_id: Uuid) -> String {
         self.depot_index
             .get(&depot_id)

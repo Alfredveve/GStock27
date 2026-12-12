@@ -1,6 +1,7 @@
 //! Aides partagées des tests comptables (à déclarer avec `mod common; mod accounting_common;`).
 #![allow(dead_code)]
 use axum::http::{Method, StatusCode};
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -21,6 +22,14 @@ pub struct Shop {
 
 /// Dépôt D1, coffre alimenté, session de caisse ouverte (fond 0) ; soda, lavage, client C1.
 pub async fn shop(c: &Ctx, admin: &str) -> R<Shop> {
+    let sh = depot_setup(c, admin, 100, "100000").await?;
+    open_session(c, admin, sh.depot, "0").await?;
+    Ok(sh)
+}
+
+/// Dépôt D1, `stock` sodas à 400 (aucun si 0), coffre alimenté de `fund`, sans session de caisse ;
+/// soda, lavage, client C1.
+pub async fn depot_setup(c: &Ctx, admin: &str, stock: i64, fund: &str) -> R<Shop> {
     let (s, d) = c
         .call(
             Method::POST,
@@ -54,26 +63,19 @@ pub async fn shop(c: &Ctx, admin: &str) -> R<Shop> {
         .as_str()
         .ok_or("lavage")?
         .to_string();
-    let (s, r) = c
-        .call(
-            Method::POST,
-            &format!("/depots/{depot}/stock/adjustments"),
-            admin,
-            Some(json!({"idempotency_key": "stock-init-01", "reason": "init",
-                        "lines": [{"packaging_id": soda_pk, "quantity": 100, "unit_cost": "400"}]})),
-        )
-        .await?;
-    assert_eq!(s, StatusCode::OK, "{r}");
-    c.fund_safe(depot, "100000").await?;
-    let (s, r) = c
-        .call(
-            Method::POST,
-            &format!("/depots/{depot}/cash-sessions"),
-            admin,
-            Some(json!({"opening_float": "0"})),
-        )
-        .await?;
-    assert_eq!(s, StatusCode::CREATED, "{r}");
+    if stock > 0 {
+        let (s, r) = c
+            .call(
+                Method::POST,
+                &format!("/depots/{depot}/stock/adjustments"),
+                admin,
+                Some(json!({"idempotency_key": "stock-init-01", "reason": "init",
+                            "lines": [{"packaging_id": soda_pk, "quantity": stock, "unit_cost": "400"}]})),
+            )
+            .await?;
+        assert_eq!(s, StatusCode::OK, "{r}");
+    }
+    c.fund_safe(depot, fund).await?;
     let (_, cu) = c
         .call(
             Method::POST,
@@ -88,6 +90,37 @@ pub async fn shop(c: &Ctx, admin: &str) -> R<Shop> {
         wash_pk,
         customer: id_of(&cu)?,
     })
+}
+
+/// Ouvre une session de caisse (201 exigé) ; renvoie son id.
+pub async fn open_session(c: &Ctx, token: &str, depot: Uuid, float: &str) -> R<Uuid> {
+    let (s, r) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/cash-sessions"),
+            token,
+            Some(json!({"opening_float": float})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{r}");
+    id_of(&r)
+}
+
+/// Solde (Σ débits − Σ crédits) d'un compte, éventuellement d'un auxiliaire, sur tout le journal.
+pub fn balance(journal: &Value, account: &str, aux: Option<&str>) -> Decimal {
+    let dec = |v: &Value| {
+        v.as_str()
+            .and_then(|s| s.parse::<Decimal>().ok())
+            .unwrap_or_default()
+    };
+    journal["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|e| e["lines"].as_array().into_iter().flatten())
+        .filter(|l| l["account"] == account && aux.is_none_or(|a| l["auxiliary"] == a))
+        .map(|l| dec(&l["debit"]) - dec(&l["credit"]))
+        .sum()
 }
 
 /// Journal du mois courant (ou `period` AAAA-MM) ; 200 exigé.

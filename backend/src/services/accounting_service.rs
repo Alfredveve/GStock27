@@ -11,7 +11,9 @@ use crate::{
     dto::accounting::{EntryView, JournalParams, JournalView},
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
-    models::accounting::{AccountRole, DraftEntry, DraftLine, FlowSource, Journal, SaleSource},
+    models::accounting::{
+        AccountRole, DraftEntry, DraftLine, FlowSource, Journal, SaleSource, TreasurySource,
+    },
     models::user::Role,
     repositories::{accounting_repo as repo, commission_repo, settings_repo},
     services::accounting_chart::{AccountRef, Chart},
@@ -123,6 +125,9 @@ pub async fn draft(
     returns_entries(conn, tz, &chart, (start, end), &mut out).await?;
     purchases_entries(conn, tz, &chart, (start, end), &mut out).await?;
     flows_entries(conn, tz, &chart, (start, end), &mut out).await?;
+    treasury_entries(conn, tz, &chart, (start, end), &mut out).await?;
+    expenses_entries(conn, tz, &chart, (start, end), &mut out).await?;
+    stock_variation_entries(conn, &chart, first, (start, end), &mut out).await?;
     out.sort_by(|a, b| {
         (a.at, a.journal, &a.source_type, &a.source_id).cmp(&(
             b.at,
@@ -413,6 +418,256 @@ async fn flows_entries(
         let mut e = entry(&f, journal, &label, "commission_payout");
         e.debit(&commissions, None, f.amount);
         e.credit(&cash, None, f.amount);
+        out.extend(e.build());
+    }
+    Ok(())
+}
+
+/// Pièce d'un mouvement de trésorerie : session de caisse liée, sinon `TR-{id}`.
+fn treasury_piece(m: &TreasurySource) -> String {
+    match (m.reference_type.as_deref(), m.reference_id.as_deref()) {
+        (Some("cash_session"), Some(r)) => format!("CS-{}", short(r)),
+        _ => format!("TR-{}", m.id),
+    }
+}
+
+fn short(id: &str) -> &str {
+    id.get(..8).unwrap_or(id)
+}
+
+/// Caisse ↔ coffre, entrées/sorties bancaires, ajustements, versements coffre ↔ banque.
+async fn treasury_entries(
+    conn: &mut PgConnection,
+    tz: &str,
+    chart: &Chart,
+    (start, end): (DateTime<Utc>, DateTime<Utc>),
+    out: &mut Vec<DraftEntry>,
+) -> AppResult<()> {
+    let suspense = chart.account(AccountRole::Suspense, None);
+    let movements = repo::treasury_in_period(conn, tz, start, end).await?;
+    let main = chart.main_depot();
+    for m in &movements {
+        let treasury = chart.account(AccountRole::Treasury, Some(m.account_id));
+        let id = m.id.to_string();
+        let piece = treasury_piece(m);
+        match m.movement_type.as_str() {
+            // Caisse ↔ coffre (coffre seulement) : le montant est vu du coffre.
+            "session_open" | "session_close" | "cash_in" | "cash_out" => {
+                let Some(depot_id) = m.depot_id else { continue };
+                let register = chart.account(AccountRole::CashRegister, Some(depot_id));
+                let label = match m.movement_type.as_str() {
+                    "session_open" => "Fond de caisse",
+                    "session_close" => "Reversement de caisse au coffre",
+                    "cash_in" => "Apport en caisse",
+                    _ => "Retrait de caisse",
+                };
+                let mut e = EntryBuilder::new(
+                    Journal::Ca,
+                    m.created_at,
+                    m.created_date,
+                    depot_id,
+                    chart.depot_code(depot_id),
+                    &piece,
+                    label,
+                    "treasury",
+                    &id,
+                );
+                let amount = m.amount.abs();
+                if m.amount < Decimal::ZERO {
+                    e.debit(&register, None, amount);
+                    e.credit(&treasury, None, amount);
+                } else {
+                    e.debit(&treasury, None, amount);
+                    e.credit(&register, None, amount);
+                }
+                out.extend(e.build());
+            }
+            "bank_in" | "bank_out" | "adjustment" => {
+                let Some(depot_id) = m.depot_id.or(main) else {
+                    continue;
+                };
+                let journal = if m.kind == "bank" {
+                    Journal::Bq
+                } else {
+                    Journal::Ca
+                };
+                let label = m
+                    .reason
+                    .as_deref()
+                    .filter(|r| !r.trim().is_empty())
+                    .unwrap_or("Mouvement de trésorerie");
+                let mut e = EntryBuilder::new(
+                    journal,
+                    m.created_at,
+                    m.created_date,
+                    depot_id,
+                    chart.depot_code(depot_id),
+                    &piece,
+                    label,
+                    "treasury",
+                    &id,
+                );
+                let amount = m.amount.abs();
+                if m.amount > Decimal::ZERO {
+                    e.debit(&treasury, None, amount);
+                    e.credit(&suspense, None, amount);
+                } else {
+                    e.debit(&suspense, None, amount);
+                    e.credit(&treasury, None, amount);
+                }
+                out.extend(e.build());
+            }
+            // Versement : une écriture à la date de la jambe d'entrée.
+            "transfer_in" => {
+                let Some(tid) = m.transfer_id else { continue };
+                let Some(from) = movements
+                    .iter()
+                    .find(|o| o.transfer_id == Some(tid) && o.movement_type == "transfer_out")
+                else {
+                    continue;
+                };
+                let Some(depot_id) = m.depot_id.or(from.depot_id).or(main) else {
+                    continue;
+                };
+                let tid = tid.to_string();
+                let mut e = EntryBuilder::new(
+                    Journal::Bq,
+                    m.created_at,
+                    m.created_date,
+                    depot_id,
+                    chart.depot_code(depot_id),
+                    &format!("VIR-{}", short(&tid)),
+                    "Versement de fonds",
+                    "treasury_transfer",
+                    &tid,
+                );
+                e.debit(&treasury, None, m.amount);
+                e.credit(
+                    &chart.account(AccountRole::Treasury, Some(from.account_id)),
+                    None,
+                    m.amount,
+                );
+                out.extend(e.build());
+            }
+            _ => {}
+        }
+    }
+    let shortage = chart.account(AccountRole::CashShortage, None);
+    for s in repo::shortages_in_period(conn, tz, start, end).await? {
+        let id = s.id.to_string();
+        let mut e = EntryBuilder::new(
+            Journal::Ca,
+            s.closed_at,
+            s.closed_date,
+            s.depot_id,
+            chart.depot_code(s.depot_id),
+            &format!("CS-{}", short(&id)),
+            "Manquant de caisse",
+            "cash_shortage",
+            &id,
+        );
+        e.debit(&shortage, None, -s.difference);
+        e.credit(
+            &chart.account(AccountRole::CashRegister, Some(s.depot_id)),
+            None,
+            -s.difference,
+        );
+        out.extend(e.build());
+    }
+    Ok(())
+}
+
+/// Dépenses (D catégorie / C trésorerie payeuse) et leurs annulations (contre-passation).
+async fn expenses_entries(
+    conn: &mut PgConnection,
+    tz: &str,
+    chart: &Chart,
+    bounds: (DateTime<Utc>, DateTime<Utc>),
+    out: &mut Vec<DraftEntry>,
+) -> AppResult<()> {
+    for x in repo::expenses_in_period(conn, tz, bounds.0, bounds.1).await? {
+        let journal = if x.account_kind == "bank" {
+            Journal::Bq
+        } else {
+            Journal::Ca
+        };
+        let label = format!("{} — {} — {}", x.category_name, x.payee, x.reason);
+        let mut e = EntryBuilder::new(
+            journal,
+            x.created_at,
+            x.created_date,
+            x.depot_id,
+            chart.depot_code(x.depot_id),
+            &x.number,
+            &label,
+            "expense",
+            &x.id.to_string(),
+        );
+        e.debit(
+            &chart.account(AccountRole::ExpenseCategory, Some(x.category_id)),
+            None,
+            x.amount,
+        );
+        e.credit(
+            &chart.account(AccountRole::Treasury, Some(x.account_id)),
+            None,
+            x.amount,
+        );
+        let entry = e.build();
+        if in_range(x.created_at, bounds) {
+            out.extend(entry.iter().cloned());
+        }
+        if let Some(at) = x.cancelled_at
+            && in_range(at, bounds)
+        {
+            let date = x.cancelled_date.unwrap_or(x.created_date);
+            let label = format!("Annulation {}", x.number);
+            out.extend(
+                entry
+                    .iter()
+                    .map(|e| reversal(e, at, date, "expense_cancel", &label)),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Variation de stock mensuelle par dépôt, datée du dernier jour du mois (dernière écriture).
+async fn stock_variation_entries(
+    conn: &mut PgConnection,
+    chart: &Chart,
+    first: NaiveDate,
+    (start, end): (DateTime<Utc>, DateTime<Utc>),
+    out: &mut Vec<DraftEntry>,
+) -> AppResult<()> {
+    let stock = chart.account(AccountRole::Stock, None);
+    let variation = chart.account(AccountRole::StockVariation, None);
+    let at = end - chrono::Duration::microseconds(1);
+    let date = first
+        .checked_add_months(chrono::Months::new(1))
+        .and_then(|d| d.pred_opt())
+        .unwrap_or(first);
+    let month = first.format("%Y-%m").to_string();
+    for (depot_id, delta) in repo::stock_variation_in_period(conn, start, end).await? {
+        let code = chart.depot_code(depot_id);
+        let mut e = EntryBuilder::new(
+            Journal::Od,
+            at,
+            date,
+            depot_id,
+            code.clone(),
+            &format!("STK-{month}-{code}"),
+            &format!("Variation de stock {month} {code}"),
+            "stock_variation",
+            &format!("{month}-{depot_id}"),
+        );
+        if delta > Decimal::ZERO {
+            e.debit(&stock, None, delta);
+            e.credit(&variation, None, delta);
+        } else {
+            e.debit(&variation, None, -delta);
+            e.credit(&stock, None, -delta);
+        }
         out.extend(e.build());
     }
     Ok(())

@@ -263,3 +263,52 @@ pub struct FlowSource {
     /// Référence complémentaire pour le libellé.
     pub reference: Option<String>,
 }
+
+/// Mouvement de trésorerie lu pour le brouillard (hors dépenses). `amount` signé (+ entrée).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct TreasurySource {
+    pub id: i64,
+    pub account_id: Uuid,
+    /// `safe` ou `bank`.
+    pub kind: String,
+    /// Dépôt du coffre (`None` pour une banque).
+    pub depot_id: Option<Uuid>,
+    pub movement_type: String,
+    pub amount: Decimal,
+    pub reference_type: Option<String>,
+    pub reference_id: Option<String>,
+    pub transfer_id: Option<Uuid>,
+    pub reason: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub created_date: NaiveDate,
+}
+
+/// Session de caisse close avec un manquant (`difference` < 0).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ShortageSource {
+    pub id: Uuid,
+    pub depot_id: Uuid,
+    pub closed_at: DateTime<Utc>,
+    pub closed_date: NaiveDate,
+    pub difference: Decimal,
+}
+
+/// Dépense créée ou annulée dans le mois.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ExpenseSource {
+    pub id: Uuid,
+    pub depot_id: Uuid,
+    pub number: String,
+    pub account_id: Uuid,
+    /// Nature du compte payeur (`safe` / `bank`).
+    pub account_kind: String,
+    pub category_id: Uuid,
+    pub category_name: String,
+    pub payee: String,
+    pub reason: String,
+    pub amount: Decimal,
+    pub created_at: DateTime<Utc>,
+    pub created_date: NaiveDate,
+    pub cancelled_at: Option<DateTime<Utc>>,
+    pub cancelled_date: Option<NaiveDate>,
+}
