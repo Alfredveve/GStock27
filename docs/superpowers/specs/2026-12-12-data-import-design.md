@@ -66,8 +66,8 @@ et deux soldes sont même impossibles à reprendre à la main : `customer_ledger
 | Type (`kind`) | Clé de rapprochement | Contenu | Solde d'ouverture |
 |---|---|---|---|
 | `products` | SKU + nom du conditionnement | une ligne par conditionnement : SKU, nom produit, catégorie (créée si absente), type produit/service, alcoolisé, conditionnement, unités par conditionnement, code-barres, prix détail, prix gros, vendable, achetable, composition emballages (facultative, `Casier:1;Bouteille:24`, emballages existants par nom) | — |
-| `customers` | code client (généré si vide) | nom, téléphone, adresse, plafond de crédit, **solde dû** (signé : négatif = avoir) | dette client |
-| `suppliers` | code fournisseur (généré si vide) | nom, téléphone, adresse, **solde dû** (signé) | dette fournisseur |
+| `customers` | code client (obligatoire : auxiliaire 411) | nom, téléphone, adresse, plafond de crédit, **solde dû** (signé : négatif = avoir) | dette client |
+| `suppliers` | code fournisseur (obligatoire : auxiliaire 401) | nom, téléphone, adresse, **solde dû** (signé) | dette fournisseur |
 | `stock` | dépôt choisi à l'envoi + SKU + conditionnement | quantité (entier > 0), **coût unitaire** du conditionnement | stock valorisé |
 | `containers` | dépôt choisi + type de détenteur (`depot`/`client`/`fournisseur`) + code + emballage | quantité (> 0) | vides au dépôt, détenus clients, dus fournisseurs |
 
