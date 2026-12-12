@@ -1011,6 +1011,8 @@ export interface AccountingPeriod {
   closed_at: string | null
   closed_by_name: string | null
   entry_count: number | null
+  /** Seule période clôturable maintenant (décidé par le serveur, fuseau métier). */
+  closable: boolean
 }
 
 export interface AccountingLedger {

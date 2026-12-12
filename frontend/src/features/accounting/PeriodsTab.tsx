@@ -88,10 +88,9 @@ export function PeriodsTab() {
   const close = useClosePeriodMutation()
   const [confirming, setConfirming] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const [today] = useState(() => new Date())
   if (periods.isPending) return <Spinner />
   if (periods.isError) return <ErrorBox message={errorMessage(periods.error)} />
-  const closable = closablePeriod(periods.data, today)
+  const closable = closablePeriod(periods.data)
   const shown = selected ?? closable ?? periods.data[0]?.period ?? null
   return (
     <div className="space-y-3">

@@ -8,6 +8,7 @@ import { Field, input } from '../treasury/fields'
 import { currentPeriod } from './accounting'
 import { Empty, ExportButtons, PeriodField } from './parts'
 import { amount, td, tdNum, th, thNum } from './table'
+import { useDebounced } from './useDebounced'
 
 const dateFr = (d: string) => d.split('-').reverse().join('/')
 
@@ -17,7 +18,9 @@ export function LedgerTab() {
     return { account: '411', auxiliary: '', fromPeriod: p, toPeriod: p }
   })
   const accounts = useAccounts()
-  const q = useLedger(filter)
+  // Compte et auxiliaire saisis au clavier : une requête quand la frappe s'arrête.
+  const settled = useDebounced(filter, 400)
+  const q = useLedger(settled)
   const validAccount = /^[0-9]{2,12}$/.test(filter.account.trim())
   const validRange = filter.fromPeriod <= filter.toPeriod
   return (

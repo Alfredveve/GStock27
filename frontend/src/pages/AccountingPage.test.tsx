@@ -10,9 +10,9 @@ vi.mock('../api/queries', () => ({
     isPending: false,
     isError: false,
     data: [
-      { period: '2026-12', status: 'open', closed_at: null, closed_by_name: null, entry_count: null },
-      { period: '2026-11', status: 'open', closed_at: null, closed_by_name: null, entry_count: null },
-      { period: '2026-10', status: 'open', closed_at: null, closed_by_name: null, entry_count: null },
+      { period: '2026-12', status: 'open', closed_at: null, closed_by_name: null, entry_count: null, closable: false },
+      { period: '2026-11', status: 'open', closed_at: null, closed_by_name: null, entry_count: null, closable: false },
+      { period: '2026-10', status: 'open', closed_at: null, closed_by_name: null, entry_count: null, closable: true },
     ],
   }),
   useAccountingChecks: () => ({

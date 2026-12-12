@@ -27,13 +27,11 @@ export function accountError(number: string, label: string): string | null {
 }
 
 /**
- * Seule période clôturable : la plus ancienne période ouverte, à condition qu'elle soit terminée
- * (antérieure au mois courant) ; le serveur refuse de toute façon un mois dont le précédent est ouvert.
+ * Seule période clôturable, telle que le serveur la signale (`closable` : mois terminé dans le
+ * fuseau métier depuis plus de 10 min, précédent clos, activité enregistrée).
  */
-export function closablePeriod(periods: { period: string; status: string }[], today: Date): string | null {
-  const open = periods.filter((p) => p.status === 'open').map((p) => p.period).sort()
-  const oldest = open[0]
-  return oldest !== undefined && oldest < currentPeriod(today) ? oldest : null
+export function closablePeriod(periods: { period: string; closable: boolean }[]): string | null {
+  return periods.find((p) => p.closable)?.period ?? null
 }
 
 export const JOURNALS: { code: JournalCode; label: string }[] = [

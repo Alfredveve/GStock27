@@ -325,3 +325,134 @@ async fn periods_admin_only(db: PgPool) -> R {
     );
     Ok(())
 }
+
+/// Revue (mineure 4) : un mois sans activité (avant la première opération) ne se clôt pas.
+#[sqlx::test]
+async fn close_refuses_month_before_activity(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let prev = month(&c.db, -1).await?;
+    let (s, v) = close(&c, &admin, &prev).await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "aucune activité : {v}");
+    let sh = shop(&c, &admin).await?;
+    sell(
+        &c,
+        &admin,
+        sh.depot,
+        "vente-0001",
+        None,
+        &[(&sh.soda_pk, 1)],
+        &[("cash", "650")],
+    )
+    .await?;
+    shift_to_previous_month(&c.db).await?;
+    let m2 = month(&c.db, -2).await?;
+    let (s, v) = close(&c, &admin, &m2).await?;
+    assert_eq!(
+        s,
+        StatusCode::BAD_REQUEST,
+        "avant la première activité : {v}"
+    );
+    let (s, v) = close(&c, &admin, "2001-01").await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let (s, v) = close(&c, &admin, &month(&c.db, -1).await?).await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let (_, p) = c
+        .call(Method::GET, "/accounting/periods", &admin, None)
+        .await?;
+    assert!(
+        p.as_array()
+            .is_some_and(|a| a.iter().all(|x| x["period"] != m2.as_str())),
+        "{p}"
+    );
+    Ok(())
+}
+
+/// Revue (mineure 3) : le journal figé garde l'ordre du brouillard (vente VE avant son
+/// encaissement CA, même horodatage).
+#[sqlx::test]
+async fn frozen_order_matches_draft(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let sh = shop(&c, &admin).await?;
+    for key in ["vente-0001", "vente-0002"] {
+        sell(
+            &c,
+            &admin,
+            sh.depot,
+            key,
+            None,
+            &[(&sh.soda_pk, 1)],
+            &[("cash", "650")],
+        )
+        .await?;
+    }
+    shift_to_previous_month(&c.db).await?;
+    let prev = month(&c.db, -1).await?;
+    let order = |j: &Value| -> Vec<(String, String)> {
+        j["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|e| {
+                (
+                    e["journal"].as_str().unwrap_or_default().to_string(),
+                    e["source_id"].as_str().unwrap_or_default().to_string(),
+                )
+            })
+            .collect()
+    };
+    let draft = order(&journal(&c, &admin, Some(&prev)).await?);
+    assert!(draft.len() >= 4, "{draft:?}");
+    let (s, v) = close(&c, &admin, &prev).await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let frozen = order(&journal(&c, &admin, Some(&prev)).await?);
+    assert_eq!(frozen, draft);
+    Ok(())
+}
+
+/// Revue (mineure 7) : le serveur indique la seule période clôturable (fuseau métier).
+#[sqlx::test]
+async fn periods_flag_the_closable_month(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let sh = shop(&c, &admin).await?;
+    sell(
+        &c,
+        &admin,
+        sh.depot,
+        "vente-0001",
+        None,
+        &[(&sh.soda_pk, 1)],
+        &[("cash", "650")],
+    )
+    .await?;
+    shift_to_previous_month(&c.db).await?;
+    let (_, p) = c
+        .call(Method::GET, "/accounting/periods", &admin, None)
+        .await?;
+    let flags: Vec<(String, bool)> = p
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|x| {
+            (
+                x["period"].as_str().unwrap_or_default().to_string(),
+                x["closable"].as_bool().unwrap_or(false),
+            )
+        })
+        .collect();
+    let (cur, prev) = (month(&c.db, 0).await?, month(&c.db, -1).await?);
+    assert_eq!(flags, vec![(cur, false), (prev.clone(), true)]);
+    let (s, v) = close(&c, &admin, &prev).await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let (_, p) = c
+        .call(Method::GET, "/accounting/periods", &admin, None)
+        .await?;
+    assert!(
+        p.as_array()
+            .is_some_and(|a| a.iter().all(|x| x["closable"] == false)),
+        "{p}"
+    );
+    Ok(())
+}

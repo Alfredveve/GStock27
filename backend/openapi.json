@@ -7534,7 +7534,8 @@
         "description": "Période comptable mensuelle (`status` = `open` | `closed`).",
         "required": [
           "period",
-          "status"
+          "status",
+          "closable"
         ],
         "properties": {
           "period": {
@@ -7564,6 +7565,10 @@
             ],
             "format": "int32",
             "description": "Nombre d'écritures figées (`null` si ouverte)."
+          },
+          "closable": {
+            "type": "boolean",
+            "description": "Seule période clôturable maintenant : plus ancien mois ouvert, terminé dans le fuseau\nmétier depuis 10 min, avec de l'activité."
           }
         }
       },

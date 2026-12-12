@@ -236,10 +236,20 @@ async fn account_number_validation(db: PgPool) -> R {
             .await?;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{body} {v}");
     }
+    // Compte libre (aucune affectation, même par défaut) : désactivable.
+    let (s, v) = c
+        .call(
+            Method::POST,
+            "/accounting/accounts",
+            &admin,
+            Some(json!({"number": "7019", "label": "Ventes diverses"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
     let (s, v) = c
         .call(
             Method::PATCH,
-            "/accounting/accounts/701",
+            "/accounting/accounts/7019",
             &admin,
             Some(json!({"is_active": false})),
         )
@@ -252,7 +262,7 @@ async fn account_number_validation(db: PgPool) -> R {
             Method::PUT,
             "/accounting/mappings",
             &admin,
-            Some(json!({"role": "sales_goods", "account_number": "701"})),
+            Some(json!({"role": "sales_goods", "account_number": "7019"})),
         )
         .await?;
     assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
@@ -330,6 +340,110 @@ async fn frozen_lines_are_immutable_and_pin_their_account(db: PgPool) -> R {
             .map(|r| r["used"].clone())
     };
     assert_eq!(used("701"), Some(json!(true)));
-    assert_eq!(used("706"), Some(json!(false)));
+    let (s, v) = c
+        .call(
+            Method::POST,
+            "/accounting/accounts",
+            &admin,
+            Some(json!({"number": "7019", "label": "Libre"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    assert_eq!(v["used"], false);
+    Ok(())
+}
+
+/// Revue (mineure 5) : un compte cible d'une affectation, même par défaut, ne se désactive ni ne
+/// se supprime ; il est marqué « utilisé ».
+#[sqlx::test]
+async fn default_target_accounts_are_protected(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (s, v) = c
+        .call(
+            Method::PATCH,
+            "/accounting/accounts/701",
+            &admin,
+            Some(json!({"is_active": false})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CONFLICT, "{v}");
+    let (s, v) = c
+        .call(Method::DELETE, "/accounting/accounts/411", &admin, None)
+        .await?;
+    assert_eq!(s, StatusCode::CONFLICT, "{v}");
+    let (_, v) = c
+        .call(Method::GET, "/accounting/accounts", &admin, None)
+        .await?;
+    let used = |n: &str| {
+        v.as_array()
+            .and_then(|a| a.iter().find(|r| r["number"] == n))
+            .map(|r| r["used"].clone())
+    };
+    assert_eq!(used("411"), Some(json!(true)));
+    assert_eq!(used("701"), Some(json!(true)));
+    // Rôle réaffecté : l'ancien défaut redevient libre.
+    let (s, v) = c
+        .call(
+            Method::POST,
+            "/accounting/accounts",
+            &admin,
+            Some(json!({"number": "7011", "label": "Ventes boissons"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let (s, v) = c
+        .call(
+            Method::PUT,
+            "/accounting/mappings",
+            &admin,
+            Some(json!({"role": "sales_goods", "account_number": "7011"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, v) = c
+        .call(
+            Method::PATCH,
+            "/accounting/accounts/701",
+            &admin,
+            Some(json!({"is_active": false})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    Ok(())
+}
+
+/// Revue (mineure 9) : suppression / modification d'un compte attendent la fin d'une clôture.
+#[sqlx::test]
+async fn account_changes_wait_for_close_lock(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (s, v) = c
+        .call(
+            Method::POST,
+            "/accounting/accounts",
+            &admin,
+            Some(json!({"number": "7019", "label": "Libre"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let mut tx = c.db.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('accounting.close'))")
+        .execute(&mut *tx)
+        .await?;
+    let waiting = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        c.call(Method::DELETE, "/accounting/accounts/7019", &admin, None),
+    )
+    .await;
+    assert!(
+        waiting.is_err(),
+        "la suppression n'attend pas le verrou de clôture"
+    );
+    tx.commit().await?;
+    let (s, v) = c
+        .call(Method::DELETE, "/accounting/accounts/7019", &admin, None)
+        .await?;
+    assert_eq!(s, StatusCode::NO_CONTENT, "{v}");
     Ok(())
 }

@@ -268,3 +268,40 @@ async fn every_entry_balanced_and_admin_only(db: PgPool) -> R {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     Ok(())
 }
+
+/// Revue (mineure 8) : `COMPTOIR` est l'auxiliaire des ventes anonymes, réservé aux clients.
+#[sqlx::test]
+async fn counter_code_is_reserved(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    for code in ["COMPTOIR", "comptoir", " Comptoir "] {
+        let (s, v) = c
+            .call(
+                Method::POST,
+                "/customers",
+                &admin,
+                Some(json!({"code": code, "name": "X"})),
+            )
+            .await?;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{code} : {v}");
+    }
+    let (s, v) = c
+        .call(
+            Method::POST,
+            "/customers",
+            &admin,
+            Some(json!({"code": "C2", "name": "X"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::CREATED, "{v}");
+    let (s, v) = c
+        .call(
+            Method::PATCH,
+            &format!("/customers/{}", v["id"].as_str().unwrap_or_default()),
+            &admin,
+            Some(json!({"code": "Comptoir"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    Ok(())
+}

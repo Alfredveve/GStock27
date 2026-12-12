@@ -665,7 +665,10 @@ pub async fn frozen_entries(
         "SELECT id, journal, number, entry_date, depot_id, depot_code, piece, label, source_type, \
                 source_id \
          FROM journal_entries WHERE period = $1 \
-         ORDER BY posted_at, journal, source_type, source_id",
+         ORDER BY posted_at, \
+                  CASE journal WHEN 'VE' THEN 0 WHEN 'AC' THEN 1 WHEN 'CA' THEN 2 \
+                               WHEN 'BQ' THEN 3 ELSE 4 END, \
+                  source_type, source_id",
     )
     .bind(first)
     .fetch_all(conn)

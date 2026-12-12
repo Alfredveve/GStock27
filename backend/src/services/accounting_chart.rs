@@ -217,6 +217,11 @@ impl Chart {
         }
     }
 
+    /// Comptes visés aujourd'hui par une affectation, explicite ou par défaut.
+    pub fn targets(&self) -> std::collections::HashSet<String> {
+        self.views().into_iter().map(|v| v.account_number).collect()
+    }
+
     /// Une ligne par rôle sans clé, par dépôt, compte de trésorerie et catégorie de dépense.
     fn views(&self) -> Vec<MappingView> {
         let mut out = Vec::new();
@@ -243,10 +248,25 @@ pub(crate) fn is_valid_number(n: &str) -> bool {
 
 // ─── Paramétrage (Admin) ────────────────────────────────────────────────────────────────────
 
+/// `used` : affectation explicite, écriture figée, ou cible d'un rôle par défaut.
 pub async fn list_accounts(state: &AppState, auth: &AuthUser) -> AppResult<Vec<AccountView>> {
     auth.require_role(&[Role::Admin])?;
     let mut conn = state.db.acquire().await?;
-    Ok(repo::list_accounts(&mut conn).await?)
+    let targets = Chart::load(&mut conn).await?.targets();
+    let mut accounts = repo::list_accounts(&mut conn).await?;
+    for a in &mut accounts {
+        a.used |= targets.contains(&a.number);
+    }
+    Ok(accounts)
+}
+
+/// Sérialise les changements du plan avec la clôture (même verrou consultatif) : un compte ne
+/// disparaît pas entre l'ajout des comptes dérivés par la clôture et ses écritures figées.
+async fn lock_chart(tx: &mut PgConnection) -> AppResult<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('accounting.close'))")
+        .execute(tx)
+        .await?;
+    Ok(())
 }
 
 pub async fn create_account(
@@ -292,6 +312,7 @@ pub async fn update_account(
 ) -> AppResult<AccountView> {
     auth.require_role(&[Role::Admin])?;
     let mut tx = state.db.begin().await?;
+    lock_chart(&mut tx).await?;
     let (old_label, old_active) = repo::lock_account(&mut tx, number)
         .await?
         .ok_or_else(|| AppError::NotFound("compte introuvable".into()))?;
@@ -300,9 +321,15 @@ pub async fn update_account(
         None => old_label.clone(),
     };
     let active = req.is_active.unwrap_or(old_active);
-    if old_active && !active && repo::is_mapped(&mut tx, number).await? {
+    if old_active
+        && !active
+        && (repo::is_mapped(&mut tx, number).await?
+            || Chart::load(&mut tx).await?.targets().contains(number))
+    {
         return Err(AppError::Conflict(
-            "compte affecté : remettre l'affectation au défaut avant désactivation".into(),
+            "compte utilisé par une affectation (explicite ou par défaut) : réaffecter le rôle \
+             avant désactivation"
+                .into(),
         ));
     }
     repo::update_account(&mut tx, number, &label, active).await?;
@@ -325,12 +352,17 @@ pub async fn update_account(
 pub async fn delete_account(state: &AppState, auth: &AuthUser, number: &str) -> AppResult<()> {
     auth.require_role(&[Role::Admin])?;
     let mut tx = state.db.begin().await?;
+    lock_chart(&mut tx).await?;
     let (label, active) = repo::lock_account(&mut tx, number)
         .await?
         .ok_or_else(|| AppError::NotFound("compte introuvable".into()))?;
-    if repo::is_mapped(&mut tx, number).await? || repo::in_journal(&mut tx, number).await? {
+    if repo::is_mapped(&mut tx, number).await?
+        || repo::in_journal(&mut tx, number).await?
+        || Chart::load(&mut tx).await?.targets().contains(number)
+    {
         return Err(AppError::Conflict(
-            "compte utilisé (affectation ou écriture) : suppression impossible".into(),
+            "compte utilisé (affectation, défaut d'un rôle ou écriture) : suppression impossible"
+                .into(),
         ));
     }
     repo::delete_account(&mut tx, number).await?;

@@ -185,8 +185,19 @@ pub async fn get(state: &AppState, id: Uuid) -> AppResult<Customer> {
     repo::find(&mut conn, id).await?.ok_or_else(not_found)
 }
 
+/// `COMPTOIR` = auxiliaire comptable des ventes anonymes : réservé (casse ignorée).
+fn customer_code(value: &str) -> AppResult<String> {
+    let code = required_text("code", value, 50)?;
+    if code.eq_ignore_ascii_case("COMPTOIR") {
+        return Err(AppError::BadRequest(
+            "code : « COMPTOIR » est réservé aux ventes anonymes".into(),
+        ));
+    }
+    Ok(code)
+}
+
 pub async fn create(state: &AppState, auth: &AuthUser, req: CreateCustomer) -> AppResult<Customer> {
-    let code = required_text("code", &req.code, 50)?;
+    let code = customer_code(&req.code)?;
     let name = required_text("name", &req.name, 200)?;
     let phone = optional_text("phone", req.phone.as_deref(), 30)?;
     let address = optional_text("address", req.address.as_deref(), 500)?;
@@ -254,7 +265,7 @@ pub async fn update(
     let mut c = repo::lock(&mut tx, id).await?.ok_or_else(not_found)?;
     let old = json!({ "credit_limit": c.credit_limit, "is_active": c.is_active });
     if let Some(code) = &req.code {
-        c.code = required_text("code", code, 50)?;
+        c.code = customer_code(code)?;
     }
     if let Some(name) = &req.name {
         c.name = required_text("name", name, 200)?;

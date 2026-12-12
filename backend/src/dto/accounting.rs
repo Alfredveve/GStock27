@@ -140,6 +140,9 @@ pub struct PeriodView {
     pub closed_by_name: Option<String>,
     /// Nombre d'écritures figées (`null` si ouverte).
     pub entry_count: Option<i32>,
+    /// Seule période clôturable maintenant : plus ancien mois ouvert, terminé dans le fuseau
+    /// métier depuis 10 min, avec de l'activité.
+    pub closable: bool,
 }
 
 /// `account` requis ; périodes `AAAA-MM` (défaut : mois courant).

@@ -22,11 +22,10 @@ describe('accounting', () => {
     expect(accountError('701', 'Ventes')).toBeNull()
   })
   it('closablePeriod', () => {
-    const today = new Date(2026, 11, 12)
-    const p = (period: string, status: 'open' | 'closed') => ({ period, status })
-    expect(closablePeriod([p('2026-12', 'open'), p('2026-11', 'open'), p('2026-10', 'open')], today)).toBe('2026-10')
-    expect(closablePeriod([p('2026-12', 'open'), p('2026-11', 'open'), p('2026-10', 'closed')], today)).toBe('2026-11')
-    expect(closablePeriod([p('2026-12', 'open')], today)).toBeNull()
+    // Le serveur décide (fuseau métier, mois terminé, précédent clos, activité) : `closable`.
+    const p = (period: string, status: 'open' | 'closed', closable = false) => ({ period, status, closable })
+    expect(closablePeriod([p('2026-12', 'open'), p('2026-11', 'open'), p('2026-10', 'open', true)])).toBe('2026-10')
+    expect(closablePeriod([p('2026-12', 'open'), p('2026-11', 'open')])).toBeNull()
   })
   it('JOURNALS', () => {
     expect(JOURNALS.map((j) => j.code)).toEqual(['VE', 'AC', 'CA', 'BQ', 'OD'])

@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde_json::json;
 use sqlx::PgConnection;
@@ -37,9 +37,29 @@ use crate::{
 /// Intitulé maximal d'un compte du plan (contrainte de `accounting_accounts`).
 const LABEL_MAX: usize = 120;
 
-/// Chaque écriture a au moins deux lignes et Σ débit = Σ crédit.
+/// Délai après la fin du mois avant clôture : une transaction commencée avant minuit (date =
+/// début de transaction) et validée après doit être visible de la clôture.
+const CLOSE_GRACE_MINUTES: i64 = 10;
+
+/// Clôture possible à `now` pour un mois se terminant à `month_end` (exclu).
+pub fn close_window_open(now: DateTime<Utc>, month_end: DateTime<Utc>) -> bool {
+    now >= month_end + chrono::Duration::minutes(CLOSE_GRACE_MINUTES)
+}
+
+/// Chaque écriture a au moins deux lignes, Σ débit = Σ crédit, et chaque ligne porte exactement
+/// un montant > 0 (aucun négatif).
 pub fn check_balanced(entries: &[DraftEntry]) -> AppResult<()> {
     for e in entries {
+        if e.lines.iter().any(|l| {
+            l.debit.is_sign_negative()
+                || l.credit.is_sign_negative()
+                || (l.debit > Decimal::ZERO) == (l.credit > Decimal::ZERO)
+        }) {
+            return Err(AppError::Conflict(format!(
+                "ligne d'écriture invalide : {} {}",
+                e.source_type, e.source_id
+            )));
+        }
         let debit: Decimal = e.lines.iter().map(|l| l.debit).sum();
         let credit: Decimal = e.lines.iter().map(|l| l.credit).sum();
         if e.lines.len() < 2 || debit != credit {
@@ -58,6 +78,11 @@ fn month_label(first: NaiveDate) -> String {
 
 fn previous_month(first: NaiveDate) -> Option<NaiveDate> {
     first.checked_sub_months(Months::new(1))
+}
+
+/// Horloge de la base (celle des `created_at`).
+async fn db_now(conn: &mut PgConnection) -> AppResult<DateTime<Utc>> {
+    Ok(sqlx::query_scalar("SELECT now()").fetch_one(conn).await?)
 }
 
 /// Premier jour du mois courant (fuseau métier).
@@ -153,12 +178,27 @@ async fn period_range(conn: &mut PgConnection, tz: &str) -> AppResult<Vec<NaiveD
 pub async fn periods(state: &AppState, auth: &AuthUser) -> AppResult<Vec<PeriodView>> {
     auth.require_role(&[Role::Admin])?;
     let mut conn = state.db.acquire().await?;
-    let months = period_range(&mut conn, &state.business_tz).await?;
+    let tz = &*state.business_tz;
+    let months = period_range(&mut conn, tz).await?;
     let closed: HashMap<NaiveDate, _> = repo::closed_periods(&mut conn)
         .await?
         .into_iter()
         .map(|p| (p.period, p))
         .collect();
+    // Clôturable : le plus ancien mois ouvert (liste depuis la première activité), terminé
+    // dans le fuseau métier depuis le délai de grâce — mêmes règles que `close`.
+    let current = current_month(&mut conn, tz).await?;
+    let has_activity = repo::first_activity_month(&mut conn, tz).await?.is_some();
+    let mut closable = None;
+    if let Some(&oldest) = months.iter().rev().find(|m| !closed.contains_key(m))
+        && oldest < current
+        && has_activity
+    {
+        let (_, end) = commission_repo::month_bounds(&mut conn, tz, oldest).await?;
+        if close_window_open(db_now(&mut conn).await?, end) {
+            closable = Some(oldest);
+        }
+    }
     Ok(months
         .into_iter()
         .map(|m| match closed.get(&m) {
@@ -168,6 +208,7 @@ pub async fn periods(state: &AppState, auth: &AuthUser) -> AppResult<Vec<PeriodV
                 closed_at: Some(p.closed_at),
                 closed_by_name: p.closed_by_name.clone(),
                 entry_count: Some(p.entry_count),
+                closable: false,
             },
             None => PeriodView {
                 period: month_label(m),
@@ -175,6 +216,7 @@ pub async fn periods(state: &AppState, auth: &AuthUser) -> AppResult<Vec<PeriodV
                 closed_at: None,
                 closed_by_name: None,
                 entry_count: None,
+                closable: closable == Some(m),
             },
         })
         .collect())
@@ -194,8 +236,22 @@ pub async fn close(state: &AppState, auth: &AuthUser, period: &str) -> AppResult
             "period : seul un mois terminé peut être clos".into(),
         ));
     }
+    let (_, month_end) = commission_repo::month_bounds(&mut tx, tz, first).await?;
+    if !close_window_open(db_now(&mut tx).await?, month_end) {
+        return Err(AppError::BadRequest(format!(
+            "period : clôture possible {CLOSE_GRACE_MINUTES} min après la fin du mois"
+        )));
+    }
     if repo::is_closed(&mut tx, first).await? {
         return Err(AppError::Conflict(format!("{period} : mois déjà clos")));
+    }
+    if !repo::first_activity_month(&mut tx, tz)
+        .await?
+        .is_some_and(|start| first >= start)
+    {
+        return Err(AppError::BadRequest(format!(
+            "period : aucune activité enregistrée en {period} ni avant"
+        )));
     }
     if let Some(prev) = previous_month(first)
         && let Some(start) = repo::first_activity_month(&mut tx, tz).await?
@@ -310,6 +366,7 @@ pub async fn close(state: &AppState, auth: &AuthUser, period: &str) -> AppResult
         closed_at: Some(closed_at),
         closed_by_name,
         entry_count: Some(entry_count),
+        closable: false,
     })
 }
 
@@ -648,6 +705,35 @@ mod tests {
             source_id: "1".into(),
             lines,
         }
+    }
+
+    /// Revue (mineure 2) : une ligne porte exactement un montant > 0, aucun négatif.
+    #[test]
+    fn close_refuses_bad_line_amounts() {
+        for bad in [line(-100, 0), line(100, 100), line(0, 0)] {
+            let e = entry(vec![bad, line(0, 0)]);
+            assert!(
+                matches!(check_balanced(&[e]), Err(AppError::Conflict(_))),
+                "ligne invalide acceptée"
+            );
+        }
+        let neg = entry(vec![line(-100, 0), line(0, -100)]);
+        assert!(matches!(check_balanced(&[neg]), Err(AppError::Conflict(_))));
+    }
+
+    /// Revue (mineure 1) : clôture ouverte seulement 10 min après la fin du mois (une
+    /// transaction commencée avant minuit et validée après n'échappe pas à la clôture).
+    #[test]
+    fn close_window_has_grace() {
+        let end = chrono::DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
+            .map(|d| d.with_timezone(&Utc))
+            .unwrap_or_default();
+        let at = |m: i64| end + chrono::Duration::minutes(m);
+        assert!(!close_window_open(at(-1), end));
+        assert!(!close_window_open(at(0), end));
+        assert!(!close_window_open(at(9), end));
+        assert!(close_window_open(at(10), end));
+        assert!(close_window_open(at(60 * 24 * 12), end));
     }
 
     #[test]
