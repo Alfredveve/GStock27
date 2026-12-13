@@ -22,6 +22,9 @@ app:
     customVariables:
       - { field: depot_id, values: ["${SCAN_DEPOT_ID}"] }
       - { field: dest_depot_id, values: ["${SCAN_DEPOT2_ID}"] }
+      # Reprise des données : contrôle à blanc seulement (`mode=check` n'écrit jamais).
+      - { field: kind, values: ["products", "customers"] }
+      - { field: mode, values: ["check"] }
       - { field: user_id, values: ["${SCAN_USER_ID}"] }
       - { field: seller_id, values: ["${SCAN_ADMIN_ID}"] }
       - { field: reset_request_id, values: ["${SCAN_RESET_REQUEST_ID}"] }
