@@ -4,6 +4,7 @@
 //! elle est annulée (simulation exacte), en `apply` elle est validée seulement sans aucune
 //! erreur de ligne (tout-ou-rien), idempotente et auditée.
 
+pub mod containers;
 pub mod parties;
 pub mod products;
 pub mod sheet;
@@ -59,7 +60,7 @@ pub fn columns(kind: ImportKind) -> &'static [Column] {
         ImportKind::Customers => parties::columns(PartyKind::Customer),
         ImportKind::Suppliers => parties::columns(PartyKind::Supplier),
         ImportKind::Stock => stock::COLUMNS,
-        ImportKind::Containers => &[],
+        ImportKind::Containers => containers::COLUMNS,
     }
 }
 
@@ -69,7 +70,7 @@ pub fn example(kind: ImportKind) -> &'static [&'static str] {
         ImportKind::Customers => parties::example(PartyKind::Customer),
         ImportKind::Suppliers => parties::example(PartyKind::Supplier),
         ImportKind::Stock => stock::EXAMPLE,
-        ImportKind::Containers => &[],
+        ImportKind::Containers => containers::EXAMPLE,
     }
 }
 
@@ -84,10 +85,7 @@ async fn process(
         ImportKind::Customers => parties::process(conn, ctx, sheet, PartyKind::Customer).await,
         ImportKind::Suppliers => parties::process(conn, ctx, sheet, PartyKind::Supplier).await,
         ImportKind::Stock => stock::process(conn, ctx, sheet).await,
-        other => Err(AppError::BadRequest(format!(
-            "type d'import non disponible : {}",
-            other.as_str()
-        ))),
+        ImportKind::Containers => containers::process(conn, ctx, sheet).await,
     }
 }
 

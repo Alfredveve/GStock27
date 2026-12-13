@@ -191,3 +191,51 @@ pub async fn stock_has_movements(
     .fetch_one(conn)
     .await
 }
+
+// ----------------------------- Emballages -----------------------------
+
+/// Vides de cet emballage déjà mouvementés dans ce dépôt.
+pub async fn depot_container_has_movements(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    container_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM container_movements \
+                        WHERE depot_id = $1 AND container_id = $2 AND empty_delta <> 0)",
+    )
+    .bind(depot_id)
+    .bind(container_id)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn customer_container_has_movements(
+    conn: &mut PgConnection,
+    customer_id: Uuid,
+    container_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM container_movements \
+                        WHERE customer_id = $1 AND container_id = $2 AND party_delta <> 0)",
+    )
+    .bind(customer_id)
+    .bind(container_id)
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn supplier_container_has_movements(
+    conn: &mut PgConnection,
+    supplier_id: Uuid,
+    container_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM container_movements \
+                        WHERE supplier_id = $1 AND container_id = $2 AND party_delta <> 0)",
+    )
+    .bind(supplier_id)
+    .bind(container_id)
+    .fetch_one(conn)
+    .await
+}

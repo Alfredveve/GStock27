@@ -288,6 +288,10 @@ fn party_ids(
         (T::SupplierIn | T::SupplierReturn, Party::Supplier(id)) => Ok((None, Some(id))),
         (T::Adjustment | T::Exchange | T::DepositRefund, Party::None) => Ok((None, None)),
         (T::SaleCancel, Party::None) if party_delta == 0 => Ok((None, None)),
+        // Reprise : vides du dépôt (sans tiers) ou solde d'un tiers.
+        (T::Opening, Party::None) => Ok((None, None)),
+        (T::Opening, Party::Customer(id)) => Ok((Some(id), None)),
+        (T::Opening, Party::Supplier(id)) => Ok((None, Some(id))),
         _ => Err(AppError::Internal(
             "tiers incohérent avec l'opération".into(),
         )),
