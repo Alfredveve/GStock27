@@ -60,6 +60,16 @@ pub struct BalanceRow {
     pub quantity: i64,
 }
 
+/// Mouvement avec son dépôt (activité multi-dépôts).
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ActivityMovement {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub movement: Movement,
+    pub depot_code: String,
+    pub depot_name: String,
+}
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Movement {
     pub id: i64,

@@ -11,13 +11,14 @@ use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
-            AdjustmentRequest, MovementListParams, StockListParams, StockView, ThresholdRequest,
+            ActivityParams, AdjustmentRequest, MovementListParams, StockListParams, StockView,
+            ThresholdRequest,
         },
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
-        stock::{BalanceRow, Movement, MovementType, StockItemRow},
+        stock::{ActivityMovement, BalanceRow, Movement, MovementType, StockItemRow},
         user::Role,
     },
     repositories::{
@@ -542,6 +543,23 @@ pub async fn movements(
         items,
         limit,
         offset,
+    })
+}
+
+/// Activité récente de stock de tous les dépôts accessibles (Admin : tous les dépôts actifs),
+/// du plus récent au plus ancien. Lecture seule, tout utilisateur connecté.
+pub async fn activity(
+    state: &AppState,
+    auth: &AuthUser,
+    p: ActivityParams,
+) -> AppResult<Page<ActivityMovement>> {
+    let limit = p.limit.unwrap_or(100).clamp(1, 200);
+    let items =
+        repo::recent_activity(&state.db, auth.id(), auth.role == Role::Admin, limit).await?;
+    Ok(Page {
+        items,
+        limit,
+        offset: 0,
     })
 }
 

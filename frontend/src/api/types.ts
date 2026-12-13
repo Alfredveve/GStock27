@@ -189,6 +189,13 @@ export interface StockMovement {
   user_name: string | null
 }
 
+/** Mouvement de l'activité multi-dépôts (`GET /stock/activity`). */
+export interface ActivityMovement extends StockMovement {
+  depot_id: string
+  depot_code: string
+  depot_name: string
+}
+
 export interface Customer {
   id: string
   code: string

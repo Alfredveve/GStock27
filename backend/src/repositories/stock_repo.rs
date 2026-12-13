@@ -2,7 +2,7 @@ use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::stock::{BalanceRow, Movement, StockItemRow};
+use crate::models::stock::{ActivityMovement, BalanceRow, Movement, StockItemRow};
 
 /// Crée la ligne `stock_items` si besoin puis la verrouille (`FOR UPDATE`) :
 /// toutes les opérations sur (dépôt, produit) sont sérialisées par ce verrou.
@@ -283,6 +283,35 @@ pub async fn list_movements(
     .bind(product_id)
     .bind(limit)
     .bind(offset)
+    .fetch_all(db)
+    .await
+}
+
+/// Derniers mouvements des dépôts accessibles : tous si `all_depots` (Admin), sinon ceux de
+/// `user_depots`. Dépôts inactifs exclus.
+pub async fn recent_activity(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+    limit: i64,
+) -> Result<Vec<ActivityMovement>, sqlx::Error> {
+    sqlx::query_as::<_, ActivityMovement>(
+        "SELECT m.id, m.operation_id, m.depot_id, m.product_id, m.packaging_id, m.movement_type, \
+                m.quantity, m.quantity_base, m.value_delta, m.reference_type, m.reference_id, \
+                m.user_id, m.reason, m.created_at, p.name AS product_name, \
+                k.name AS packaging_name, u.full_name AS user_name, \
+                d.code AS depot_code, d.name AS depot_name \
+         FROM stock_movements m \
+         JOIN depots d ON d.id = m.depot_id AND d.is_active \
+         JOIN products p ON p.id = m.product_id \
+         JOIN product_packagings k ON k.id = m.packaging_id \
+         LEFT JOIN users u ON u.id = m.user_id \
+         WHERE $2 OR m.depot_id IN (SELECT depot_id FROM user_depots WHERE user_id = $1) \
+         ORDER BY m.id DESC LIMIT $3",
+    )
+    .bind(user_id)
+    .bind(all_depots)
+    .bind(limit)
     .fetch_all(db)
     .await
 }

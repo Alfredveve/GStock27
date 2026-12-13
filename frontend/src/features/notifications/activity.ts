@@ -1,16 +1,20 @@
-import type { StockMovement, StockMovementType } from '../../api/types'
+import type { ActivityMovement, StockMovementType } from '../../api/types'
 import { MOVEMENT_LABEL } from '../stock/stock'
 
-/** Une opération du dépôt (vente, réception, transfert…) : ses lignes de mouvement regroupées. */
+/** Une opération de stock (vente, réception, transfert…) d'un dépôt : ses lignes regroupées. */
 export interface Activity {
   key: string
+  depotId: string
+  depotCode: string
+  depotName: string
   type: StockMovementType
   label: string
   /** Produits distincts touchés. */
   products: string[]
   user: string | null
   at: string
-  to: string
+  /** Document lié ; journal des mouvements pour le dépôt courant ; `null` sinon (rien à ouvrir). */
+  to: string | null
 }
 
 /** Horodatage comparable quel que soit le format ISO (`Z`, `+00:00`, microsecondes). */
@@ -23,17 +27,18 @@ const LINK: Record<string, (id: string) => string> = {
   inventory: (id) => `/inventories/${id}`,
 }
 
-function linkOf(m: StockMovement): string {
+function linkOf(m: ActivityMovement, currentDepot: string | null): string | null {
   const to = m.reference_type && m.reference_id ? LINK[m.reference_type] : undefined
-  return to && m.reference_id ? to(m.reference_id) : '/stock?tab=movements'
+  if (to && m.reference_id) return to(m.reference_id)
+  return m.depot_id === currentDepot ? '/stock?tab=movements' : null
 }
 
 /**
- * Regroupe les mouvements (du plus récent au plus ancien) par opération. Les déconditionnements
+ * Regroupe les mouvements de tous les dépôts (du plus récent au plus ancien) par opération. Les déconditionnements
  * automatiques accompagnent une autre opération : ils ne donnent pas d'activité à eux seuls.
  */
-export function groupActivity(movements: readonly StockMovement[]): Activity[] {
-  const byOp = new Map<string, StockMovement[]>()
+export function groupActivity(movements: readonly ActivityMovement[], currentDepot: string | null = null): Activity[] {
+  const byOp = new Map<string, ActivityMovement[]>()
   for (const m of movements) {
     const list = byOp.get(m.operation_id)
     if (list) list.push(m)
@@ -47,12 +52,15 @@ export function groupActivity(movements: readonly StockMovement[]): Activity[] {
     const at = ms.reduce((a, m) => (time(m.created_at) > time(a) ? m.created_at : a), main.created_at)
     out.push({
       key,
+      depotId: main.depot_id,
+      depotCode: main.depot_code,
+      depotName: main.depot_name,
       type: main.movement_type,
       label: MOVEMENT_LABEL[main.movement_type] ?? main.movement_type,
       products,
       user: main.user_name,
       at,
-      to: linkOf(main),
+      to: linkOf(main, currentDepot),
     })
   }
   return out.sort((a, b) => time(b.at) - time(a.at))

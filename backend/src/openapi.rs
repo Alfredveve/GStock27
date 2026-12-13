@@ -84,6 +84,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::catalog::update_packaging,
         handlers::stock::list,
         handlers::stock::movements,
+        handlers::stock::activity,
         handlers::stock::adjust,
         handlers::stock::set_threshold,
         handlers::cash::open,
