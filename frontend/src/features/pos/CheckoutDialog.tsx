@@ -15,6 +15,7 @@ import { syncNow, useOffline } from '../offline/useOffline'
 import { useCart } from './cart'
 import { isZero, paymentEntries, settle } from './totals'
 import { useCartSummary } from './useCartSummary'
+import { MoneyInput } from '../../components/MoneyInput'
 
 /** Limite serveur (`MAX_PAYMENTS`). */
 const MAX_PAYMENTS = 10
@@ -215,7 +216,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
                 <Icon className="size-4 text-slate-500" aria-hidden />
                 {meta.label}
               </span>
-              <input
+              <MoneyInput
                 inputMode="decimal"
                 aria-label={`Montant ${meta.label}`}
                 aria-invalid={invalid}

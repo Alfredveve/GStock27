@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addDecimal,
   compareDecimal,
+  formatAmount,
   formatMoney,
   isValidAmount,
   mulDecimalInt,
@@ -10,11 +11,17 @@ import {
 } from './money'
 
 describe('formatMoney', () => {
+  it('ajoute le libellé de la devise', () => {
+    expect(formatMoney('1234.5', 'GNF')).toBe('1\u202f234,5\u00a0GNF')
+    expect(formatMoney(null, 'GNF')).toBe('—')
+    expect(formatAmount('1234.5')).toBe('1\u202f234,5')
+  })
+
   it('groupe les milliers et garde les décimales exactes', () => {
-    expect(formatMoney('1234567.50')).toBe('1 234 567,5')
-    expect(formatMoney('-1300')).toBe('-1 300')
-    expect(formatMoney('0.0001')).toBe('0,0001')
-    expect(formatMoney('999.000')).toBe('999')
+    expect(formatAmount('1234567.50')).toBe('1 234 567,5')
+    expect(formatAmount('-1300')).toBe('-1 300')
+    expect(formatAmount('0.0001')).toBe('0,0001')
+    expect(formatAmount('999.000')).toBe('999')
   })
   it('gère les valeurs absentes ou inattendues', () => {
     expect(formatMoney(null)).toBe('—')

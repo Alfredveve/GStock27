@@ -6,6 +6,7 @@ import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { Field, input } from './fields'
 import { entryPayload, type EntryForm as Form, type EntryKind } from './treasury'
+import { MoneyInput } from '../../components/MoneyInput'
 
 const newKey = () => `tresorerie-${crypto.randomUUID()}`
 
@@ -56,7 +57,7 @@ export function EntryForm({ account, onDone }: { account: TreasuryAccount; onDon
         </select>
       </Field>
       <Field label={f.kind === 'adjustment' ? 'Montant (préfixe « - » pour diminuer)' : 'Montant'}>
-        <input value={f.amount} inputMode="decimal" onChange={(e) => set({ amount: e.target.value })} className={input} />
+        <MoneyInput value={f.amount} inputMode="decimal" onChange={(e) => set({ amount: e.target.value })} className={input} />
       </Field>
       <Field label={f.kind === 'opening' ? 'Motif (facultatif)' : 'Motif'}>
         <input value={f.reason} maxLength={255} onChange={(e) => set({ reason: e.target.value })} className={input} />

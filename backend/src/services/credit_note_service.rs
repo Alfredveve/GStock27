@@ -214,19 +214,19 @@ pub fn document(r: &CreditNoteResponse) -> Table {
         columns: vec![
             Column {
                 header: "Article",
-                width_mm: 90.0,
+                width_mm: 80.0,
             },
             Column {
                 header: "Qté",
-                width_mm: 20.0,
+                width_mm: 16.0,
             },
             Column {
                 header: "Prix unitaire",
-                width_mm: 36.0,
+                width_mm: 46.0,
             },
             Column {
                 header: "Montant",
-                width_mm: 40.0,
+                width_mm: 44.0,
             },
         ],
         rows,
@@ -255,6 +255,7 @@ pub fn document(r: &CreditNoteResponse) -> Table {
                 c.issued_by_name
             ),
         ],
+        currency: Some(c.currency_label.clone()),
         portrait: true,
         header: Some(header),
     }

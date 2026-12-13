@@ -4,6 +4,7 @@ import type { CashSession } from '../../api/types'
 import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { compareDecimal, formatMoney, parseAmountInput } from '../../lib/money'
+import { MoneyInput } from '../../components/MoneyInput'
 
 /** Apport ou retrait d'espèces : motif obligatoire (audité). */
 export function MovementForm({
@@ -31,7 +32,7 @@ export function MovementForm({
       {mutation.isError && <ErrorBox message={errorMessage(mutation.error)} />}
       <label className="block space-y-1">
         <span className="text-sm font-medium">Montant</span>
-        <input
+        <MoneyInput
           autoFocus
           inputMode="decimal"
           value={amount}

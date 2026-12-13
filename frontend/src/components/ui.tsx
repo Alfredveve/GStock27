@@ -103,7 +103,7 @@ export function KpiCard({
       </span>
       <span
         className={clsx(
-          'mt-1 block truncate text-2xl font-extrabold tracking-tight tabular-nums',
+          'mt-1 block text-lg font-extrabold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-2xl',
           danger ? 'text-red-700' : 'text-brand-950',
         )}
       >

@@ -9,6 +9,7 @@ import { type CartLine, unitPrice, useCart } from './cart'
 import { CustomerPicker } from './CustomerPicker'
 import { discountValid, isZero, lineGross, lineNet } from './totals'
 import { useCartSummary } from './useCartSummary'
+import { MoneyInput } from '../../components/MoneyInput'
 
 /** Remise en montant sur une ligne (Admin/Superuser) ; le serveur revérifie le rôle. */
 function DiscountEditor({ line }: { line: CartLine }) {
@@ -32,7 +33,7 @@ function DiscountEditor({ line }: { line: CartLine }) {
   return (
     <label className="flex items-center gap-1 text-xs text-slate-600">
       Remise
-      <input
+      <MoneyInput
         autoFocus
         inputMode="decimal"
         aria-label={`Remise ${line.productName} ${line.packagingName}`}
