@@ -937,7 +937,7 @@ export interface SyncSnapshot {
 }
 
 /* Comptabilité SYSCOHADA (Admin) */
-export type JournalCode = 'VE' | 'AC' | 'CA' | 'BQ' | 'OD'
+export type JournalCode = 'AN' | 'VE' | 'AC' | 'CA' | 'BQ' | 'OD'
 export type AccountRole =
   | 'sales_goods'
   | 'sales_services'
@@ -957,6 +957,7 @@ export type AccountRole =
   | 'cash_register'
   | 'treasury'
   | 'expense_category'
+  | 'opening_balance'
 
 export interface AccountingAccount {
   number: string
@@ -1078,4 +1079,49 @@ export interface AccountingChecks {
     operational_balance: string | null
     accounting_balance: string
   }[]
+  /** Solde (débit − crédit) du compte de reprise jusqu'à la fin de la période ; à solder. */
+  opening_balance: string
+}
+
+// ─── Reprise des données ───────────────────────────────────────────────────────────────────
+
+export type ImportKind = 'products' | 'customers' | 'suppliers' | 'stock' | 'containers'
+
+export interface ImportRowError {
+  /** Ligne du fichier (1 = en-tête, 0 = fichier entier). */
+  line: number
+  column: string | null
+  code: string
+  message: string
+}
+
+export interface ImportReport {
+  kind: ImportKind
+  mode: 'check' | 'apply'
+  rows: number
+  valid: boolean
+  errors: ImportRowError[]
+  summary: {
+    created: number
+    updated: number
+    stock_value: string | null
+    customer_balance: string | null
+    supplier_balance: string | null
+    container_quantity: number | null
+  }
+  file_hash: string
+  import_id: string | null
+}
+
+export interface DataImport {
+  id: string
+  kind: ImportKind
+  depot_id: string | null
+  depot_code: string | null
+  user_id: string
+  user_name: string
+  file_hash: string
+  row_count: number
+  summary: ImportReport['summary']
+  created_at: string
 }

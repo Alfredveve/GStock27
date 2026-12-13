@@ -27,6 +27,13 @@ describe('treasury', () => {
       error: 'Montant supérieur à 0, 4 décimales au plus.',
     })
     expect(entryPayload({ kind: 'bank_in', amount: '5', reason: '' }, 'k')).toEqual({ error: 'Motif requis.' })
+    // Solde d'ouverture : motif facultatif, montant positif seulement.
+    expect(entryPayload({ kind: 'opening', amount: '250 000', reason: '' }, 'k')).toEqual({
+      value: { idempotency_key: 'k', kind: 'opening', amount: '250000' },
+    })
+    expect(entryPayload({ kind: 'opening', amount: '-5', reason: '' }, 'k')).toEqual({
+      error: 'Montant supérieur à 0, 4 décimales au plus.',
+    })
   })
   it('totalBalance', () => {
     expect(totalBalance([{ balance: '1000.5' }, { balance: '2500' }])).toBe('3500.5')

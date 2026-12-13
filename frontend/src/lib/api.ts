@@ -117,6 +117,19 @@ export const api = {
     if (res.status === 304) return null
     return { data: await json<T>(res), etag: res.headers.get('ETag') }
   },
+  /**
+   * Envoi d'un fichier brut (corps = octets du fichier, `Content-Type` fourni). Un 422 porte un
+   * rapport métier (erreurs de lignes) : il est renvoyé comme réponse, pas comme `ApiError`.
+   */
+  async upload<T>(path: string, file: Blob, contentType: string, query?: Query): Promise<{ status: number; report: T }> {
+    const token = useAuth.getState().token
+    const headers: Record<string, string> = { 'Content-Type': contentType }
+    if (token) headers.Authorization = `Bearer ${token}`
+    const res = await fetch(url(path, query), { method: 'POST', headers, body: file })
+    if (res.status === 401 && token) useAuth.getState().logout()
+    if (!res.ok && res.status !== 422) throw await toError(res)
+    return { status: res.status, report: await json<T>(res) }
+  },
   /** Téléchargement d'un export (PDF/Excel) avec le jeton, nom issu de Content-Disposition. */
   async download(path: string, query?: Query): Promise<void> {
     const res = await send('GET', path, { query })

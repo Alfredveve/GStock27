@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Factory,
   FileText,
+  FileUp,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -86,6 +87,7 @@ function useNav(): NavItem[] {
       ? ([
           { to: '/accounting', label: 'Comptabilité', icon: BookOpen, end: false, group: 'manage' },
           { to: '/admin', label: 'Administration', icon: Settings, end: false, group: 'manage', badge: pending + requests },
+          { to: '/imports', label: 'Reprise des données', icon: FileUp, end: false, group: 'manage' },
         ] as NavItem[])
       : []),
   ]

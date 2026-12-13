@@ -70,7 +70,8 @@ export function expensePayload(f: ExpenseForm, key: string): Result<Record<strin
   return { value }
 }
 
-export type EntryKind = 'bank_in' | 'bank_out' | 'adjustment'
+/** `opening` : solde d'ouverture d'un compte sans aucun mouvement (journal AN). */
+export type EntryKind = 'bank_in' | 'bank_out' | 'adjustment' | 'opening'
 
 export interface EntryForm {
   kind: EntryKind
@@ -78,15 +79,23 @@ export interface EntryForm {
   reason: string
 }
 
-/** Banque : montant > 0 ; ajustement : signé (préfixe « - » pour diminuer), non nul. */
+/**
+ * Banque : montant > 0 ; ajustement : signé (préfixe « - » pour diminuer), non nul ;
+ * solde d'ouverture : > 0, motif facultatif.
+ */
 export function entryPayload(
   f: EntryForm,
   key: string,
-): Result<{ idempotency_key: string; kind: EntryKind; amount: string; reason: string }> {
+): Result<{ idempotency_key: string; kind: EntryKind; amount: string; reason?: string }> {
   const raw = f.amount.replace(/[\s  ]/g, '')
   const negative = f.kind === 'adjustment' && raw.startsWith('-')
   const amount = positive(negative ? raw.slice(1) : raw)
   if (!amount) return { error: AMOUNT_ERROR }
+  if (f.kind === 'opening') {
+    const value: { idempotency_key: string; kind: EntryKind; amount: string; reason?: string } = { idempotency_key: key, kind: f.kind, amount }
+    if (f.reason.trim()) value.reason = f.reason.trim()
+    return { value }
+  }
   if (!f.reason.trim()) return { error: 'Motif requis.' }
   return { value: { idempotency_key: key, kind: f.kind, amount: negative ? `-${amount}` : amount, reason: f.reason.trim() } }
 }

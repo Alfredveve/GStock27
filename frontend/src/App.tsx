@@ -12,6 +12,7 @@ import { RejectedSalesPage } from './features/offline/RejectedSales'
 import { AccountingPage } from './pages/AccountingPage'
 import { AdminPage } from './pages/AdminPage'
 import { AuditPage } from './pages/AuditPage'
+import { ImportsPage } from './pages/ImportsPage'
 import { CommissionsPage } from './pages/CommissionsPage'
 import { CommissionStatementPage } from './pages/CommissionStatementPage'
 import { ExpensePage } from './pages/ExpensePage'
@@ -120,6 +121,7 @@ const router = createBrowserRouter([
           { path: 'commissions/:sellerId', element: <ManagerOnly><CommissionStatementPage /></ManagerOnly> },
           { path: 'accounting', element: <AdminOnly><AccountingPage /></AdminOnly> },
           { path: 'admin', element: <AdminOnly><AdminPage /></AdminOnly> },
+          { path: 'imports', element: <AdminOnly><ImportsPage /></AdminOnly> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },
