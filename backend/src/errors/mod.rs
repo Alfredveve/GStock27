@@ -41,6 +41,9 @@ pub enum AppError {
     /// Mot de passe temporaire : seul son changement est autorisé : HTTP 403.
     #[error("changez votre mot de passe temporaire pour continuer")]
     PasswordChangeRequired,
+    /// Format de fichier refusé (import) : HTTP 415.
+    #[error("{0}")]
+    UnsupportedFormat(String),
     #[error("{0}")]
     NotFound(String),
     #[error("{0}")]
@@ -116,6 +119,9 @@ impl AppError {
                 (StatusCode::NOT_FOUND, "NOT_FOUND")
             }
             Self::Conflict(_) => (StatusCode::CONFLICT, "CONFLICT"),
+            Self::UnsupportedFormat(_) => {
+                (StatusCode::UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_FORMAT")
+            }
             Self::ServiceUnavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE"),
             Self::Database(_) | Self::Internal(_) => {
                 (StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL_ERROR")
