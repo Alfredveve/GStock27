@@ -12,6 +12,8 @@ import { MovementForm } from './MovementForm'
 import { MOVEMENT_LABEL, summarize } from './summary'
 import { pendingBlockReason } from '../offline/guards'
 import { useOffline } from '../offline/useOffline'
+import clsx from 'clsx'
+import { DataTable } from '../../components/DataTable'
 
 type Action = 'cash_in' | 'cash_out' | 'close' | null
 
@@ -113,20 +115,36 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
       </Card>
 
       <Card title={`Journal (${session.movements.length})`}>
-        <ul className="divide-y divide-slate-100 text-sm">
-          {[...session.movements].reverse().map((m) => (
-            <li key={m.id} className="flex items-start justify-between gap-2 py-2">
-              <div className="min-w-0">
-                <p>{MOVEMENT_LABEL[m.movement_type]}</p>
-                <p className="truncate text-xs text-slate-500">
-                  {dateTime(m.created_at)}
-                  {m.reason && ` · ${m.reason}`}
-                </p>
-              </div>
-              <span className="shrink-0 font-medium tabular-nums">{formatMoney(m.amount)}</span>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          bare
+          label="Journal de caisse"
+          rows={[...session.movements].reverse()}
+          rowKey={(m) => String(m.id)}
+          columns={[
+            {
+              key: 'date',
+              header: 'Date',
+              cell: (m) => <span className="whitespace-nowrap tabular-nums">{dateTime(m.created_at)}</span>,
+            },
+            { key: 'type', header: 'Opération', primary: true, cell: (m) => MOVEMENT_LABEL[m.movement_type] },
+            {
+              key: 'reason',
+              header: 'Motif',
+              hideOnMobile: true,
+              cell: (m) => <span className="text-slate-600">{m.reason ?? ''}</span>,
+            },
+            {
+              key: 'amount',
+              header: 'Montant',
+              align: 'right',
+              cell: (m) => (
+                <span className={clsx('font-medium', m.amount.startsWith('-') && 'text-red-700')}>
+                  {formatMoney(m.amount)}
+                </span>
+              ),
+            },
+          ]}
+        />
       </Card>
 
       <Sheet open={action === 'cash_in'} onOpenChange={() => setAction(null)} title="Apport d’espèces">
