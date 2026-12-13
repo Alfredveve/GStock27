@@ -308,6 +308,8 @@ async fn balance_pdf_and_xlsx(db: PgPool) -> R {
     );
     let text = pdf_text(&body);
     assert!(text.contains("Montants en FCFA."), "{text}");
+    assert!(text.contains("(FCFA)"), "devise dans les en-têtes : {text}");
+    assert!(!text.contains("..."), "aucun en-tête tronqué : {text}");
     assert!(text.contains("Provisoire"), "{text}");
     let (s, _, body) = c
         .raw("/accounting/balance/export?format=xlsx", &admin)

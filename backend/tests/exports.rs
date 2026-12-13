@@ -174,6 +174,9 @@ async fn exports_mention_currency(db: PgPool) -> R {
         let text = common::pdf_text(&body);
         assert!(text.contains("Montants en GNF."), "{path}");
         assert!(!text.contains("Montants en FCFA."), "{path}");
+        assert!(text.contains("(GNF)"), "devise dans les en-têtes : {path}");
+        assert!(!text.contains("(FCFA)"), "{path}");
+        assert!(!text.contains("..."), "aucun texte tronqué : {path} {text}");
     }
     Ok(())
 }

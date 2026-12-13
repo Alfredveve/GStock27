@@ -8,6 +8,7 @@ import { compareDecimal, formatMoney } from '../../lib/money'
 import { CashOutAlert } from '../cash/CashOutAlert'
 import type { useCashOut } from '../cash/useCashOut'
 import { lineTotal, MAX_PAYMENTS, type PaymentForm, type PurchaseLineForm, type PurchaseTotals, type ReturnForm } from './purchase'
+import { MoneyInput } from '../../components/MoneyInput'
 
 const METHODS: NonCreditMethod[] = ['cash', 'mobile_money', 'card', 'bank_transfer']
 export const INPUT =
@@ -128,7 +129,7 @@ export function ProductLinesEditor({
                 </label>
                 <label className="col-span-2 block text-sm font-medium sm:col-span-1">
                   Coût unitaire
-                  <input
+                  <MoneyInput
                     inputMode="decimal"
                     value={l.unitCost}
                     onChange={(e) => update(i, { unitCost: e.target.value })}
@@ -183,7 +184,7 @@ export function PaymentsCard({
             </label>
             <label className="block text-sm font-medium">
               Montant
-              <input
+              <MoneyInput
                 inputMode="decimal"
                 value={p.amount}
                 onChange={(e) => update(i, { amount: e.target.value })}

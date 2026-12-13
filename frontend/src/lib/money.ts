@@ -4,18 +4,25 @@ import { useCurrency } from '../stores/currency'
  * Montants : l'API envoie des chaînes décimales exactes (« 1234.5 »). Aucun calcul en `number`
  * côté client : formatage textuel uniquement (« 1 234,5 »), sans arrondi.
  */
-export function formatMoney(value: string | null | undefined): string {
+/** Nombre décimal exact au format français (« 1 234 567,5 »), sans devise. */
+export function formatAmount(value: string | null | undefined): string {
   if (value == null || value === '') return '—'
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim())
   if (!m) return value
   const [, sign, int, frac = ''] = m
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f')
   const trimmed = frac.replace(/0+$/, '')
   return `${sign}${grouped}${trimmed ? `,${trimmed}` : ''}`
 }
 
+/** Montant affiché avec le libellé de la devise de l'installation (« 1 234 567,5 GNF »). */
+export function formatMoney(value: string | null | undefined, label: string = useCurrency.getState().label): string {
+  if (value == null || value === '' || !/^-?\d+(\.\d+)?$/.test(value.trim()) || !label) return formatAmount(value)
+  return `${formatAmount(value)}\u00a0${label}`
+}
+
 export function formatInt(value: number): string {
-  return formatMoney(String(value))
+  return formatAmount(String(value))
 }
 
 /** Pour les graphiques uniquement (affichage approché) — jamais pour un calcul métier. */
