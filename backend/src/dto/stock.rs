@@ -33,6 +33,15 @@ pub struct MovementListParams {
     pub offset: Option<i64>,
 }
 
+/// Activité récente de stock, tous dépôts accessibles (cloche de notifications).
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ActivityParams {
+    /// Nombre de lignes de mouvement (1 à 200, défaut 100).
+    pub limit: Option<i64>,
+}
+
 /// Ajustement de stock (casse, perte, stock initial, correction). Idempotent par `idempotency_key`.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { StockMovement } from '../../api/types'
+import type { ActivityMovement } from '../../api/types'
 import { ago, groupActivity, productsText, unseen } from './activity'
 
 let n = 0
-function mv(p: Partial<StockMovement>): StockMovement {
+function mv(p: Partial<ActivityMovement>): ActivityMovement {
   n += 1
   return {
     id: n,
@@ -21,6 +21,9 @@ function mv(p: Partial<StockMovement>): StockMovement {
     product_name: 'Bière',
     packaging_name: 'bouteille',
     user_name: 'Awa',
+    depot_id: 'd1',
+    depot_code: 'D1',
+    depot_name: 'Central',
     ...p,
   }
 }
@@ -39,13 +42,30 @@ describe('groupActivity', () => {
     expect(groupActivity([mv({ operation_id: 'u', movement_type: 'unpack' })])).toEqual([])
   })
   it('du plus récent au plus ancien, lien par défaut vers le journal', () => {
-    const a = groupActivity([
+    const a = groupActivity(
+      [
       mv({ operation_id: 'old', movement_type: 'adjustment', created_at: '2026-12-13T08:00:00Z' }),
       mv({ operation_id: 'new', movement_type: 'receipt', created_at: '2026-12-13T09:00:00Z', reference_type: 'purchase', reference_id: 'a1' }),
-    ])
+      ],
+      'd1',
+    )
     expect(a.map((x) => x.key)).toEqual(['new', 'old'])
     expect(a[0].to).toBe('/purchases/a1')
     expect(a[1].to).toBe('/stock?tab=movements')
+  })
+})
+
+describe('plusieurs dépôts', () => {
+  it('dépôt porté par l’activité ; autre dépôt sans document : pas de lien', () => {
+    const a = groupActivity(
+      [
+        mv({ operation_id: 'x', depot_id: 'd2', depot_code: 'D2', depot_name: 'Annexe', movement_type: 'adjustment' }),
+        mv({ operation_id: 'y', depot_id: 'd2', depot_code: 'D2', reference_type: 'sale', reference_id: 's9', created_at: '2026-12-13T09:00:00Z' }),
+      ],
+      'd1',
+    )
+    expect(a.find((x) => x.key === 'x')).toMatchObject({ depotCode: 'D2', depotName: 'Annexe', to: null })
+    expect(a.find((x) => x.key === 'y')?.to).toBe('/sales/s9')
   })
 })
 

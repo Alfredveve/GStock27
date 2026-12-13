@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowRightLeft, Bell, ClipboardList, CloudOff, KeyRound,
 import { Popover } from 'radix-ui'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
-import { useDashboard, useRecentMovements, useResetRequests, useUsers } from '../api/queries'
+import { useDashboard, useResetRequests, useStockActivity, useUsers } from '../api/queries'
 import type { StockMovementType } from '../api/types'
 import { ago, groupActivity, productsText, unseen, type Activity } from '../features/notifications/activity'
 import { useOffline } from '../features/offline/useOffline'
@@ -92,9 +92,9 @@ const ACTIVITY_ICON: Record<StockMovementType, typeof Bell> = {
   unpack: PackagePlus,
 }
 
-/** Dernier passage dans la cloche, par utilisateur et par dépôt (appareil courant). */
-function useLastSeen(userId: string | undefined, depotId: string | null) {
-  const key = userId && depotId ? `gstock27-activity-seen:${userId}:${depotId}` : null
+/** Dernier passage dans la cloche, par utilisateur (appareil courant), tous dépôts confondus. */
+function useLastSeen(userId: string | undefined) {
+  const key = userId ? `gstock27-activity-seen:${userId}` : null
   const subscribe = useCallback((cb: () => void) => {
     window.addEventListener('storage', cb)
     window.addEventListener('gstock27-activity-seen', cb)
@@ -118,9 +118,9 @@ function useLastSeen(userId: string | undefined, depotId: string | null) {
 function useActivity() {
   const user = useAuth((s) => s.user)
   const depotId = useAuth((s) => s.depotId)
-  const q = useRecentMovements(depotId)
-  const activities = groupActivity(q.data?.items ?? [])
-  const [lastSeen, mark] = useLastSeen(user?.id, depotId)
+  const q = useStockActivity(!!user)
+  const activities = groupActivity(q.data?.items ?? [], depotId)
+  const [lastSeen, mark] = useLastSeen(user?.id)
   const fresh = unseen(activities, lastSeen)
   // Premier passage sur cet appareil : la référence devient l'activité la plus récente
   // (l'historique existant n'est pas présenté comme nouveau).
@@ -129,35 +129,60 @@ function useActivity() {
   useEffect(() => {
     if (ready && lastSeen === null) mark(newest ?? new Date().toISOString())
   }, [ready, lastSeen, newest, mark])
-  return { activities: activities.slice(0, 8), fresh, mark }
+  const multiDepot = new Set(activities.map((a) => a.depotId)).size > 1 || activities.some((a) => a.depotId !== depotId)
+  return { activities: activities.slice(0, 10), fresh, mark, multiDepot }
 }
 
-function ActivityRow({ a, isNew, onPick }: { a: Activity; isNew: boolean; onPick: () => void }) {
+function ActivityRow({
+  a,
+  isNew,
+  showDepot,
+  onPick,
+}: {
+  a: Activity
+  isNew: boolean
+  showDepot: boolean
+  onPick: () => void
+}) {
   const Icon = ACTIVITY_ICON[a.type] ?? Bell
+  const body = (
+    <>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 font-medium">
+          {a.label}
+          {showDepot && (
+            <span
+              title={a.depotName}
+              className="rounded border border-slate-200 px-1 text-[0.6875rem] font-semibold text-slate-600"
+            >
+              {a.depotCode}
+            </span>
+          )}
+          {isNew && (
+            <span className="rounded-full bg-brand-50 px-1.5 text-[0.6875rem] font-semibold text-brand-700">nouveau</span>
+          )}
+        </span>
+        <span className="block truncate text-slate-600">{productsText(a.products)}</span>
+        <span className="block text-xs text-slate-500">
+          {ago(a.at)}
+          {a.user && ` · ${a.user}`}
+        </span>
+      </span>
+    </>
+  )
+  const cls = 'flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm'
   return (
     <li>
-      <Link
-        to={a.to}
-        onClick={onPick}
-        className="flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm outline-none hover:bg-slate-50 focus-visible:bg-slate-100"
-      >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
-          <Icon className="size-4" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2 font-medium">
-            {a.label}
-            {isNew && (
-              <span className="rounded-full bg-brand-50 px-1.5 text-[0.6875rem] font-semibold text-brand-700">nouveau</span>
-            )}
-          </span>
-          <span className="block truncate text-slate-600">{productsText(a.products)}</span>
-          <span className="block text-xs text-slate-500">
-            {ago(a.at)}
-            {a.user && ` · ${a.user}`}
-          </span>
-        </span>
-      </Link>
+      {a.to ? (
+        <Link to={a.to} onClick={onPick} className={clsx(cls, 'outline-none hover:bg-slate-50 focus-visible:bg-slate-100')}>
+          {body}
+        </Link>
+      ) : (
+        <div className={cls}>{body}</div>
+      )}
     </li>
   )
 }
@@ -165,7 +190,7 @@ function ActivityRow({ a, isNew, onPick }: { a: Activity; isNew: boolean; onPick
 /** Cloche de l'en-tête, à gauche du compte connecté : points à traiter puis activité du dépôt. */
 export function NotificationBell() {
   const notices = useNotices()
-  const { activities, fresh, mark } = useActivity()
+  const { activities, fresh, mark, multiDepot } = useActivity()
   const [open, setOpen] = useState(false)
   // Nouveautés figées à l'ouverture : elles restent signalées tant que le panneau est ouvert.
   const [shownNew, setShownNew] = useState<Set<string>>(new Set())
@@ -221,13 +246,21 @@ export function NotificationBell() {
               </section>
             )}
             <section aria-label="Activité récente">
-              <p className="px-3 pt-2 pb-1 text-xs font-semibold text-slate-500">Activité récente du dépôt</p>
+              <p className="px-3 pt-2 pb-1 text-xs font-semibold text-slate-500">
+                Activité récente du stock{multiDepot ? ', tous dépôts' : ''}
+              </p>
               {activities.length === 0 ? (
                 <p className="px-3 py-4 text-sm text-slate-500">Aucun mouvement de stock pour l'instant.</p>
               ) : (
                 <ul>
                   {activities.map((a) => (
-                    <ActivityRow key={a.key} a={a} isNew={shownNew.has(a.key)} onPick={() => setOpen(false)} />
+                    <ActivityRow
+                      key={a.key}
+                      a={a}
+                      isNew={shownNew.has(a.key)}
+                      showDepot={multiDepot}
+                      onPick={() => setOpen(false)}
+                    />
                   ))}
                 </ul>
               )}

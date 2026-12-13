@@ -58,6 +58,7 @@ import type {
   SaleStatus,
   SaleSummary,
   SalesReport,
+  ActivityMovement,
   StockMovement,
   AdminUser,
   PasswordResetRequest,
@@ -856,15 +857,15 @@ export function useStockItem(depotId: string | null, productId: string | undefin
 }
 
 /**
- * Derniers mouvements du dépôt pour la cloche (toutes opérations, tous utilisateurs). Clé sous
- * `stock-movements` : invalidée par chaque écriture de stock de cet appareil ; les autres postes
- * sont vus au prochain rafraîchissement (30 s).
+ * Derniers mouvements de tous les dépôts accessibles (cloche). Clé sous `stock-movements` :
+ * invalidée par chaque écriture de stock de cet appareil ; les autres postes et dépôts sont vus
+ * au prochain rafraîchissement (30 s).
  */
-export function useRecentMovements(depotId: string | null) {
+export function useStockActivity(enabled = true) {
   return useQuery({
-    queryKey: ['stock-movements', depotId ?? '', 'recent'] as const,
-    queryFn: () => api.get<Page<StockMovement>>(`/depots/${depotId}/stock/movements`, { limit: 60, offset: 0 }),
-    enabled: !!depotId,
+    queryKey: ['stock-movements', 'activity'] as const,
+    queryFn: () => api.get<Page<ActivityMovement>>('/stock/activity', { limit: 100 }),
+    enabled,
     refetchInterval: 30_000,
   })
 }

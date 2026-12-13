@@ -2552,6 +2552,32 @@
         }
       }
     },
+    "/api/v1/stock/activity": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/stock/activity?limit — derniers mouvements de tous les dépôts accessibles.",
+        "operationId": "activity",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Nombre de lignes de mouvement (1 à 200, défaut 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mouvements récents, avec code et nom du dépôt"
+          }
+        }
+      }
+    },
     "/api/v1/depots/{depot_id}/stock/adjustments": {
       "post": {
         "tags": [
