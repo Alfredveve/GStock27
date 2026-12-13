@@ -123,3 +123,39 @@ pub async fn barcode_owner(
         .fetch_optional(conn)
         .await
 }
+
+// ----------------------------- Tiers -----------------------------
+
+pub async fn customer_id_by_code(
+    conn: &mut PgConnection,
+    code: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM customers WHERE lower(code) = lower($1)")
+        .bind(code)
+        .fetch_optional(conn)
+        .await
+}
+
+pub async fn supplier_id_by_code(
+    conn: &mut PgConnection,
+    code: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM suppliers WHERE lower(code) = lower($1)")
+        .bind(code)
+        .fetch_optional(conn)
+        .await
+}
+
+pub async fn customer_has_entries(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM customer_ledger WHERE customer_id = $1)")
+        .bind(id)
+        .fetch_one(conn)
+        .await
+}
+
+pub async fn supplier_has_entries(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM supplier_ledger WHERE supplier_id = $1)")
+        .bind(id)
+        .fetch_one(conn)
+        .await
+}

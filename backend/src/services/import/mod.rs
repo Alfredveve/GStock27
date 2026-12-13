@@ -4,6 +4,7 @@
 //! elle est annulée (simulation exacte), en `apply` elle est validée seulement sans aucune
 //! erreur de ligne (tout-ou-rien), idempotente et auditée.
 
+pub mod parties;
 pub mod products;
 pub mod sheet;
 pub mod template;
@@ -29,6 +30,7 @@ use crate::{
     },
     state::AppState,
 };
+use parties::PartyKind;
 use sheet::{Column, FileFormat, Sheet};
 
 /// Taille maximale d'un fichier importé (5 Mio).
@@ -53,7 +55,9 @@ impl ImportCtx {
 pub fn columns(kind: ImportKind) -> &'static [Column] {
     match kind {
         ImportKind::Products => products::COLUMNS,
-        ImportKind::Customers | ImportKind::Suppliers | ImportKind::Stock => &[],
+        ImportKind::Customers => parties::columns(PartyKind::Customer),
+        ImportKind::Suppliers => parties::columns(PartyKind::Supplier),
+        ImportKind::Stock => &[],
         ImportKind::Containers => &[],
     }
 }
@@ -61,7 +65,9 @@ pub fn columns(kind: ImportKind) -> &'static [Column] {
 pub fn example(kind: ImportKind) -> &'static [&'static str] {
     match kind {
         ImportKind::Products => products::EXAMPLE,
-        ImportKind::Customers | ImportKind::Suppliers | ImportKind::Stock => &[],
+        ImportKind::Customers => parties::example(PartyKind::Customer),
+        ImportKind::Suppliers => parties::example(PartyKind::Supplier),
+        ImportKind::Stock => &[],
         ImportKind::Containers => &[],
     }
 }
@@ -74,6 +80,8 @@ async fn process(
 ) -> AppResult<(Vec<RowError>, ImportSummary)> {
     match kind {
         ImportKind::Products => products::process(conn, ctx, sheet).await,
+        ImportKind::Customers => parties::process(conn, ctx, sheet, PartyKind::Customer).await,
+        ImportKind::Suppliers => parties::process(conn, ctx, sheet, PartyKind::Supplier).await,
         other => Err(AppError::BadRequest(format!(
             "type d'import non disponible : {}",
             other.as_str()
