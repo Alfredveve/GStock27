@@ -855,6 +855,20 @@ export function useStockItem(depotId: string | null, productId: string | undefin
   })
 }
 
+/**
+ * Derniers mouvements du dépôt pour la cloche (toutes opérations, tous utilisateurs). Clé sous
+ * `stock-movements` : invalidée par chaque écriture de stock de cet appareil ; les autres postes
+ * sont vus au prochain rafraîchissement (30 s).
+ */
+export function useRecentMovements(depotId: string | null) {
+  return useQuery({
+    queryKey: ['stock-movements', depotId ?? '', 'recent'] as const,
+    queryFn: () => api.get<Page<StockMovement>>(`/depots/${depotId}/stock/movements`, { limit: 60, offset: 0 }),
+    enabled: !!depotId,
+    refetchInterval: 30_000,
+  })
+}
+
 export function useStockMovements(depotId: string | null, productId?: string) {
   return useInfiniteQuery({
     queryKey: stockKeys.movements(depotId ?? '', productId),
