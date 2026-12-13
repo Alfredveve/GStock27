@@ -7,6 +7,7 @@
 pub mod parties;
 pub mod products;
 pub mod sheet;
+pub mod stock;
 pub mod template;
 
 use axum::http::StatusCode;
@@ -57,7 +58,7 @@ pub fn columns(kind: ImportKind) -> &'static [Column] {
         ImportKind::Products => products::COLUMNS,
         ImportKind::Customers => parties::columns(PartyKind::Customer),
         ImportKind::Suppliers => parties::columns(PartyKind::Supplier),
-        ImportKind::Stock => &[],
+        ImportKind::Stock => stock::COLUMNS,
         ImportKind::Containers => &[],
     }
 }
@@ -67,7 +68,7 @@ pub fn example(kind: ImportKind) -> &'static [&'static str] {
         ImportKind::Products => products::EXAMPLE,
         ImportKind::Customers => parties::example(PartyKind::Customer),
         ImportKind::Suppliers => parties::example(PartyKind::Supplier),
-        ImportKind::Stock => &[],
+        ImportKind::Stock => stock::EXAMPLE,
         ImportKind::Containers => &[],
     }
 }
@@ -82,6 +83,7 @@ async fn process(
         ImportKind::Products => products::process(conn, ctx, sheet).await,
         ImportKind::Customers => parties::process(conn, ctx, sheet, PartyKind::Customer).await,
         ImportKind::Suppliers => parties::process(conn, ctx, sheet, PartyKind::Supplier).await,
+        ImportKind::Stock => stock::process(conn, ctx, sheet).await,
         other => Err(AppError::BadRequest(format!(
             "type d'import non disponible : {}",
             other.as_str()

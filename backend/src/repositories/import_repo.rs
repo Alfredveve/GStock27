@@ -159,3 +159,35 @@ pub async fn supplier_has_entries(conn: &mut PgConnection, id: Uuid) -> Result<b
         .fetch_one(conn)
         .await
 }
+
+// ----------------------------- Stock -----------------------------
+
+/// Conditionnement désigné par SKU + nom (insensibles à la casse) : (conditionnement, produit, type).
+pub async fn packaging_by_sku(
+    conn: &mut PgConnection,
+    sku: &str,
+    packaging: &str,
+) -> Result<Option<(Uuid, Uuid, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT pk.id, p.id, p.kind FROM product_packagings pk JOIN products p ON p.id = pk.product_id \
+         WHERE lower(p.sku) = lower($1) AND lower(pk.name) = lower($2)",
+    )
+    .bind(sku)
+    .bind(packaging)
+    .fetch_optional(conn)
+    .await
+}
+
+pub async fn stock_has_movements(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM stock_movements WHERE depot_id = $1 AND product_id = $2)",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .fetch_one(conn)
+    .await
+}
