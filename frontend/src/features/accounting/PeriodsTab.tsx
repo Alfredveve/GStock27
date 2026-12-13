@@ -14,7 +14,12 @@ function Checks({ period }: { period: string }) {
   if (q.isPending) return <Spinner />
   if (q.isError) return <ErrorBox message={errorMessage(q.error)} />
   const { cash_surpluses, suspense_entries, offline_shortages, party_mismatches } = q.data
-  const none = cash_surpluses.length + suspense_entries.length + offline_shortages.length + party_mismatches.length === 0
+  // Absent des anciennes réponses : traité comme soldé.
+  const opening = q.data.opening_balance ?? '0'
+  const openingOpen = !/^-?0*(\.0*)?$/.test(opening)
+  const none =
+    cash_surpluses.length + suspense_entries.length + offline_shortages.length + party_mismatches.length === 0 &&
+    !openingOpen
   return (
     <Card title={`Points à vérifier — ${periodLabel(period)}`}>
       {none ? (
@@ -35,6 +40,15 @@ function Checks({ period }: { period: string }) {
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {openingOpen && (
+            <section>
+              <h3 className="mb-1 font-semibold">Reprise des soldes d'ouverture à solder</h3>
+              <p className="text-slate-600">
+                Solde du compte de reprise (débit − crédit) : <span className="tabular-nums">{formatMoney(opening)}</span>. À
+                virer sur les comptes de capitaux par une écriture du comptable.
+              </p>
             </section>
           )}
           {offline_shortages.length > 0 && (

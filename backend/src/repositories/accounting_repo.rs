@@ -495,7 +495,7 @@ pub async fn stock_variation_in_period(
 ) -> Result<Vec<(uuid::Uuid, Decimal)>, sqlx::Error> {
     sqlx::query_as(
         "SELECT depot_id, SUM(value_delta) FROM stock_movements \
-         WHERE created_at >= $1 AND created_at < $2 \
+         WHERE created_at >= $1 AND created_at < $2 AND movement_type <> 'opening' \
          GROUP BY depot_id HAVING SUM(value_delta) <> 0 \
          ORDER BY depot_id",
     )
@@ -666,8 +666,8 @@ pub async fn frozen_entries(
                 source_id \
          FROM journal_entries WHERE period = $1 \
          ORDER BY posted_at, \
-                  CASE journal WHEN 'VE' THEN 0 WHEN 'AC' THEN 1 WHEN 'CA' THEN 2 \
-                               WHEN 'BQ' THEN 3 ELSE 4 END, \
+                  CASE journal WHEN 'AN' THEN 0 WHEN 'VE' THEN 1 WHEN 'AC' THEN 2 \
+                               WHEN 'CA' THEN 3 WHEN 'BQ' THEN 4 ELSE 5 END, \
                   source_type, source_id",
     )
     .bind(first)
@@ -759,5 +759,81 @@ pub async fn offline_shortages(
     .bind(start)
     .bind(end)
     .fetch_all(conn)
+    .await
+}
+
+// ─── Reprise des données (journal AN) ──────────────────────────────────────────────────────
+
+/// Reprise portant des soldes (clients, fournisseurs, stock) enregistrée dans le mois.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ImportSource {
+    pub id: uuid::Uuid,
+    pub kind: String,
+    pub depot_id: uuid::Uuid,
+    pub created_at: DateTime<Utc>,
+    pub created_date: NaiveDate,
+}
+
+pub async fn imports_in_period(
+    conn: &mut PgConnection,
+    tz: &str,
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+) -> Result<Vec<ImportSource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, kind, depot_id, created_at, (created_at AT TIME ZONE $1)::date AS created_date \
+         FROM data_imports \
+         WHERE kind IN ('customers', 'suppliers', 'stock') AND depot_id IS NOT NULL \
+           AND created_at >= $2 AND created_at < $3 \
+         ORDER BY created_at, id",
+    )
+    .bind(tz)
+    .bind(start)
+    .bind(end)
+    .fetch_all(conn)
+    .await
+}
+
+/// Soldes d'ouverture clients d'une reprise : (code client actuel, montant signé).
+pub async fn opening_customer_entries(
+    conn: &mut PgConnection,
+    import_id: &str,
+) -> Result<Vec<(String, Decimal)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT c.code, l.amount FROM customer_ledger l JOIN customers c ON c.id = l.customer_id \
+         WHERE l.entry_type = 'opening' AND l.reference_type = 'import' AND l.reference_id = $1 \
+         ORDER BY c.code, l.id",
+    )
+    .bind(import_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// Soldes d'ouverture fournisseurs d'une reprise : (code fournisseur actuel, montant signé).
+pub async fn opening_supplier_entries(
+    conn: &mut PgConnection,
+    import_id: &str,
+) -> Result<Vec<(String, Decimal)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT s.code, l.amount FROM supplier_ledger l JOIN suppliers s ON s.id = l.supplier_id \
+         WHERE l.entry_type = 'opening' AND l.reference_type = 'import' AND l.reference_id = $1 \
+         ORDER BY s.code, l.id",
+    )
+    .bind(import_id)
+    .fetch_all(conn)
+    .await
+}
+
+/// Valeur du stock repris par une reprise (Σ des entrées `opening`).
+pub async fn opening_stock_value(
+    conn: &mut PgConnection,
+    import_id: &str,
+) -> Result<Decimal, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(SUM(value_delta), 0) FROM stock_movements \
+         WHERE movement_type = 'opening' AND reference_type = 'import' AND reference_id = $1",
+    )
+    .bind(import_id)
+    .fetch_one(conn)
     .await
 }

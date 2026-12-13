@@ -64,7 +64,7 @@ export function BalanceTab() {
                 </thead>
                 <tbody>
                   {q.data.rows.map((r) => (
-                    <tr key={`${r.account}-${r.auxiliary ?? ''}`} className="border-t border-slate-100">
+                    <tr key={`${r.account}-${r.auxiliary ?? ''}`}>
                       <td className={`${td} font-medium tabular-nums`}>{r.account}</td>
                       <td className={td}>{r.account_label}</td>
                       {filter.auxiliaries && <td className={td}>{r.auxiliary ?? ''}</td>}
@@ -74,7 +74,7 @@ export function BalanceTab() {
                       <td className={tdNum}>{formatMoney(r.closing)}</td>
                     </tr>
                   ))}
-                  <tr className="border-t border-slate-200 font-bold">
+                  <tr className="bg-slate-50 font-bold">
                     <td className={td} colSpan={filter.auxiliaries ? 3 : 2}>
                       Totaux
                     </td>

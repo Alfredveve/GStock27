@@ -2,7 +2,7 @@ use std::path::Path;
 
 use axum::{
     Router,
-    extract::Request,
+    extract::{DefaultBodyLimit, Request},
     http::{HeaderValue, header},
     middleware::{self, Next},
     response::Response,
@@ -445,5 +445,16 @@ fn api_v1() -> Router<AppState> {
         .route(
             "/depots/{depot_id}/reports/stock/export",
             get(handlers::reports::export_stock),
+        )
+        .route("/imports", get(handlers::imports::list))
+        .route(
+            "/imports/{kind}",
+            post(handlers::imports::run).layer(DefaultBodyLimit::max(
+                crate::services::import::MAX_FILE_BYTES,
+            )),
+        )
+        .route(
+            "/imports/templates/{kind}",
+            get(handlers::imports::template),
         )
 }

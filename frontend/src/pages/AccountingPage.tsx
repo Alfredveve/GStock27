@@ -1,4 +1,4 @@
-import clsx from 'clsx'
+import { Tabs } from '../components/ui'
 import { useSearchParams } from 'react-router'
 import { BalanceTab } from '../features/accounting/BalanceTab'
 import { JournalTab } from '../features/accounting/JournalTab'
@@ -23,20 +23,12 @@ export function AccountingPage() {
   return (
     <div className="space-y-3">
       <h1 className="text-2xl font-extrabold">Comptabilité</h1>
-      <div role="tablist" aria-label="Comptabilité" className="grid grid-cols-5 rounded-lg bg-slate-200/70 p-1">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setParams(id === 'journal' ? {} : { tab: id }, { replace: true })}
-            className={clsx('min-h-10 rounded-md px-1 text-xs font-medium sm:text-sm', tab === id ? 'bg-white shadow-sm' : 'text-slate-600')}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Comptabilité"
+        items={TABS.map(([id, label]) => ({ id, label }))}
+        value={tab}
+        onChange={(id) => setParams(id === 'journal' ? {} : { tab: id }, { replace: true })}
+      />
       {tab === 'ledger' ? (
         <LedgerTab />
       ) : tab === 'balance' ? (

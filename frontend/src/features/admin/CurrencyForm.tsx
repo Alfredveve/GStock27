@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSetCurrency } from '../../api/queries'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { useCurrency } from '../../stores/currency'
 import { Field } from '../catalog/fields'
@@ -61,9 +61,11 @@ export function CurrencyForm() {
       </p>
       {save.isError && <ErrorBox message={errorMessage(save.error)} />}
       {done && <p className="text-sm text-emerald-700">Devise enregistrée.</p>}
-      <Button type="submit" disabled={'error' in r || save.isPending}>
-        {confirm ? 'Confirmer le changement de devise' : 'Enregistrer la devise'}
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={'error' in r || save.isPending}>
+          {confirm ? 'Confirmer le changement de devise' : 'Enregistrer la devise'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

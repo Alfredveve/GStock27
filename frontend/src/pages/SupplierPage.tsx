@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { ArrowLeft, HandCoins, Pencil, Phone, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -19,38 +20,53 @@ function Ledger({ supplierId }: { supplierId: string }) {
   if (entries.length === 0) return <p className="text-sm text-slate-500">Aucune opération.</p>
   return (
     <>
-      <ul className="divide-y divide-slate-100">
-        {entries.map((e) => {
-          const debt = e.entry_type === 'purchase'
-          const ref = e.reference_type == null ? e.reference_id : e.note
-          return (
-            <li key={e.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-              <div className="min-w-0">
-                <p className="font-medium">
-                  {debt ? 'Achat' : 'Paiement'}
-                  {e.payment_method && ` · ${PAYMENT_LABEL[e.payment_method]}`}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {dateTime(e.created_at)} · {e.user_name}
-                  {e.purchase_number && e.reference_id && (
-                    <>
-                      {' · '}
-                      <Link to={`/purchases/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
-                        {e.purchase_number}
-                      </Link>
-                    </>
-                  )}
-                  {!debt && ref && ` · réf. ${ref}`}
-                </p>
-              </div>
-              <p className={debt ? 'font-semibold tabular-nums text-red-700' : 'font-semibold tabular-nums text-emerald-700'}>
-                {debt ? '+' : '−'}
-                {formatMoney(e.amount.replace(/^-/, ''))}
-              </p>
-            </li>
-          )
-        })}
-      </ul>
+      <DataTable
+        bare
+        label="Historique du compte"
+        rows={entries}
+        rowKey={(e) => String(e.id)}
+        columns={[
+          { key: 'date', header: 'Date', cell: (e) => <span className="whitespace-nowrap">{dateTime(e.created_at)}</span> },
+          {
+            key: 'op',
+            header: 'Opération',
+            primary: true,
+            cell: (e) => (
+              <span className="font-medium">
+                {e.entry_type === 'purchase' ? 'Achat' : 'Paiement'}
+                {e.payment_method && ` · ${PAYMENT_LABEL[e.payment_method]}`}
+              </span>
+            ),
+          },
+          {
+            key: 'doc',
+            header: 'Pièce',
+            cell: (e) =>
+              e.purchase_number && e.reference_id ? (
+                <Link to={`/purchases/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
+                  {e.purchase_number}
+                </Link>
+              ) : (
+                (() => { const ref = e.reference_type == null ? e.reference_id : e.note; return e.entry_type !== 'purchase' && ref ? `réf. ${ref}` : '—' })()
+              ),
+          },
+          { key: 'user', header: 'Par', hideOnMobile: true, cell: (e) => e.user_name },
+          {
+            key: 'amount',
+            header: 'Montant',
+            align: 'right',
+            cell: (e) => {
+              const debt = e.entry_type === 'purchase'
+              return (
+                <span className={debt ? 'font-semibold text-red-700' : 'font-semibold text-emerald-700'}>
+                  {debt ? '+' : '−'}
+                  {formatMoney(e.amount.replace(/^-/, ''))}
+                </span>
+              )
+            },
+          },
+        ]}
+      />
       {q.hasNextPage && (
         <Button variant="secondary" className="mt-2 w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
           Charger plus

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useCreateSaleReturn } from '../../api/queries'
 import type { SaleResponse } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatInt, formatMoney } from '../../lib/money'
 import { CashOutAlert } from '../cash/CashOutAlert'
@@ -110,9 +110,11 @@ export function ReturnForm({ sale, refunded, onDone }: { sale: SaleResponse; ref
         </p>
       )}
       {create.isError && <ErrorBox message={errorMessage(create.error)} />}
-      <Button type="submit" loading={create.isPending} disabled={method === 'cash' && cash.blocked} className="min-h-12 w-full">
-        {confirming ? 'Confirmer le retour' : 'Enregistrer le retour'}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={create.isPending} disabled={method === 'cash' && cash.blocked} className="min-h-12 sm:min-h-10">
+          {confirming ? 'Confirmer le retour' : 'Enregistrer le retour'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

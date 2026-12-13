@@ -466,3 +466,102 @@ async fn treasury_transfers(db: PgPool) -> R {
     );
     Ok(())
 }
+
+#[sqlx::test]
+async fn opening_entry_sets_balance(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let d = depot(&c, &admin, "D1").await?;
+    let safe_id = id_of(&safe_of(&c, &admin, d).await?)?;
+    let url = format!("/treasury/accounts/{safe_id}/entries");
+    // Motif facultatif pour une reprise.
+    let body = json!({"idempotency_key": "opening-0001", "kind": "opening", "amount": "250000"});
+    let (st, a) = c
+        .call(Method::POST, &url, &admin, Some(body.clone()))
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{a}");
+    assert_eq!(a["balance"], json!("250000"));
+    let (st, again) = c.call(Method::POST, &url, &admin, Some(body)).await?;
+    assert_eq!((st, &again), (StatusCode::OK, &a), "rejeu");
+    let kind: String =
+        sqlx::query_scalar("SELECT movement_type FROM treasury_movements WHERE account_id = $1")
+            .bind(safe_id)
+            .fetch_one(&c.db)
+            .await?;
+    assert_eq!(kind, "opening");
+    assert!(
+        c.audit_actions()
+            .await?
+            .contains(&"treasury.opening".to_string())
+    );
+    // Montant > 0 uniquement.
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({"idempotency_key": "opening-0002", "kind": "opening", "amount": "-5"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    // Motif toujours requis pour les autres opérations.
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({"idempotency_key": "ajust-0003", "kind": "adjustment", "amount": "5"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    Ok(())
+}
+
+#[sqlx::test]
+async fn opening_refused_after_movement(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let d = depot(&c, &admin, "D1").await?;
+    let safe_id = id_of(&safe_of(&c, &admin, d).await?)?;
+    let url = format!("/treasury/accounts/{safe_id}/entries");
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(entry("ajust-000001", "adjustment", "10", "écart")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({"idempotency_key": "opening-0001", "kind": "opening", "amount": "250000"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CONFLICT, "{v}");
+    assert_eq!(code(&v), Some("OPENING_ALREADY_SET"));
+    assert_eq!(bal(&c, &admin, d).await?, json!("10"));
+    Ok(())
+}
+
+#[sqlx::test]
+async fn opening_admin_only(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, sup) = c.user("sup", Role::Superuser).await?;
+    let d = depot(&c, &admin, "D1").await?;
+    let safe_id = id_of(&safe_of(&c, &admin, d).await?)?;
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &format!("/treasury/accounts/{safe_id}/entries"),
+            &sup,
+            Some(json!({"idempotency_key": "opening-0001", "kind": "opening", "amount": "1"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    Ok(())
+}

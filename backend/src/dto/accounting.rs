@@ -291,6 +291,9 @@ pub struct ChecksView {
     pub offline_shortages: Vec<OfflineShortageView>,
     /// Concordance tiers, à la date du jour (indépendante de `period`).
     pub party_mismatches: Vec<PartyMismatchView>,
+    /// Solde (débit − crédit) du compte de reprise des soldes d'ouverture cumulé jusqu'à la fin
+    /// de la période : à solder par le comptable tant qu'il n'est pas nul.
+    pub opening_balance: Decimal,
 }
 
 /// Format d'export du journal.

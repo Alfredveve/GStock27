@@ -81,33 +81,35 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
       </div>
 
       <Card title="Synthèse des mouvements">
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs text-slate-500">
-            <tr>
-              <th className="py-2 font-medium">Type</th>
-              <th className="py-2 text-right font-medium">Nombre</th>
-              <th className="py-2 text-right font-medium">Montant</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.type} className="border-t border-slate-100">
-                <td className="py-2">{MOVEMENT_LABEL[r.type]}</td>
-                <td className="py-2 text-right tabular-nums">{formatInt(r.count)}</td>
-                <td className="py-2 text-right tabular-nums">{formatMoney(r.total)}</td>
+        <div className="table-frame">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-slate-500">
+              <tr>
+                <th className="py-2 font-medium">Type</th>
+                <th className="py-2 text-right font-medium">Nombre</th>
+                <th className="py-2 text-right font-medium">Montant</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t border-slate-300 font-semibold">
-              <td className="py-2">{open ? 'Espèces attendues' : 'Attendu à la clôture'}</td>
-              <td />
-              <td className="py-2 text-right tabular-nums">
-                {formatMoney(open ? session.current_cash : session.expected_cash)}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.type}>
+                  <td className="py-2">{MOVEMENT_LABEL[r.type]}</td>
+                  <td className="py-2 text-right tabular-nums">{formatInt(r.count)}</td>
+                  <td className="py-2 text-right tabular-nums">{formatMoney(r.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-slate-50 font-semibold">
+                <td className="py-2">{open ? 'Espèces attendues' : 'Attendu à la clôture'}</td>
+                <td />
+                <td className="py-2 text-right tabular-nums">
+                  {formatMoney(open ? session.current_cash : session.expected_cash)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </Card>
 
       <Card title={`Journal (${session.movements.length})`}>

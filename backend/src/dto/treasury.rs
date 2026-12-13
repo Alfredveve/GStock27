@@ -36,6 +36,8 @@ pub enum EntryKind {
     BankIn,
     BankOut,
     Adjustment,
+    /// Solde d'ouverture repris (montant > 0, compte sans aucun mouvement, motif facultatif).
+    Opening,
 }
 
 /// Opération manuelle : banque (montant > 0) ou ajustement (montant signé ≠ 0).
@@ -47,6 +49,8 @@ pub struct ManualEntry {
     /// Banque : > 0 ; ajustement : signé, ≠ 0.
     #[serde(deserialize_with = "money::req")]
     pub amount: Decimal,
+    /// Obligatoire, sauf pour une reprise (`opening`).
+    #[serde(default)]
     pub reason: String,
 }
 

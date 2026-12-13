@@ -35,6 +35,7 @@ export function closablePeriod(periods: { period: string; closable: boolean }[])
 }
 
 export const JOURNALS: { code: JournalCode; label: string }[] = [
+  { code: 'AN', label: 'À-nouveaux (reprise)' },
   { code: 'VE', label: 'Ventes' },
   { code: 'AC', label: 'Achats' },
   { code: 'CA', label: 'Caisse' },
@@ -61,6 +62,7 @@ export const ROLE_LABEL: Record<AccountRole, string> = {
   cash_register: 'Caisse du dépôt',
   treasury: 'Trésorerie',
   expense_category: 'Catégorie de dépense',
+  opening_balance: "Reprise des soldes d'ouverture",
 }
 
 /** « octobre 2026 ». */

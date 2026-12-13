@@ -1,6 +1,7 @@
-import { ChevronRight, Plus, Search } from 'lucide-react'
+import { DataTable } from '../components/DataTable'
+import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useSupplierList } from '../api/queries'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
@@ -43,39 +44,44 @@ export function SuppliersPage() {
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun fournisseur.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {items.map((s) => {
-            const sign = compareDecimal(s.balance, '0')
-            return (
-              <li key={s.id}>
-                <Link to={`/suppliers/${s.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 font-medium">
-                      {s.name}
-                      {!s.is_active && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
-                      )}
-                    </p>
-                    <p className="truncate text-xs text-slate-500">
-                      {s.code}
-                      {s.phone && ` · ${s.phone}`}
-                    </p>
-                  </div>
-                  <p className="text-right text-sm tabular-nums">
-                    {sign > 0 ? (
-                      <span className="font-semibold text-red-700">Dû {formatMoney(s.balance)}</span>
-                    ) : sign < 0 ? (
-                      <span className="text-emerald-700">Avance {formatMoney(subtractDecimal('0', s.balance))}</span>
-                    ) : (
-                      <span className="text-slate-400">Soldé</span>
+        <DataTable
+          label="Fournisseurs"
+          rows={items}
+          rowKey={(s) => s.id}
+          rowLink={(s) => `/suppliers/${s.id}`}
+          columns={[
+            {
+              key: 'name',
+              header: 'Fournisseur',
+              primary: true,
+              cell: (s) => (
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  {s.name}
+                  {!s.is_active && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
                     )}
-                  </p>
-                  <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+                </span>
+              ),
+            },
+            { key: 'code', header: 'Code', cell: (s) => s.code },
+            { key: 'phone', header: 'Téléphone', hideOnMobile: true, cell: (s) => s.phone || '—' },
+            {
+              key: 'balance',
+              header: 'Solde',
+              align: 'right',
+              cell: (s) => {
+                const sign = compareDecimal(s.balance, '0')
+                return sign > 0 ? (
+                  <span className="font-semibold text-red-700">Dû {formatMoney(s.balance)}</span>
+                ) : sign < 0 ? (
+                  <span className="text-emerald-700">Avance {formatMoney(subtractDecimal('0', s.balance))}</span>
+                ) : (
+                  <span className="text-slate-400">Soldé</span>
+                )
+              },
+            },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>

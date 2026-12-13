@@ -28,7 +28,7 @@ describe('accounting', () => {
     expect(closablePeriod([p('2026-12', 'open'), p('2026-11', 'open')])).toBeNull()
   })
   it('JOURNALS', () => {
-    expect(JOURNALS.map((j) => j.code)).toEqual(['VE', 'AC', 'CA', 'BQ', 'OD'])
-    expect(JOURNALS[4].label).toBe('Opérations diverses')
+    expect(JOURNALS.map((j) => j.code)).toEqual(['AN', 'VE', 'AC', 'CA', 'BQ', 'OD'])
+    expect(JOURNALS[5].label).toBe('Opérations diverses')
   })
 })

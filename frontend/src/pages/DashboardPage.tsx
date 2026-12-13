@@ -1,11 +1,10 @@
 import clsx from 'clsx'
 import { Boxes, Container, Download, Factory, Users, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useDashboard, useDepots, useSalesReport } from '../api/queries'
 import type { Dashboard } from '../api/types'
-import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, KpiCard, Spinner } from '../components/ui'
 import { isZero } from '../features/pos/totals'
 import { api, errorMessage } from '../lib/api'
 import { chartNumber, formatInt, formatMoney, subtractDecimal } from '../lib/money'
@@ -79,7 +78,7 @@ function PeriodSummary({ d, label }: { d: Dashboard; label: string }) {
   return (
     <section
       aria-labelledby="period-title"
-      className="grid gap-6 rounded-2xl border border-slate-200/90 bg-white p-5 md:p-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-10"
+      className="grid gap-6 rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs md:p-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-10"
     >
       <div>
         <h2 id="period-title" className="text-sm font-bold text-slate-500">
@@ -129,51 +128,6 @@ function PeriodSummary({ d, label }: { d: Dashboard; label: string }) {
   )
 }
 
-function Balance({
-  icon: Icon,
-  label,
-  value,
-  hint,
-  alert,
-  to,
-}: {
-  icon: typeof Boxes
-  label: string
-  value: string
-  hint: string
-  alert?: boolean
-  to?: string
-}) {
-  const body = (
-    <>
-      <span
-        className={clsx(
-          'grid size-9 shrink-0 place-items-center rounded-lg',
-          alert ? 'bg-amber-100 text-amber-700' : 'bg-brand-50 text-brand-700',
-        )}
-      >
-        <Icon className="size-[1.125rem]" aria-hidden />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-[0.8125rem] font-semibold text-slate-500">{label}</span>
-        <span className="block truncate text-lg font-extrabold tracking-tight text-brand-950 tabular-nums">{value}</span>
-        <span className={clsx('block text-xs', alert ? 'font-semibold text-amber-700' : 'text-slate-500')}>{hint}</span>
-      </span>
-    </>
-  )
-  const cls = 'flex items-start gap-3 rounded-xl border border-slate-200/90 bg-white p-4'
-  return to ? (
-    <Link
-      to={to}
-      className={clsx(cls, 'transition-colors hover:border-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500')}
-    >
-      {body}
-    </Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  )
-}
-
 /** Soldes à l'instant (indépendants de la période). */
 function Situation({ d }: { d: Dashboard }) {
   const low = d.stock.low_stock_count
@@ -183,8 +137,8 @@ function Situation({ d }: { d: Dashboard }) {
       <h2 id="situation-title" className="text-[0.9375rem] font-bold text-slate-900">
         Situation actuelle
       </h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Balance
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+        <KpiCard
           icon={Boxes}
           label="Valeur du stock"
           value={formatMoney(d.stock.stock_value)}
@@ -198,28 +152,28 @@ function Situation({ d }: { d: Dashboard }) {
           alert={low > 0 || regularize > 0}
           to={regularize > 0 ? '/stock?filter=regularize' : '/stock'}
         />
-        <Balance
+        <KpiCard
           icon={Wallet}
           label="Espèces en caisse"
           value={formatMoney(d.open_cash.value)}
           hint={`${formatInt(d.open_cash.count)} caisse(s) ouverte(s)`}
           to="/cash"
         />
-        <Balance
+        <KpiCard
           icon={Users}
           label="Créances clients"
           value={formatMoney(d.receivables.value)}
           hint={`${formatInt(d.receivables.count)} client(s), tous dépôts`}
           to="/customers"
         />
-        <Balance
+        <KpiCard
           icon={Factory}
           label="Dettes fournisseurs"
           value={formatMoney(d.payables.value)}
           hint={`${formatInt(d.payables.count)} fournisseur(s), tous dépôts`}
           to="/suppliers"
         />
-        <Balance
+        <KpiCard
           icon={Container}
           label="Vides au dépôt"
           value={formatMoney(d.containers.empties.value)}
@@ -256,6 +210,7 @@ function SalesChart({ depotId }: { depotId: string }) {
 
   return (
     <Card
+      className="h-full"
       title={
         <>
           Chiffre d'affaires net par jour, 30 derniers jours
@@ -331,7 +286,7 @@ function Payments({ d }: { d: Dashboard }) {
   const entries = Object.entries(d.sales.payments)
   const sum = entries.reduce((acc, [, a]) => acc + chartNumber(a), 0)
   return (
-    <Card title="Encaissements par moyen de paiement">
+    <Card title="Encaissements par moyen de paiement" className="h-full">
       {entries.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-500">Aucun encaissement sur la période.</p>
       ) : (
@@ -388,7 +343,7 @@ function TopProducts({ d, depotId }: { d: Dashboard; depotId: string }) {
       {d.top_products.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-500">Aucune vente sur la période.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="table-frame">
           <table className="w-full text-sm">
             <thead className="text-left text-xs font-semibold text-slate-500">
               <tr>
@@ -400,7 +355,7 @@ function TopProducts({ d, depotId }: { d: Dashboard; depotId: string }) {
             </thead>
             <tbody>
               {d.top_products.map((p, i) => (
-                <tr key={p.product_id} className="border-t border-slate-100">
+                <tr key={p.product_id}>
                   <td className="py-2.5 pr-3">
                     <div className="flex items-center gap-3">
                       <span className="grid size-6 shrink-0 place-items-center rounded-md bg-brand-50 text-xs font-bold text-brand-700 tabular-nums">
@@ -480,13 +435,13 @@ export function DashboardPage() {
         <>
           <PeriodSummary d={q.data} label={PERIOD_TEXT[preset]} />
           <Situation d={q.data} />
-          <SalesChart depotId={depotId} />
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Payments d={q.data} />
-            <div className="lg:col-span-2">
-              <TopProducts d={q.data} depotId={depotId} />
+          <div className="grid gap-6 xl:grid-cols-3">
+            <div className="min-w-0 xl:col-span-2">
+              <SalesChart depotId={depotId} />
             </div>
+            <Payments d={q.data} />
           </div>
+          <TopProducts d={q.data} depotId={depotId} />
         </>
       )}
     </div>

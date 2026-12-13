@@ -2,7 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useCreatePurchaseOrder } from '../api/queries'
-import { Button, Card, ErrorBox } from '../components/ui'
+import { Button, Card, ErrorBox, FormActions } from '../components/ui'
 import { orderPayload, type OrderForm } from '../features/purchases/order'
 import { INPUT, NotesField, ProductLinesEditor, SupplierSelect } from '../features/purchases/PurchaseFields'
 import { errorMessage } from '../lib/api'
@@ -65,9 +65,11 @@ export function NewPurchaseOrderPage() {
         la réception.
       </p>
       {create.isError && <ErrorBox message={errorMessage(create.error)} />}
-      <Button type="submit" loading={create.isPending} disabled={f.lines.length === 0} className="min-h-12 w-full">
-        Enregistrer la commande
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={create.isPending} disabled={f.lines.length === 0} className="min-h-12 sm:min-h-10">
+          Enregistrer la commande
+        </Button>
+      </FormActions>
     </form>
   )
 }

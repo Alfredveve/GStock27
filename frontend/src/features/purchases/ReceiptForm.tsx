@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useReceivePurchaseOrder } from '../../api/queries'
 import type { PurchaseOrderDetail } from '../../api/types'
-import { Button, Card, ErrorBox } from '../../components/ui'
+import { Button, Card, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatInt, formatMoney, mulDecimalInt, parseAmountInput } from '../../lib/money'
 import { useCashOut } from '../cash/useCashOut'
@@ -97,9 +97,11 @@ export function ReceiptForm({ order }: { order: PurchaseOrderDetail }) {
       <ReturnsCard returns={f.returns} errors={errors} onChange={(returns) => set({ returns })} />
       <NotesField value={f.notes} onChange={(notes) => set({ notes })} />
       {receive.isError && <ErrorBox message={errorMessage(receive.error)} />}
-      <Button type="submit" loading={receive.isPending} disabled={cash.blocked} className="min-h-12 w-full">
-        Réceptionner — {formatMoney(t.total)}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={receive.isPending} disabled={cash.blocked} className="min-h-12 sm:min-h-10">
+          Réceptionner — {formatMoney(t.total)}
+        </Button>
+      </FormActions>
     </form>
   )
 }

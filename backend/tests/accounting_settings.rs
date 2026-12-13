@@ -47,7 +47,7 @@ async fn chart_is_seeded_and_admin_only(db: PgPool) -> R {
         .await?;
     assert_eq!(s, StatusCode::OK, "{v}");
     let rows = v.as_array().ok_or("liste")?;
-    assert_eq!(rows.len(), 24);
+    assert_eq!(rows.len(), 25); // 24 + 4719 (reprise, 0025)
     assert!(rows.iter().any(|r| r["number"] == "701"
         && r["label"] == "Ventes de marchandises"
         && r["is_active"] == true));
@@ -109,6 +109,12 @@ async fn mappings_default_per_depot_bank_and_category(db: PgPool) -> R {
             "Locations de bâtiments",
         ),
         ("customers", None, "411", "Clients"),
+        (
+            "opening_balance",
+            None,
+            "4719",
+            "Reprise des soldes d'ouverture",
+        ),
     ];
     for (role, key, number, label) in expect {
         let r = find(&rows, role, key.as_deref())?;
@@ -117,8 +123,8 @@ async fn mappings_default_per_depot_bank_and_category(db: PgPool) -> R {
         assert_eq!(r["is_default"], true, "{r}");
     }
     assert!(rows.iter().all(|r| r["is_default"] == true));
-    // 15 rôles sans clé + 2 caisses + 3 trésoreries + 9 catégories.
-    assert_eq!(rows.len(), 15 + 2 + 3 + 9);
+    // 16 rôles sans clé + 2 caisses + 3 trésoreries + 9 catégories.
+    assert_eq!(rows.len(), 16 + 2 + 3 + 9);
     Ok(())
 }
 
@@ -381,6 +387,7 @@ async fn default_target_accounts_are_protected(db: PgPool) -> R {
             .map(|r| r["used"].clone())
     };
     assert_eq!(used("411"), Some(json!(true)));
+    assert_eq!(used("4719"), Some(json!(true)));
     assert_eq!(used("701"), Some(json!(true)));
     // Rôle réaffecté : l'ancien défaut redevient libre.
     let (s, v) = c

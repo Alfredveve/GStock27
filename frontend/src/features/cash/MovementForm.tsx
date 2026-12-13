@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { useCashMovement } from '../../api/queries'
 import type { CashSession } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { compareDecimal, formatMoney, parseAmountInput } from '../../lib/money'
 
@@ -56,9 +56,11 @@ export function MovementForm({
           className="min-h-10 w-full rounded-lg border border-slate-300 px-3 outline-brand-500"
         />
       </label>
-      <Button type="submit" loading={mutation.isPending} disabled={!valid} className="min-h-12 w-full">
-        {kind === 'cash_in' ? 'Enregistrer l’apport' : 'Enregistrer le retrait'}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={mutation.isPending} disabled={!valid} className="min-h-12 sm:min-h-10">
+          {kind === 'cash_in' ? 'Enregistrer l’apport' : 'Enregistrer le retrait'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

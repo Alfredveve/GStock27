@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { DataTable } from '../components/DataTable'
 import { ArrowLeft, Download, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -8,7 +8,7 @@ import {
   useCreditNotes,
   useInvoices,
 } from "../api/queries";
-import { Button, ErrorBox, Spinner } from "../components/ui";
+import { Button, ErrorBox, Spinner, Tabs } from "../components/ui";
 import { REFUND_LABEL } from "../features/sales/returns";
 import { errorMessage } from "../lib/api";
 import { dateTime } from "../lib/format";
@@ -54,28 +54,27 @@ function DocumentList({
           {empty}
         </p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {rows.map((r) => (
-            <li
-              key={r.id}
-              className="flex min-h-14 items-center gap-3 px-4 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{r.number}</p>
-                <p className="truncate text-sm text-slate-700">{r.party}</p>
-                <p className="truncate text-xs text-slate-500">{r.detail}</p>
-              </div>
-              <p className="font-semibold tabular-nums">{r.amount}</p>
-              <Button
-                variant="ghost"
-                aria-label={`Télécharger ${r.number} en PDF`}
-                onClick={r.download}
-              >
-                <Download className="size-4" aria-hidden /> PDF
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Documents"
+          rows={rows}
+          rowKey={(r) => r.id}
+          columns={[
+            { key: 'number', header: "Numéro", primary: true, cell: (r) => <span className="font-medium">{r.number}</span> },
+            { key: 'party', header: "Client", cell: (r) => r.party },
+            { key: 'detail', header: "Détail", hideOnMobile: true, cell: (r) => <span className="text-slate-600">{r.detail}</span> },
+            { key: 'amount', header: "Montant", align: 'right', cell: (r) => <span className="font-semibold">{r.amount}</span> },
+            {
+              key: 'pdf',
+              header: "PDF",
+              align: 'center',
+              cell: (r) => (
+                <Button variant="ghost" aria-label={`Télécharger ${r.number} en PDF`} onClick={r.download}>
+                  <Download className="size-4" aria-hidden /> PDF
+                </Button>
+              ),
+            },
+          ]}
+        />
       )}
       {query.hasNextPage && (
         <Button
@@ -150,31 +149,12 @@ export function InvoicesPage() {
         <ArrowLeft className="size-4" aria-hidden /> Ventes
       </Link>
       <h1 className="text-2xl font-extrabold">Factures et avoirs</h1>
-      <div
-        role="tablist"
-        aria-label="Documents"
-        className="grid grid-cols-2 rounded-lg bg-slate-200/70 p-1"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() =>
-              setParams(t.id === "invoices" ? {} : { tab: t.id }, {
-                replace: true,
-              })
-            }
-            className={clsx(
-              "min-h-10 rounded-md text-sm font-medium",
-              tab === t.id ? "bg-white shadow-sm" : "text-slate-600",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Documents"
+        items={TABS}
+        value={tab}
+        onChange={(id) => setParams(id === "invoices" ? {} : { tab: id }, { replace: true })}
+      />
       <label className="relative block">
         <Search
           className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"

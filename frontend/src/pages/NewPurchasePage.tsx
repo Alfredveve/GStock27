@@ -2,7 +2,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useCreatePurchase } from '../api/queries'
-import { Button, Card, ErrorBox } from '../components/ui'
+import { Button, Card, ErrorBox, FormActions } from '../components/ui'
 import { useCashOut } from '../features/cash/useCashOut'
 import { INPUT, NotesField, PaymentsCard, ProductLinesEditor, ReturnsCard, SupplierSelect } from '../features/purchases/PurchaseFields'
 import { cashOutOf, purchasePayload, totals, type PurchaseForm } from '../features/purchases/purchase'
@@ -75,9 +75,11 @@ export function NewPurchasePage() {
       <NotesField value={f.notes} onChange={(notes) => set({ notes })} />
 
       {create.isError && <ErrorBox message={errorMessage(create.error)} />}
-      <Button type="submit" loading={create.isPending} disabled={f.lines.length === 0 || cash.blocked} className="min-h-12 w-full">
-        Réceptionner — {formatMoney(t.total)}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={create.isPending} disabled={f.lines.length === 0 || cash.blocked} className="min-h-12 sm:min-h-10">
+          Réceptionner — {formatMoney(t.total)}
+        </Button>
+      </FormActions>
     </form>
   )
 }

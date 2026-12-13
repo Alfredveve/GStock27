@@ -4,13 +4,17 @@ Crée un jeu cohérent (dépôts, produit, client, fournisseur, ventes, facture,
 puis écrit les identifiants `SCAN_*_ID` dans `.env.scan`, repris par `stackhawk.yml`
 (`openApiConf.customVariables`) pour que les routes `/{id}` atteignent de vraies ressources.
 
+Écrit aussi `scan-reads.har` (requêtes de lecture valides, chargées par `hawk.spider.har`).
+
 Usage (depuis backend/) : python scripts/seed_scan.py   — à relancer sur une base de scan vide.
+                          python scripts/seed_scan.py --har   — HAR seul, base déjà amorcée.
 """
 
 import json
 import secrets
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
@@ -172,7 +176,132 @@ def main() -> None:
     lines += [f"SCAN_{k}_ID={v}" for k, v in ids.items()]
     ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{len(ids)} identifiants écrits dans {ENV_FILE.name}")
+    write_har(ids)
+
+
+# --- Requêtes de lecture pré-construites (HAR) ---------------------------------------------
+# HawkScan ignore `customVariables` pour les paramètres de requête des routes à paramètre de
+# chemin et y envoie des valeurs inventées (dates doublement encodées, énumérations fausses) :
+# 400 avant toute logique métier. Le HAR fournit une requête GET valide par route de lecture
+# (tous ses paramètres renseignés, donc chacun devient un vecteur d'injection).
+
+SPEC_FILE = Path(__file__).resolve().parent.parent / "openapi.json"
+HAR_FILE = Path(__file__).resolve().parent.parent / "scan-reads.har"
+
+# Paramètre (chemin ou requête) → clé de `ids` (SCAN_<clé>_ID).
+ID_PARAMS = {
+    "depot_id": "DEPOT", "user_id": "USER", "seller_id": "ADMIN", "account_id": "SAFE",
+    "category_id": "CATEGORY", "product_id": "PRODUCT", "packaging_id": "PACKAGING",
+    "container_id": "CONTAINER", "cash_session_id": "CASH_SESSION", "customer_id": "CUSTOMER",
+    "supplier_id": "SUPPLIER", "sale_id": "SALE", "quote_id": "QUOTE", "invoice_id": "INVOICE",
+    "credit_note_id": "CREDIT_NOTE", "purchase_id": "PURCHASE",
+    "purchase_order_id": "PURCHASE_ORDER", "transfer_id": "TRANSFER", "inventory_id": "INVENTORY",
+    "expense_id": "EXPENSE", "entity_id": "SALE",
+}
+
+
+def text_values() -> dict:
+    today = date.today()
+    prev = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    return {
+        "kind": "products", "tz": "UTC", "month": prev, "period": prev, "from_period": prev,
+        "to_period": prev, "account": "411", "auxiliary": "COMPTOIR", "q": "SCAN",
+        "search": "scan", "category": "sale", "action": "sale.create", "entity_type": "sale",
+        "type": "session_open", "status": "open",
+        "from": f"{today.replace(month=1, day=1)}T00:00:00Z",
+        "to": f"{today + timedelta(days=1)}T00:00:00Z",
+        "updated_since": f"{today.replace(month=1, day=1)}T00:00:00Z",
+    }
+
+
+def param_value(spec: dict, param: dict, ids: dict, texts: dict):
+    name, schema = param["name"], param.get("schema", {})
+    if "$ref" in schema:
+        schema = spec["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
+    if name in ID_PARAMS:
+        return ids.get(ID_PARAMS[name])
+    if "enum" in schema:
+        return schema["enum"][0]
+    if schema.get("type") == "boolean":
+        return "false"
+    if schema.get("type") == "integer":
+        return {"limit": "10", "offset": "0"}.get(name, "1")
+    return texts.get(name)
+
+
+def probe(url: str) -> int:
+    req = urllib.request.Request(url, method="GET")
+    req.add_header("Authorization", "Bearer " + TOKEN)
+    try:
+        with urllib.request.urlopen(req) as res:
+            return res.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def har_entry(url: str, query: list) -> dict:
+    return {
+        "startedDateTime": "2026-01-01T00:00:00.000Z", "time": 0,
+        "request": {
+            "method": "GET", "url": url, "httpVersion": "HTTP/1.1",
+            "headers": [{"name": "Accept", "value": "application/json"}],
+            "queryString": [{"name": k, "value": v} for k, v in query],
+            "cookies": [], "headersSize": -1, "bodySize": 0,
+        },
+        "response": {
+            "status": 200, "statusText": "OK", "httpVersion": "HTTP/1.1", "headers": [],
+            "cookies": [], "content": {"size": 0, "mimeType": "application/json"},
+            "redirectURL": "", "headersSize": -1, "bodySize": -1,
+        },
+        "cache": {}, "timings": {"send": 0, "wait": 0, "receive": 0},
+    }
+
+
+def write_har(ids: dict) -> None:
+    """Écrit `scan-reads.har` : une requête GET vérifiée (2xx) par opération de lecture."""
+    spec = json.loads(SPEC_FILE.read_text(encoding="utf-8"))
+    texts = text_values()
+    host = ENV["APP_HOST"].rstrip("/")
+    entries, skipped = [], []
+    for path, ops in spec["paths"].items():
+        op = ops.get("get")
+        if not op or path == "/api/v1/health":
+            continue
+        url_path, query, missing = path, [], []
+        for param in op.get("parameters", []):
+            value = param_value(spec, param, ids, texts)
+            if value is None:
+                missing.append(param["name"])
+            elif param["in"] == "path":
+                url_path = url_path.replace("{" + param["name"] + "}", value)
+            else:
+                query.append((param["name"], value))
+        if missing:
+            skipped.append(f"{path} (sans valeur : {', '.join(missing)})")
+            continue
+        # `:` laissé en clair (permis en requête) : hawk réencode `%3A` en `%253A` (400).
+        url = host + url_path + ("?" + urllib.parse.urlencode(query, safe=":") if query else "")
+        status = probe(url)
+        if 200 <= status < 300:
+            entries.append(har_entry(url, query))
+        else:
+            skipped.append(f"{path} -> {status}")
+    har = {"log": {"version": "1.2", "creator": {"name": "seed_scan.py", "version": "1"},
+                   "entries": entries}}
+    HAR_FILE.write_text(json.dumps(har, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{len(entries)} requêtes de lecture écrites dans {HAR_FILE.name}")
+    for s in skipped:
+        print("  ignorée :", s)
+
+
+def har_only() -> None:
+    """Régénère le HAR depuis les `SCAN_*_ID` existants (base déjà amorcée)."""
+    global TOKEN
+    TOKEN = call("POST", "/auth/login",
+                 {"username": ENV["SCAN_USERNAME"], "password": ENV["SCAN_PASSWORD"]})["access_token"]
+    ids = {k[5:-3]: v for k, v in ENV.items() if k.startswith("SCAN_") and k.endswith("_ID")}
+    write_har(ids)
 
 
 if __name__ == "__main__":
-    main()
+    har_only() if "--har" in sys.argv[1:] else main()

@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { ArrowLeft } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { useContainers, usePurchase } from '../api/queries'
@@ -36,19 +37,19 @@ function Detail({ p }: { p: PurchaseDetail }) {
         </p>
       </header>
       <Card title="Produits">
-        <ul className="divide-y divide-slate-100 text-sm">
-          {p.lines.map((l) => (
-            <li key={l.id} className="flex justify-between gap-3 py-2">
-              <div>
-                <p className="font-medium">{l.product_name}</p>
-                <p className="text-xs text-slate-500 tabular-nums">
-                  {formatInt(l.quantity)} × {l.packaging_name} à {formatMoney(l.unit_cost)}
-                </p>
-              </div>
-              <p className="font-semibold tabular-nums">{formatMoney(l.line_total)}</p>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          bare
+          label="Produits"
+          rows={p.lines}
+          rowKey={(l) => String(l.id)}
+          columns={[
+            { key: 'product', header: 'Produit', primary: true, cell: (l) => <span className="font-medium">{l.product_name}</span> },
+            { key: 'pack', header: 'Conditionnement', cell: (l) => l.packaging_name },
+            { key: 'qty', header: 'Quantité', align: 'right', cell: (l) => formatInt(l.quantity) },
+            { key: 'cost', header: 'Coût unitaire', align: 'right', cell: (l) => formatMoney(l.unit_cost) },
+            { key: 'total', header: 'Total', align: 'right', cell: (l) => <span className="font-semibold">{formatMoney(l.line_total)}</span> },
+          ]}
+        />
         <dl className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-sm">
           <div className="flex justify-between font-semibold">
             <dt>Total</dt>

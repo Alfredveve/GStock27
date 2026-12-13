@@ -5514,6 +5514,175 @@
           }
         }
       }
+    },
+    "/api/v1/imports/{kind}": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "POST /api/v1/imports/{kind}?mode=check|apply&depot_id&idempotency_key — Admin.\nCorps = fichier brut (`text/csv` ou xlsx), 5 Mio au plus. 422 = rapport avec erreurs (apply).",
+        "operationId": "run",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImportKind"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImportMode"
+            }
+          },
+          {
+            "name": "depot_id",
+            "in": "query",
+            "description": "Requis pour clients, fournisseurs, stock et emballages.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "idempotency_key",
+            "in": "query",
+            "description": "Requis en mode `apply` (8 à 100 caractères).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Fichier CSV (UTF-8, `;` ou `,`) ou Excel (.xlsx, Content-Type xlsx)",
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rapport de contrôle ou d'application",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Fichier trop volumineux"
+          },
+          "415": {
+            "description": "Format refusé"
+          },
+          "422": {
+            "description": "Erreurs de lignes : rien n'est enregistré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "GET /api/v1/imports?kind&limit&offset — Admin : historique des reprises.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ImportKind"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reprises enregistrées",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DataImportView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/templates/{kind}": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "GET /api/v1/imports/templates/{kind}?format=xlsx|csv — Admin : modèle à remplir.",
+        "operationId": "template",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImportKind"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TemplateFormat"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Modèle XLSX ou CSV"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5539,7 +5708,8 @@
           "suspense",
           "cash_register",
           "treasury",
-          "expense_category"
+          "expense_category",
+          "opening_balance"
         ]
       },
       "AccountView": {
@@ -5839,7 +6009,8 @@
           "cash_surpluses",
           "suspense_entries",
           "offline_shortages",
-          "party_mismatches"
+          "party_mismatches",
+          "opening_balance"
         ],
         "properties": {
           "period": {
@@ -5870,6 +6041,10 @@
               "$ref": "#/components/schemas/PartyMismatchView"
             },
             "description": "Concordance tiers, à la date du jour (indépendante de `period`)."
+          },
+          "opening_balance": {
+            "type": "string",
+            "description": "Solde (débit − crédit) du compte de reprise des soldes d'ouverture cumulé jusqu'à la fin\nde la période : à solder par le comptable tant qu'il n'est pas nul."
           }
         }
       },
@@ -5931,7 +6106,8 @@
           "adjustment",
           "exchange",
           "sale_cancel",
-          "deposit_refund"
+          "deposit_refund",
+          "opening"
         ]
       },
       "ContainerOpLine": {
@@ -6899,6 +7075,61 @@
         },
         "additionalProperties": false
       },
+      "DataImportView": {
+        "type": "object",
+        "description": "Reprise enregistrée (historique).",
+        "required": [
+          "id",
+          "kind",
+          "user_id",
+          "user_name",
+          "file_hash",
+          "row_count",
+          "summary",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "depot_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "depot_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "file_hash": {
+            "type": "string"
+          },
+          "row_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "summary": {},
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "DepotKind": {
         "type": "string",
         "enum": [
@@ -6911,7 +7142,8 @@
         "enum": [
           "bank_in",
           "bank_out",
-          "adjustment"
+          "adjustment",
+          "opening"
         ]
       },
       "EntryView": {
@@ -6986,6 +7218,120 @@
           "pdf"
         ]
       },
+      "ImportKind": {
+        "type": "string",
+        "description": "Type de données importé (un fichier = un type).",
+        "enum": [
+          "products",
+          "customers",
+          "suppliers",
+          "stock",
+          "containers"
+        ]
+      },
+      "ImportMode": {
+        "type": "string",
+        "description": "`check` : contrôle à blanc (rien n'est enregistré) ; `apply` : application tout-ou-rien.",
+        "enum": [
+          "check",
+          "apply"
+        ]
+      },
+      "ImportReport": {
+        "type": "object",
+        "required": [
+          "kind",
+          "mode",
+          "rows",
+          "valid",
+          "errors",
+          "summary",
+          "file_hash"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ImportKind"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ImportMode"
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lignes de données lues.",
+            "minimum": 0
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RowError"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ImportSummary"
+          },
+          "file_hash": {
+            "type": "string",
+            "description": "Empreinte SHA-256 du fichier (hexadécimal)."
+          },
+          "import_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Reprise enregistrée (`apply` réussi uniquement)."
+          }
+        }
+      },
+      "ImportSummary": {
+        "type": "object",
+        "description": "Récapitulatif : créations / mises à jour, totaux repris (montants en chaîne).",
+        "required": [
+          "created",
+          "updated"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "stock_value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "customer_balance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supplier_balance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "container_quantity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "IssueInvoice": {
         "type": "object",
         "description": "Émission : client de la vente, ou `customer_id` si la vente est anonyme.",
@@ -7004,6 +7350,7 @@
         "type": "string",
         "description": "Journal comptable.",
         "enum": [
+          "AN",
           "VE",
           "AC",
           "CA",
@@ -7200,8 +7547,7 @@
         "required": [
           "idempotency_key",
           "kind",
-          "amount",
-          "reason"
+          "amount"
         ],
         "properties": {
           "idempotency_key": {
@@ -7215,7 +7561,8 @@
             "description": "Banque : > 0 ; ajustement : signé, ≠ 0."
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Obligatoire, sauf pour une reprise (`opening`)."
           }
         },
         "additionalProperties": false
@@ -7743,6 +8090,35 @@
           "superuser",
           "staff"
         ]
+      },
+      "RowError": {
+        "type": "object",
+        "description": "Erreur d'une ligne du fichier importé (`line` = numéro de ligne du fichier, 1 = en-têtes ;\n0 = erreur portant sur le fichier entier).",
+        "required": [
+          "line",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "column": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Libellé de la colonne concernée, si l'erreur porte sur une cellule."
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "SaleStatusParam": {
         "type": "string",
@@ -8363,6 +8739,13 @@
           "applied",
           "applied_with_shortage",
           "rejected"
+        ]
+      },
+      "TemplateFormat": {
+        "type": "string",
+        "enum": [
+          "xlsx",
+          "csv"
         ]
       },
       "ThresholdRequest": {

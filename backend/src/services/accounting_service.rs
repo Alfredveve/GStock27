@@ -25,6 +25,8 @@ use crate::{
 
 /// Auxiliaire des ventes sans client.
 const COUNTER: &str = "COMPTOIR";
+/// Libellé des écritures de reprise (journal `AN`).
+const OPENING_LABEL: &str = "Reprise des soldes d'ouverture";
 
 /// Construction d'une écriture : lignes à zéro omises, écriture sans ligne omise.
 struct EntryBuilder {
@@ -131,6 +133,7 @@ pub async fn draft(
     treasury_entries(conn, tz, &chart, (start, end), &mut out).await?;
     expenses_entries(conn, tz, &chart, (start, end), &mut out).await?;
     stock_variation_entries(conn, &chart, first, (start, end), &mut out).await?;
+    opening_entries(conn, tz, &chart, (start, end), &mut out).await?;
     out.sort_by(|a, b| {
         (a.at, a.journal, &a.source_type, &a.source_id).cmp(&(
             b.at,
@@ -520,6 +523,27 @@ async fn treasury_entries(
                 }
                 out.extend(e.build());
             }
+            // Reprise d'un solde de trésorerie : D trésorerie / C reprise des soldes (AN).
+            "opening" => {
+                let Some(depot_id) = m.depot_id.or(main) else {
+                    continue;
+                };
+                let mut e = EntryBuilder::new(
+                    Journal::An,
+                    m.created_at,
+                    m.created_date,
+                    depot_id,
+                    chart.depot_code(depot_id),
+                    &piece,
+                    OPENING_LABEL,
+                    "treasury",
+                    &id,
+                );
+                let opening = chart.account(AccountRole::OpeningBalance, None);
+                e.debit(&treasury, None, m.amount);
+                e.credit(&opening, None, m.amount);
+                out.extend(e.build());
+            }
             // Versement : une écriture à la date de la jambe d'entrée.
             "transfer_in" => {
                 let Some(tid) = m.transfer_id else { continue };
@@ -670,6 +694,72 @@ async fn stock_variation_entries(
         } else {
             e.debit(&variation, None, -delta);
             e.credit(&stock, None, -delta);
+        }
+        out.extend(e.build());
+    }
+    Ok(())
+}
+
+/// À-nouveaux de reprise (journal `AN`) : une écriture par reprise de soldes (clients,
+/// fournisseurs, stock), contrepartie unique sur le rôle `OpeningBalance`.
+async fn opening_entries(
+    conn: &mut PgConnection,
+    tz: &str,
+    chart: &Chart,
+    (start, end): (DateTime<Utc>, DateTime<Utc>),
+    out: &mut Vec<DraftEntry>,
+) -> AppResult<()> {
+    let opening = chart.account(AccountRole::OpeningBalance, None);
+    let customers = chart.account(AccountRole::Customers, None);
+    let suppliers = chart.account(AccountRole::Suppliers, None);
+    let stock = chart.account(AccountRole::Stock, None);
+    for i in repo::imports_in_period(conn, tz, start, end).await? {
+        let id = i.id.to_string();
+        let mut e = EntryBuilder::new(
+            Journal::An,
+            i.created_at,
+            i.created_date,
+            i.depot_id,
+            chart.depot_code(i.depot_id),
+            &format!("REP-{}", short(&id)),
+            OPENING_LABEL,
+            "import",
+            &id,
+        );
+        // Montant net porté par les tiers / le stock au débit (+) ou au crédit (−).
+        let mut net = Decimal::ZERO;
+        match i.kind.as_str() {
+            "customers" => {
+                for (code, amount) in repo::opening_customer_entries(conn, &id).await? {
+                    if amount > Decimal::ZERO {
+                        e.debit(&customers, Some(&code), amount);
+                    } else {
+                        e.credit(&customers, Some(&code), -amount);
+                    }
+                    net += amount;
+                }
+            }
+            "suppliers" => {
+                for (code, amount) in repo::opening_supplier_entries(conn, &id).await? {
+                    if amount > Decimal::ZERO {
+                        e.credit(&suppliers, Some(&code), amount);
+                    } else {
+                        e.debit(&suppliers, Some(&code), -amount);
+                    }
+                    net -= amount;
+                }
+            }
+            "stock" => {
+                let value = repo::opening_stock_value(conn, &id).await?;
+                e.debit(&stock, None, value);
+                net += value;
+            }
+            _ => continue,
+        }
+        if net > Decimal::ZERO {
+            e.credit(&opening, None, net);
+        } else {
+            e.debit(&opening, None, -net);
         }
         out.extend(e.build());
     }

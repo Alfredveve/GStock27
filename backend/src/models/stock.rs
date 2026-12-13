@@ -15,6 +15,8 @@ pub enum MovementType {
     TransferOut,
     TransferIn,
     Inventory,
+    /// Reprise du stock initial (solde d'ouverture valorisé).
+    Opening,
 }
 
 impl MovementType {
@@ -29,6 +31,7 @@ impl MovementType {
             Self::TransferOut => "transfer_out",
             Self::TransferIn => "transfer_in",
             Self::Inventory => "inventory",
+            Self::Opening => "opening",
         }
     }
 }

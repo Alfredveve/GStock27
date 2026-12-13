@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSupplierPayment, type NonCreditMethod } from '../../api/queries'
 import type { Supplier } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { PAYMENT_LABEL } from '../../lib/format'
 import { formatMoney } from '../../lib/money'
@@ -96,9 +96,11 @@ export function SupplierPaymentForm({ supplier, onDone }: { supplier: Supplier; 
       )}
       <CashOutAlert amount={check.ok ? check.amount : '0'} check={cash} />
       {pay.isError && <ErrorBox message={errorMessage(pay.error)} />}
-      <Button type="submit" loading={pay.isPending} disabled={!check.ok || cash.blocked} className="min-h-12 w-full">
-        Enregistrer le règlement
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={pay.isPending} disabled={!check.ok || cash.blocked} className="min-h-12 sm:min-h-10">
+          Enregistrer le règlement
+        </Button>
+      </FormActions>
     </form>
   )
 }

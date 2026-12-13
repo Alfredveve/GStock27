@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
 import { ArrowLeft, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
@@ -5,7 +6,7 @@ import { Link, useParams } from 'react-router'
 import { useCancelInventory, useCountInventory, useInventory, useProducts, useValidateInventory } from '../api/queries'
 import type { InventoryDetail, InventoryLine } from '../api/types'
 import { Sheet } from '../components/Sheet'
-import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, FormActions, Spinner } from '../components/ui'
 import { countPayload, diffSummary, type CountDrafts } from '../features/inventory/inventory'
 import { InventoryStatusBadge } from '../features/inventory/StatusBadge'
 import { errorMessage } from '../lib/api'
@@ -115,24 +116,30 @@ function Lines({ lines, manager }: { lines: InventoryLine[]; manager: boolean })
   const sorted = [...lines].sort((a, b) => a.product_name.localeCompare(b.product_name) || b.units_per_package - a.units_per_package)
   if (sorted.length === 0) return <p className="text-sm text-slate-500">Aucun comptage.</p>
   return (
-    <ul className="divide-y divide-slate-100 text-sm">
-      {sorted.map((l) => (
-        <li key={l.id} className="flex items-start justify-between gap-3 py-2">
-          <div className="min-w-0">
-            <p className="font-medium">
-              {l.product_name} <span className="font-normal text-slate-600">· {l.packaging_name}</span>
-            </p>
-            <p className="text-xs text-slate-500">
-              théorique {formatInt(l.expected_quantity)} · compté {formatInt(l.counted_quantity)} · {l.counted_by_name}
-            </p>
-          </div>
-          <div className="text-right">
-            <Diff n={l.difference} />
-            {manager && l.value_delta != null && <p className="text-xs text-slate-500 tabular-nums">{formatMoney(l.value_delta)}</p>}
-          </div>
-        </li>
-      ))}
-    </ul>
+    <DataTable
+      bare
+      label="Lignes comptées"
+      rows={sorted}
+      rowKey={(l) => l.id}
+      columns={[
+        { key: 'product', header: 'Produit', primary: true, cell: (l) => <span className="font-medium">{l.product_name}</span> },
+        { key: 'pack', header: 'Conditionnement', cell: (l) => l.packaging_name },
+        { key: 'expected', header: 'Théorique', align: 'right', cell: (l) => formatInt(l.expected_quantity) },
+        { key: 'counted', header: 'Compté', align: 'right', cell: (l) => formatInt(l.counted_quantity) },
+        { key: 'diff', header: 'Écart', align: 'right', cell: (l) => <Diff n={l.difference} /> },
+        ...(manager
+          ? [
+              {
+                key: 'value',
+                header: 'Écart de valeur',
+                align: 'right' as const,
+                cell: (l: InventoryLine) => (l.value_delta != null ? formatMoney(l.value_delta) : '—'),
+              },
+            ]
+          : []),
+        { key: 'by', header: 'Compté par', hideOnMobile: true, cell: (l) => l.counted_by_name },
+      ]}
+    />
   )
 }
 
@@ -192,9 +199,11 @@ function ManagerActions({ inv }: { inv: InventoryDetail }) {
             />
           </label>
           {cancel.isError && <ErrorBox message={errorMessage(cancel.error)} />}
-          <Button type="submit" loading={cancel.isPending} disabled={!reason.trim()} className="min-h-12 w-full">
-            Annuler l'inventaire
-          </Button>
+          <FormActions>
+            <Button type="submit" loading={cancel.isPending} disabled={!reason.trim()} className="min-h-12 sm:min-h-10">
+              Annuler l'inventaire
+            </Button>
+          </FormActions>
         </form>
       </Sheet>
     </Card>

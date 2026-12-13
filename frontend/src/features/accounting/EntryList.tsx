@@ -35,7 +35,7 @@ export function EntryList({ entries }: { entries: AccountingEntry[] }) {
                 </thead>
                 <tbody>
                   {e.lines.map((l, i) => (
-                    <tr key={i} className="border-t border-slate-100">
+                    <tr key={i}>
                       <td className={td}>
                         <span className="font-medium tabular-nums">{l.account}</span>
                         <span className="block text-xs text-slate-500">{l.account_label}</span>

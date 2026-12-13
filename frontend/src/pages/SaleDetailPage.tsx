@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { ArrowLeft, Ban, Download, FileCheck2, Printer, ReceiptText, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -143,29 +144,44 @@ function SaleView({ sale }: { sale: SaleResponse }) {
       )}
 
       <Card title="Articles">
-        <ul className="divide-y divide-slate-100">
-          {sale.lines.map((l) => (
-            <li key={l.id} className="flex justify-between gap-3 py-2">
-              <div className="min-w-0">
-                <p className="font-medium">{l.product_name}</p>
-                <p className="text-sm text-slate-500">
-                  {formatInt(l.quantity)} {l.packaging_name} × {formatMoney(l.unit_price)}
-                  {!isZero(l.discount) && ` · remise ${formatMoney(l.discount)}`}
-                </p>
-                {l.returned_quantity > 0 && (
-                  <p className="text-xs text-amber-700">{formatInt(l.returned_quantity)} retourné(s)</p>
-                )}
-                {(l.shortage_base ?? 0) > 0 && (
-                  <p className="text-xs text-red-700">
-                    {formatInt(l.shortage_base ?? 0)} unité(s) vendue(s) sans stock, à régulariser
-                  </p>
-                )}
-                {l.price_mismatch && <p className="text-xs text-amber-700">Prix différent du catalogue</p>}
-              </div>
-              <p className="font-semibold tabular-nums">{formatMoney(l.line_total)}</p>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          bare
+          label="Articles"
+          rows={sale.lines}
+          rowKey={(l) => String(l.id)}
+          columns={[
+            {
+              key: 'product',
+              header: 'Produit',
+              primary: true,
+              cell: (l) => (
+                <>
+                  <span className="font-medium">{l.product_name}</span>
+                  {l.returned_quantity > 0 && (
+                    <span className="block text-xs text-amber-700">{formatInt(l.returned_quantity)} retourné(s)</span>
+                  )}
+                  {(l.shortage_base ?? 0) > 0 && (
+                    <span className="block text-xs text-red-700">
+                      {formatInt(l.shortage_base ?? 0)} unité(s) vendue(s) sans stock, à régulariser
+                    </span>
+                  )}
+                  {l.price_mismatch && <span className="block text-xs text-amber-700">Prix différent du catalogue</span>}
+                </>
+              ),
+            },
+            { key: 'pack', header: 'Conditionnement', cell: (l) => l.packaging_name },
+            { key: 'qty', header: 'Quantité', align: 'right', cell: (l) => formatInt(l.quantity) },
+            { key: 'price', header: 'Prix unitaire', align: 'right', cell: (l) => formatMoney(l.unit_price) },
+            {
+              key: 'discount',
+              header: 'Remise',
+              align: 'right',
+              hideOnMobile: true,
+              cell: (l) => (isZero(l.discount) ? '—' : formatMoney(l.discount)),
+            },
+            { key: 'total', header: 'Total', align: 'right', cell: (l) => <span className="font-semibold">{formatMoney(l.line_total)}</span> },
+          ]}
+        />
         <dl className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
           {!isZero(sale.discount_total) && (
             <>
@@ -194,26 +210,28 @@ function SaleView({ sale }: { sale: SaleResponse }) {
 
       {sale.containers.length > 0 && (
         <Card title="Emballages">
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-500">
-              <tr>
-                <th className="py-1 font-medium">Emballage</th>
-                <th className="py-1 text-right font-medium">Partis</th>
-                <th className="py-1 text-right font-medium">Rendus</th>
-                <th className="py-1 text-right font-medium">Consigne</th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {sale.containers.map((c) => (
-                <tr key={c.container_id} className="border-t border-slate-100">
-                  <td className="py-1">{names.get(c.container_id) ?? '—'}</td>
-                  <td className="py-1 text-right">{formatInt(c.quantity_out)}</td>
-                  <td className="py-1 text-right">{formatInt(c.quantity_returned)}</td>
-                  <td className="py-1 text-right">{formatMoney(c.deposit_amount)}</td>
+          <div className="table-frame">
+            <table className="w-full text-sm">
+              <thead className="text-left text-slate-500">
+                <tr>
+                  <th className="py-2 font-medium">Emballage</th>
+                  <th className="py-2 text-right font-medium">Partis</th>
+                  <th className="py-2 text-right font-medium">Rendus</th>
+                  <th className="py-2 text-right font-medium">Consigne</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="tabular-nums">
+                {sale.containers.map((c) => (
+                  <tr key={c.container_id}>
+                    <td className="py-2">{names.get(c.container_id) ?? '—'}</td>
+                    <td className="py-2 text-right">{formatInt(c.quantity_out)}</td>
+                    <td className="py-2 text-right">{formatInt(c.quantity_returned)}</td>
+                    <td className="py-2 text-right">{formatMoney(c.deposit_amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       )}
 

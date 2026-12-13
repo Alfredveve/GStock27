@@ -3,7 +3,7 @@ import { useDeferredValue, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useCreateTransfer, useDepots, useProducts, useStock } from '../api/queries'
 import type { Product } from '../api/types'
-import { Button, Card, ErrorBox } from '../components/ui'
+import { Button, Card, ErrorBox, FormActions } from '../components/ui'
 import { useDepotLabel } from '../features/transfers/depots'
 import { transferPayload, type TransferLineForm } from '../features/transfers/transfer'
 import { errorMessage } from '../lib/api'
@@ -192,9 +192,11 @@ export function NewTransferPage() {
         Transfert immédiat : le stock sort d'ici (casiers ouverts si besoin) et entre à destination à la même valeur.
       </p>
       {create.isError && <ErrorBox message={errorMessage(create.error)} />}
-      <Button type="submit" loading={create.isPending} disabled={lines.length === 0} className="min-h-12 w-full">
-        Transférer
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={create.isPending} disabled={lines.length === 0} className="min-h-12 sm:min-h-10">
+          Transférer
+        </Button>
+      </FormActions>
     </form>
   )
 }

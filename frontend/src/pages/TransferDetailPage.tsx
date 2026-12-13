@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { useTransfer } from '../api/queries'
@@ -34,19 +35,18 @@ export function TransferDetailPage() {
             </p>
           </header>
           <Card title="Produits">
-            <ul className="divide-y divide-slate-100 text-sm">
-              {q.data.lines.map((l) => (
-                <li key={l.id} className="flex justify-between gap-3 py-2">
-                  <div>
-                    <p className="font-medium">{l.product_name}</p>
-                    <p className="text-xs text-slate-500 tabular-nums">
-                      {formatInt(l.quantity)} × {l.packaging_name}
-                    </p>
-                  </div>
-                  <p className="tabular-nums">{formatMoney(l.value)}</p>
-                </li>
-              ))}
-            </ul>
+            <DataTable
+              bare
+              label="Produits"
+              rows={q.data.lines}
+              rowKey={(l) => String(l.id)}
+              columns={[
+                { key: 'product', header: 'Produit', primary: true, cell: (l) => <span className="font-medium">{l.product_name}</span> },
+                { key: 'pack', header: 'Conditionnement', cell: (l) => l.packaging_name },
+                { key: 'qty', header: 'Quantité', align: 'right', cell: (l) => formatInt(l.quantity) },
+                { key: 'value', header: 'Valeur', align: 'right', cell: (l) => formatMoney(l.value) },
+              ]}
+            />
             <p className="mt-2 flex justify-between border-t border-slate-100 pt-2 text-sm font-semibold">
               <span>Valeur transférée (CUMP source)</span>
               <span className="tabular-nums">{formatMoney(q.data.total_value)}</span>

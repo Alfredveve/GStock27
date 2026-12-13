@@ -2,7 +2,7 @@ import { Minus, Plus, Search, Trash2 } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { useProducts, useStockAdjust } from '../../api/queries'
 import type { Packaging, Product } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { useAuth } from '../../stores/auth'
 import { adjustPayload, type AdjustLineForm } from './stock'
@@ -212,14 +212,16 @@ export function AdjustForm({ onDone }: { onDone: () => void }) {
 
       {!depotId && <ErrorBox message="Sélectionnez d'abord un dépôt." />}
       {adjust.isError && <ErrorBox message={errorMessage(adjust.error)} />}
-      <Button
-        type="submit"
-        loading={adjust.isPending}
-        disabled={!depotId || lines.length === 0}
-        className="min-h-12 w-full"
-      >
-        Enregistrer l'ajustement
-      </Button>
+      <FormActions>
+        <Button
+          type="submit"
+          loading={adjust.isPending}
+          disabled={!depotId || lines.length === 0}
+          className="min-h-12 sm:min-h-10"
+        >
+          Enregistrer l'ajustement
+        </Button>
+      </FormActions>
     </form>
   )
 }

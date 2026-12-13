@@ -1,10 +1,11 @@
+import { DataTable } from '../components/DataTable'
 import { ArrowLeft, Ban, Printer, ShoppingCart } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useCancelQuote, useCustomer, useDepots, useQuote } from '../api/queries'
 import type { QuoteResponse } from '../api/types'
 import { Sheet } from '../components/Sheet'
-import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, FormActions, Spinner } from '../components/ui'
 import { useCart } from '../features/pos/cart'
 import { isZero } from '../features/pos/totals'
 import { QuoteBadge } from '../features/quotes/QuoteBadge'
@@ -39,9 +40,11 @@ function CancelQuoteForm({ quote, onDone }: { quote: QuoteResponse; onDone: () =
         />
       </label>
       {cancel.isError && <ErrorBox message={errorMessage(cancel.error)} />}
-      <Button type="submit" disabled={!reason.trim()} loading={cancel.isPending} className="min-h-12 w-full">
-        Annuler le devis
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={!reason.trim()} loading={cancel.isPending} className="min-h-12 sm:min-h-10">
+          Annuler le devis
+        </Button>
+      </FormActions>
     </form>
   )
 }
@@ -147,20 +150,26 @@ function QuoteView({ quote }: { quote: QuoteResponse }) {
       )}
 
       <Card title={`Articles · prix ${quote.price_type === 'retail' ? 'détail' : 'gros'}`}>
-        <ul className="divide-y divide-slate-100">
-          {quote.lines.map((l) => (
-            <li key={l.id} className="flex justify-between gap-3 py-2">
-              <div className="min-w-0">
-                <p className="font-medium">{l.product_name}</p>
-                <p className="text-sm text-slate-500">
-                  {formatInt(l.quantity)} {l.packaging_name} × {formatMoney(l.unit_price)}
-                  {!isZero(l.discount) && ` · remise ${formatMoney(l.discount)}`}
-                </p>
-              </div>
-              <p className="font-semibold tabular-nums">{formatMoney(l.line_total)}</p>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          bare
+          label="Articles"
+          rows={quote.lines}
+          rowKey={(l) => String(l.id)}
+          columns={[
+            { key: 'product', header: 'Produit', primary: true, cell: (l) => <span className="font-medium">{l.product_name}</span> },
+            { key: 'pack', header: 'Conditionnement', cell: (l) => l.packaging_name },
+            { key: 'qty', header: 'Quantité', align: 'right', cell: (l) => formatInt(l.quantity) },
+            { key: 'price', header: 'Prix unitaire', align: 'right', cell: (l) => formatMoney(l.unit_price) },
+            {
+              key: 'discount',
+              header: 'Remise',
+              align: 'right',
+              hideOnMobile: true,
+              cell: (l) => (isZero(l.discount) ? '—' : formatMoney(l.discount)),
+            },
+            { key: 'total', header: 'Total', align: 'right', cell: (l) => <span className="font-semibold">{formatMoney(l.line_total)}</span> },
+          ]}
+        />
         <dl className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
           {!isZero(quote.discount_total) && (
             <>

@@ -1,7 +1,7 @@
 import { Wallet } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { useCashSession, useOpenCashSession } from '../../api/queries'
-import { Button, Card, ErrorBox, Spinner } from '../../components/ui'
+import { Button, Card, ErrorBox, FormActions, Spinner } from '../../components/ui'
 import { errorMessage, isNetworkError } from '../../lib/api'
 import { parseAmountInput } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
@@ -58,9 +58,11 @@ export function SessionGate({ children }: { children: ReactNode }) {
             className="min-h-10 w-full rounded-lg border border-slate-300 px-3 tabular-nums outline-brand-500 aria-invalid:border-red-400"
           />
         </label>
-        <Button type="submit" className="w-full" loading={open.isPending} disabled={amount === null}>
-          Ouvrir la caisse
-        </Button>
+        <FormActions>
+          <Button type="submit"  loading={open.isPending} disabled={amount === null}>
+            Ouvrir la caisse
+          </Button>
+        </FormActions>
       </form>
     </Card>
   )

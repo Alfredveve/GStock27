@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTreasuryTransfer } from '../../api/queries'
 import type { TreasuryAccount } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { Field, input } from './fields'
@@ -68,9 +68,11 @@ export function TransferForm({
       </Field>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {transfer.isError && <ErrorBox message={errorMessage(transfer.error)} />}
-      <Button type="submit" loading={transfer.isPending} className="min-h-12 w-full">
-        {toBank ? 'Verser à la banque' : 'Retirer de la banque'}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={transfer.isPending} className="min-h-12 sm:min-h-10">
+          {toBank ? 'Verser à la banque' : 'Retirer de la banque'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

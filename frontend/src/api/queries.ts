@@ -21,6 +21,9 @@ import type {
   AccountMapping,
   AccountRole,
   JournalCode,
+  DataImport,
+  ImportKind,
+  ImportReport,
   Currency,
   CashSession,
   CashSessionRow,
@@ -1563,7 +1566,7 @@ export function useSaveBankAccount(id?: string) {
 export function useTreasuryEntry(accountId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { idempotency_key: string; kind: string; amount: string; reason: string }) =>
+    mutationFn: (body: { idempotency_key: string; kind: string; amount: string; reason?: string }) =>
       api.post<TreasuryAccount>(`/treasury/accounts/${accountId}/entries`, body),
     onSuccess: () => invalidateTreasury(qc),
   })
@@ -1788,3 +1791,56 @@ export const downloadLedger = (f: LedgerFilter, format: 'xlsx' | 'pdf') =>
   api.download('/accounting/ledger/export', { ...ledgerQuery(f), format })
 export const downloadBalance = (f: BalanceFilter, format: 'xlsx' | 'pdf') =>
   api.download('/accounting/balance/export', { ...balanceQuery(f), format })
+
+// ─── Reprise des données (Admin) ───────────────────────────────────────────────────────────
+
+export interface ImportRequest {
+  kind: ImportKind
+  file: File
+  contentType: string
+  /** Dépôt concerné (tous les types sauf `products`). */
+  depotId: string | null
+  /** Même clé pour le contrôle et l'application d'un même fichier. */
+  idempotencyKey: string
+}
+
+const importKeys = {
+  all: ['imports'] as const,
+  list: (kind?: ImportKind) => ['imports', 'list', kind ?? 'all'] as const,
+}
+
+function runImport(r: ImportRequest, mode: 'check' | 'apply') {
+  return api
+    .upload<ImportReport>(`/imports/${r.kind}`, r.file, r.contentType, {
+      mode,
+      depot_id: r.kind === 'products' ? null : r.depotId,
+      idempotency_key: mode === 'apply' ? r.idempotencyKey : null,
+    })
+    .then((x) => x.report)
+}
+
+/** Contrôle à blanc : rien n'est écrit. */
+export function useImportCheck() {
+  return useMutation({ mutationFn: (r: ImportRequest) => runImport(r, 'check') })
+}
+
+/** Application tout-ou-rien ; toutes les données lues ailleurs peuvent avoir changé. */
+export function useImportApply() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (r: ImportRequest) => runImport(r, 'apply'),
+    onSuccess: (report) => {
+      if (report.valid) qc.invalidateQueries()
+    },
+  })
+}
+
+export function useImports(kind?: ImportKind) {
+  return useQuery({
+    queryKey: importKeys.list(kind),
+    queryFn: () => api.get<DataImport[]>('/imports', { kind, limit: 50 }),
+  })
+}
+
+export const downloadTemplate = (kind: ImportKind, format: 'xlsx' | 'csv') =>
+  api.download(`/imports/templates/${kind}`, { format })

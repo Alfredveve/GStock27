@@ -181,3 +181,11 @@ pub async fn movements(
     .fetch_all(conn)
     .await
 }
+
+/// Le compte a-t-il déjà un mouvement (reprise de solde refusée) ?
+pub async fn has_movements(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM treasury_movements WHERE account_id = $1)")
+        .bind(id)
+        .fetch_one(conn)
+        .await
+}

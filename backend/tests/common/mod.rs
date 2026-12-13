@@ -111,6 +111,28 @@ impl Ctx {
         Ok((status, headers, bytes))
     }
 
+    /// POST d'un corps brut (fichier importé) ; corps de réponse non JSON rendu en chaîne.
+    pub async fn upload(
+        &self,
+        uri: &str,
+        token: &str,
+        content_type: &str,
+        body: Vec<u8>,
+    ) -> R<(StatusCode, Value)> {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/api/v1{uri}"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(body))?;
+        let res = self.app.clone().oneshot(req).await?;
+        let status = res.status();
+        let bytes = res.into_body().collect().await?.to_bytes();
+        let json = serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()));
+        Ok((status, json))
+    }
+
     pub async fn audit_actions(&self) -> R<Vec<String>> {
         Ok(
             sqlx::query_scalar("SELECT action FROM audit_logs ORDER BY id")

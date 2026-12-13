@@ -1,9 +1,10 @@
+import { DataTable } from '../components/DataTable'
 import { ChevronRight, ClipboardList } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useInventories, useOpenInventory } from '../api/queries'
 import { Sheet } from '../components/Sheet'
-import { Button, ErrorBox, Spinner } from '../components/ui'
+import { Button, ErrorBox, FormActions, Spinner } from '../components/ui'
 import { InventoryStatusBadge } from '../features/inventory/StatusBadge'
 import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
@@ -36,9 +37,11 @@ function OpenForm({ onDone }: { onDone: (id: string) => void }) {
         />
       </label>
       {open.isError && <ErrorBox message={errorMessage(open.error)} />}
-      <Button type="submit" loading={open.isPending} className="min-h-12 w-full">
-        Ouvrir l'inventaire
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={open.isPending} className="min-h-12 sm:min-h-10">
+          Ouvrir l'inventaire
+        </Button>
+      </FormActions>
     </form>
   )
 }
@@ -77,26 +80,28 @@ export function InventoriesPage() {
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun inventaire.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {items.map((i) => (
-            <li key={i.id}>
-              <Link to={`/inventories/${i.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {i.number} <InventoryStatusBadge status={i.status} />
-                  </p>
-                  <p className="truncate text-xs text-slate-500">
-                    {dateTime(i.opened_at)} · {i.opened_by_name}
-                  </p>
-                </div>
-                {manager && i.value_delta != null && (
-                  <p className="text-sm tabular-nums">{formatMoney(i.value_delta)}</p>
-                )}
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Inventaires"
+          rows={items}
+          rowKey={(i) => i.id}
+          rowLink={(i) => `/inventories/${i.id}`}
+          columns={[
+            { key: 'number', header: 'Numéro', primary: true, cell: (i) => <span className="font-medium">{i.number}</span> },
+            { key: 'date', header: 'Ouvert le', cell: (i) => <span className="whitespace-nowrap">{dateTime(i.opened_at)}</span> },
+            { key: 'user', header: 'Par', cell: (i) => i.opened_by_name },
+            { key: 'status', header: 'Statut', cell: (i) => <InventoryStatusBadge status={i.status} /> },
+            ...(manager
+              ? [
+                  {
+                    key: 'delta',
+                    header: 'Écart de valeur',
+                    align: 'right' as const,
+                    cell: (i: (typeof items)[number]) => (i.value_delta != null ? formatMoney(i.value_delta) : '—'),
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>

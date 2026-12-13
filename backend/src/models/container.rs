@@ -85,6 +85,8 @@ pub enum ContainerMovementType {
     SaleCancel,
     /// Vides rapportés sans vente par un client anonyme : consigne remboursée en espèces.
     DepositRefund,
+    /// Reprise : vides au dépôt (sans tiers) ou solde d'un tiers.
+    Opening,
 }
 
 impl ContainerMovementType {
@@ -98,6 +100,7 @@ impl ContainerMovementType {
             Self::Exchange => "exchange",
             Self::SaleCancel => "sale_cancel",
             Self::DepositRefund => "deposit_refund",
+            Self::Opening => "opening",
         }
     }
 
@@ -109,6 +112,8 @@ impl ContainerMovementType {
             Self::CustomerReturn => (n, -n),
             Self::SupplierReturn => (-n, -n),
             Self::Adjustment | Self::Exchange | Self::DepositRefund => (n, 0),
+            // Fixées par l'import selon le détenteur (vides ou solde tiers).
+            Self::Opening => (0, 0),
             // Calculé au cas par cas par l'annulation (voir sale_service::cancel).
             Self::SaleCancel => (0, 0),
         }
