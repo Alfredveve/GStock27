@@ -230,7 +230,7 @@ pub fn entries_by_type(journal: &Value, source_type: &str) -> Vec<(String, Strin
 /// Les journaux en ajout seul ont leurs déclencheurs suspendus le temps de la mise à jour ;
 /// `invoices` / `credit_notes` (immuables) ne sont pas touchées.
 pub async fn shift_to_previous_month(db: &sqlx::PgPool) -> R {
-    const SHIFTS: [(&str, &[&str]); 13] = [
+    const SHIFTS: [(&str, &[&str]); 14] = [
         ("sales", &["created_at", "cancelled_at"]),
         ("sale_payments", &["created_at"]),
         ("sale_returns", &["created_at"]),
@@ -244,6 +244,7 @@ pub async fn shift_to_previous_month(db: &sqlx::PgPool) -> R {
         ("expenses", &["created_at", "cancelled_at"]),
         ("commission_payouts", &["created_at"]),
         ("container_movements", &["created_at"]),
+        ("data_imports", &["created_at"]),
     ];
     let mut tx = db.begin().await?;
     for (table, cols) in SHIFTS {

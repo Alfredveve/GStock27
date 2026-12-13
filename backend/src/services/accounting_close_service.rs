@@ -624,6 +624,7 @@ pub async fn checks(state: &AppState, auth: &AuthUser, p: ChecksParams) -> AppRe
     let suspense = chart.account(AccountRole::Suspense, None).number;
     let customers = chart.account(AccountRole::Customers, None).number;
     let suppliers = chart.account(AccountRole::Suppliers, None).number;
+    let opening = chart.account(AccountRole::OpeningBalance, None).number;
     let suspense_entries = entries(&mut conn, tz, first)
         .await?
         .1
@@ -636,7 +637,25 @@ pub async fn checks(state: &AppState, auth: &AuthUser, p: ChecksParams) -> AppRe
         suspense_entries,
         offline_shortages: repo::offline_shortages(&mut conn, start, end).await?,
         party_mismatches: party_mismatches(&mut conn, tz, &customers, &suppliers).await?,
+        opening_balance: opening_balance(&mut conn, tz, first, &opening).await?,
     })
+}
+
+/// Solde débit − crédit d'un compte, toutes écritures jusqu'à la fin du mois `first`.
+async fn opening_balance(
+    conn: &mut PgConnection,
+    tz: &str,
+    first: NaiveDate,
+    account: &str,
+) -> AppResult<Decimal> {
+    let (before, within) = range_entries(conn, tz, first, first).await?;
+    Ok(before
+        .iter()
+        .chain(within.iter())
+        .flat_map(|e| e.lines.iter())
+        .filter(|l| l.account == account)
+        .map(|l| l.debit - l.credit)
+        .sum())
 }
 
 /// Concordance tiers à ce jour : solde de chaque auxiliaire 411 (débit − crédit) / 401

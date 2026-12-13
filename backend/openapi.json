@@ -6009,7 +6009,8 @@
           "cash_surpluses",
           "suspense_entries",
           "offline_shortages",
-          "party_mismatches"
+          "party_mismatches",
+          "opening_balance"
         ],
         "properties": {
           "period": {
@@ -6040,6 +6041,10 @@
               "$ref": "#/components/schemas/PartyMismatchView"
             },
             "description": "Concordance tiers, à la date du jour (indépendante de `period`)."
+          },
+          "opening_balance": {
+            "type": "string",
+            "description": "Solde (débit − crédit) du compte de reprise des soldes d'ouverture cumulé jusqu'à la fin\nde la période : à solder par le comptable tant qu'il n'est pas nul."
           }
         }
       },
