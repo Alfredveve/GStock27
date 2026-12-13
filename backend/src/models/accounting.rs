@@ -29,10 +29,12 @@ pub enum AccountRole {
     Treasury,
     /// Clé = catégorie de dépense.
     ExpenseCategory,
+    /// Contrepartie des soldes repris (journal `AN`).
+    OpeningBalance,
 }
 
 impl AccountRole {
-    pub const ALL: [AccountRole; 18] = [
+    pub const ALL: [AccountRole; 19] = [
         Self::SalesGoods,
         Self::SalesServices,
         Self::Purchases,
@@ -51,6 +53,7 @@ impl AccountRole {
         Self::CashRegister,
         Self::Treasury,
         Self::ExpenseCategory,
+        Self::OpeningBalance,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -73,6 +76,7 @@ impl AccountRole {
             Self::CashRegister => "cash_register",
             Self::Treasury => "treasury",
             Self::ExpenseCategory => "expense_category",
+            Self::OpeningBalance => "opening_balance",
         }
     }
 
@@ -106,6 +110,7 @@ impl AccountRole {
             Self::CashShortage => "6588",
             Self::Commissions => "6612",
             Self::Suspense => "471",
+            Self::OpeningBalance => "4719",
             Self::CashRegister | Self::Treasury | Self::ExpenseCategory => return None,
         })
     }
@@ -131,6 +136,7 @@ impl AccountRole {
             Self::CashRegister => "Caisse",
             Self::Treasury => "Trésorerie",
             Self::ExpenseCategory => "Charges diverses",
+            Self::OpeningBalance => "Reprise des soldes d'ouverture",
         }
     }
 }
@@ -147,6 +153,9 @@ pub enum PartyKind {
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize, ToSchema,
 )]
 pub enum Journal {
+    /// À-nouveaux de reprise : premier dans l'ordre (avant VE à horodatage égal).
+    #[serde(rename = "AN")]
+    An,
     #[serde(rename = "VE")]
     Ve,
     #[serde(rename = "AC")]
@@ -162,6 +171,7 @@ pub enum Journal {
 impl Journal {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::An => "AN",
             Self::Ve => "VE",
             Self::Ac => "AC",
             Self::Ca => "CA",
@@ -171,7 +181,7 @@ impl Journal {
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        [Self::Ve, Self::Ac, Self::Ca, Self::Bq, Self::Od]
+        [Self::An, Self::Ve, Self::Ac, Self::Ca, Self::Bq, Self::Od]
             .into_iter()
             .find(|j| j.as_str() == s)
     }

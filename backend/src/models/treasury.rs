@@ -33,6 +33,8 @@ pub enum MovementType {
     BankIn,
     BankOut,
     Adjustment,
+    /// Solde d'ouverture repris (compte sans mouvement).
+    Opening,
 }
 
 impl MovementType {
@@ -49,6 +51,7 @@ impl MovementType {
             Self::BankIn => "bank_in",
             Self::BankOut => "bank_out",
             Self::Adjustment => "adjustment",
+            Self::Opening => "opening",
         }
     }
 }
