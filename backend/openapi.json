@@ -7137,7 +7137,8 @@
         "enum": [
           "bank_in",
           "bank_out",
-          "adjustment"
+          "adjustment",
+          "opening"
         ]
       },
       "EntryView": {
@@ -7541,8 +7542,7 @@
         "required": [
           "idempotency_key",
           "kind",
-          "amount",
-          "reason"
+          "amount"
         ],
         "properties": {
           "idempotency_key": {
@@ -7556,7 +7556,8 @@
             "description": "Banque : > 0 ; ajustement : signé, ≠ 0."
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Obligatoire, sauf pour une reprise (`opening`)."
           }
         },
         "additionalProperties": false

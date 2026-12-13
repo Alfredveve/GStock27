@@ -41,6 +41,9 @@ pub enum AppError {
     /// Mot de passe temporaire : seul son changement est autorisé : HTTP 403.
     #[error("changez votre mot de passe temporaire pour continuer")]
     PasswordChangeRequired,
+    /// Solde d'ouverture refusé : déjà repris ou compte déjà mouvementé : HTTP 409.
+    #[error("{0}")]
+    OpeningAlreadySet(String),
     /// Format de fichier refusé (import) : HTTP 415.
     #[error("{0}")]
     UnsupportedFormat(String),
@@ -119,6 +122,7 @@ impl AppError {
                 (StatusCode::NOT_FOUND, "NOT_FOUND")
             }
             Self::Conflict(_) => (StatusCode::CONFLICT, "CONFLICT"),
+            Self::OpeningAlreadySet(_) => (StatusCode::CONFLICT, "OPENING_ALREADY_SET"),
             Self::UnsupportedFormat(_) => {
                 (StatusCode::UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_FORMAT")
             }

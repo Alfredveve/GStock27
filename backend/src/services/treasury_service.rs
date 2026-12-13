@@ -295,7 +295,10 @@ pub async fn manual_entry(
 ) -> AppResult<(bool, Value)> {
     auth.require_role(&[Role::Admin])?;
     let key = key_of(&req.idempotency_key)?;
-    let reason = required_text("reason", &req.reason, 255)?;
+    let reason = match req.kind {
+        EntryKind::Opening => optional_text("reason", Some(&req.reason), 255)?,
+        _ => Some(required_text("reason", &req.reason, 255)?),
+    };
     money::validate("amount", req.amount.abs())?;
     if req.amount.is_zero() {
         return Err(AppError::BadRequest("amount doit être non nul".into()));
@@ -304,6 +307,10 @@ pub async fn manual_entry(
     let acc = accessible(state, auth, &mut tx, id).await?;
     let (kind, amount, action) = match req.kind {
         EntryKind::Adjustment => (MovementType::Adjustment, req.amount, "treasury.adjust"),
+        EntryKind::Opening if req.amount.is_sign_negative() => {
+            return Err(AppError::BadRequest("amount doit être positif".into()));
+        }
+        EntryKind::Opening => (MovementType::Opening, req.amount, "treasury.opening"),
         EntryKind::BankIn | EntryKind::BankOut if acc.kind != "bank" => {
             return Err(AppError::BadRequest(
                 "opération bancaire réservée aux comptes bancaires".into(),
@@ -319,6 +326,14 @@ pub async fn manual_entry(
     if let Some(stored) = claim(&mut tx, auth, key, "treasury.entry", &request).await? {
         return Ok((false, stored));
     }
+    if kind == MovementType::Opening {
+        repo::lock(&mut tx, id).await?.ok_or_else(not_found)?;
+        if repo::has_movements(&mut tx, id).await? {
+            return Err(AppError::OpeningAlreadySet(
+                "solde d'ouverture refusé : le compte a déjà des mouvements".into(),
+            ));
+        }
+    }
     let movement = post(
         &mut tx,
         id,
@@ -328,7 +343,7 @@ pub async fn manual_entry(
             reference: None,
             transfer_id: None,
             user_id: auth.id(),
-            reason: Some(&reason),
+            reason: reason.as_deref(),
         },
     )
     .await?;
@@ -344,7 +359,7 @@ pub async fn manual_entry(
             new_values: Some(
                 json!({ "movement_id": movement, "type": kind.as_str(), "amount": amount }),
             ),
-            reason: Some(&reason),
+            reason: reason.as_deref(),
             ip_address: None,
         },
     )
