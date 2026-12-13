@@ -34,7 +34,7 @@ export function StatementView({ s, linkSales = true }: { s: CommissionStatement;
       {s.events.length === 0 ? (
         <p className="text-sm text-slate-500">Aucune vente, annulation ni retour ce mois-ci.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="table-frame">
           <table className="w-full text-sm">
             <thead className="text-left text-slate-500">
               <tr>

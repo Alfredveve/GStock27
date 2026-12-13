@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useCancelSale, useCashSession } from '../../api/queries'
 import type { SaleResponse } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { compareDecimal, formatMoney } from '../../lib/money'
 import { cancellationEffects } from './refund'
@@ -93,14 +93,16 @@ export function CancelForm({ sale, onDone }: { sale: SaleResponse; onDone: () =>
         </p>
       )}
       {cancel.isError && <ErrorBox message={errorMessage(cancel.error)} />}
-      <Button
-        type="submit"
-        disabled={!valid}
-        loading={cancel.isPending}
-        className={confirming ? 'min-h-12 w-full bg-red-600 hover:bg-red-700' : 'min-h-12 w-full'}
-      >
-        {confirming ? "Confirmer l'annulation" : 'Annuler la vente'}
-      </Button>
+      <FormActions>
+        <Button
+          type="submit"
+          disabled={!valid}
+          loading={cancel.isPending}
+          className={confirming ? 'min-h-12 sm:min-h-10 bg-red-600 hover:bg-red-700' : 'min-h-12 sm:min-h-10'}
+        >
+          {confirming ? "Confirmer l'annulation" : 'Annuler la vente'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

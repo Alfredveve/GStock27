@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSaveDepot } from '../../api/queries'
 import type { DepotDetail } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { Check, Field } from '../catalog/fields'
 import { depotPayload, type DepotForm as Form } from './admin'
@@ -63,9 +63,11 @@ export function DepotForm({ depot, onDone }: { depot?: DepotDetail; onDone: () =
         />
       )}
       {save.isError && <ErrorBox message={errorMessage(save.error)} />}
-      <Button type="submit" loading={save.isPending} disabled={unchanged} className="min-h-12 w-full">
-        {depot ? 'Enregistrer' : 'Créer le dépôt'}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={save.isPending} disabled={unchanged} className="min-h-12 sm:min-h-10">
+          {depot ? 'Enregistrer' : 'Créer le dépôt'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

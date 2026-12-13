@@ -2,7 +2,7 @@ import { Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { downloadInvoice, useCustomers, useIssueInvoice } from '../../api/queries'
 import type { SaleResponse } from '../../api/types'
-import { Button, ErrorBox, Spinner } from '../../components/ui'
+import { Button, ErrorBox, FormActions, Spinner } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 
@@ -85,9 +85,11 @@ export function IssueInvoiceForm({ sale, onDone }: { sale: SaleResponse; onDone:
         prix, paiements). La vente ne pourra plus être annulée ; les corrections passent par un retour.
       </p>
       {issue.isError && <ErrorBox message={errorMessage(issue.error)} />}
-      <Button type="submit" disabled={!ready} loading={issue.isPending} className="min-h-12 w-full">
-        Émettre la facture
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={!ready} loading={issue.isPending} className="min-h-12 sm:min-h-10">
+          Émettre la facture
+        </Button>
+      </FormActions>
     </form>
   )
 }

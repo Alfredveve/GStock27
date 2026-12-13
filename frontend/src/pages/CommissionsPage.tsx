@@ -1,6 +1,6 @@
-import { ChevronRight } from 'lucide-react'
+import { DataTable } from '../components/DataTable'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useCommissions } from '../api/queries'
 import type { CommissionRow } from '../api/types'
 import { Sheet } from '../components/Sheet'
@@ -36,26 +36,42 @@ export function CommissionsPage() {
       ) : list.data.items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucune commission ce mois-ci.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {list.data.items.map((r) => (
-            <li key={r.seller_id} className="flex flex-wrap items-center gap-3 p-4">
-              <Link to={`/commissions/${r.seller_id}?month=${month}`} className="min-w-0 flex-1">
-                <p className="font-medium">{r.seller_name}</p>
-                <p className="text-sm text-slate-500 tabular-nums">
-                  Marge {formatMoney(r.margin)} · commission {formatMoney(r.commission)} · dû {formatMoney(r.due)}
-                </p>
-              </Link>
-              {r.payout ? (
-                <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800">
-                  Versé {formatMoney(r.payout.amount)}
-                </span>
-              ) : r.payable ? (
-                <Button onClick={() => setPaying(r)}>Verser {formatMoney(r.amount_payable)}</Button>
-              ) : null}
-              <ChevronRight className="size-4 text-slate-400" aria-hidden />
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Commissions"
+          rows={list.data.items}
+          rowKey={(r) => r.seller_id}
+          rowLink={(r) => `/commissions/${r.seller_id}?month=${month}`}
+          columns={[
+            { key: 'seller', header: 'Vendeur', primary: true, cell: (r) => <span className="font-medium">{r.seller_name}</span> },
+            { key: 'margin', header: 'Marge', align: 'right', cell: (r) => formatMoney(r.margin) },
+            { key: 'commission', header: 'Commission', align: 'right', cell: (r) => formatMoney(r.commission) },
+            { key: 'due', header: 'Dû', align: 'right', cell: (r) => <span className="font-semibold">{formatMoney(r.due)}</span> },
+            {
+              key: 'payout',
+              header: 'Versement',
+              align: 'right',
+              cell: (r) =>
+                r.payout ? (
+                  <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800">
+                    Versé {formatMoney(r.payout.amount)}
+                  </span>
+                ) : r.payable ? (
+                  <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    <Button
+                      onClick={(e) => {
+                        e.preventDefault()
+                        setPaying(r)
+                      }}
+                    >
+                      Verser {formatMoney(r.amount_payable)}
+                    </Button>
+                  </span>
+                ) : (
+                  '—'
+                ),
+            },
+          ]}
+        />
       )}
       <Sheet open={paying !== null} onOpenChange={(o) => !o && setPaying(null)} title="Verser la commission">
         {paying && <PayForm row={paying} month={month} onDone={() => setPaying(null)} />}

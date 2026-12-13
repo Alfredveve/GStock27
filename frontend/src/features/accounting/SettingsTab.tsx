@@ -14,7 +14,7 @@ function AccountRow({ account }: { account: AccountingAccount }) {
   const changed = label.trim() !== account.label && label.trim() !== ''
   const error = update.error ?? remove.error
   return (
-    <li className="space-y-2 px-4 py-3">
+    <li className="space-y-2 px-4 py-3 md:px-6">
       <div className="flex flex-wrap items-center gap-2">
         <span className="w-24 font-semibold tabular-nums">{account.number}</span>
         <input
@@ -100,7 +100,7 @@ function MappingRow({ mapping, accounts }: { mapping: AccountMapping; accounts: 
   const value = mapping.is_default ? '' : mapping.account_number
   const options = accounts.filter((a) => a.is_active || a.number === mapping.account_number)
   return (
-    <li className="space-y-1 px-4 py-3">
+    <li className="space-y-1 px-4 py-3 md:px-6">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="font-medium">
@@ -144,7 +144,7 @@ export function SettingsTab() {
         <p className="mb-3 text-sm text-slate-500">
           Compte utilisé pour chaque rôle. Un changement s'applique aux périodes ouvertes ; les périodes closes gardent leurs comptes.
         </p>
-        <ul className="-mx-4 divide-y divide-slate-100 md:-mx-5">
+        <ul className="-mx-4 divide-y divide-slate-100 md:-mx-6">
           {mappings.data.map((m) => (
             <MappingRow key={`${m.role}-${m.key_id ?? ''}`} mapping={m} accounts={accounts.data} />
           ))}
@@ -152,7 +152,7 @@ export function SettingsTab() {
       </Card>
       <Card title="Plan de comptes">
         <NewAccount />
-        <ul className="-mx-4 mt-3 divide-y divide-slate-100 md:-mx-5">
+        <ul className="-mx-4 mt-3 divide-y divide-slate-100 md:-mx-6">
           {accounts.data.map((a) => (
             <AccountRow key={`${a.number}-${a.label}`} account={a} />
           ))}

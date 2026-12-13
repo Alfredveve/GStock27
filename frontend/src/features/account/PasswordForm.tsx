@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useChangePassword } from '../../api/queries'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { Field } from '../catalog/fields'
 import { changePasswordError } from './account'
@@ -55,9 +55,11 @@ export function PasswordForm({ temporary, onDone }: { temporary?: boolean; onDon
       <Field label="Confirmation" type="password" autoComplete="new-password" value={confirm} onChange={edit(setConfirm)} />
       {change.isError && <ErrorBox message={errorMessage(change.error)} />}
       {change.isSuccess && !temporary && <p className="text-sm text-emerald-700">Mot de passe modifié.</p>}
-      <Button type="submit" loading={change.isPending} disabled={!current || !pw} className="min-h-12 w-full">
-        {temporary ? 'Enregistrer mon mot de passe' : 'Changer le mot de passe'}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={change.isPending} disabled={!current || !pw} className="min-h-12 sm:min-h-10">
+          {temporary ? 'Enregistrer mon mot de passe' : 'Changer le mot de passe'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

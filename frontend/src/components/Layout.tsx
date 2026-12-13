@@ -4,7 +4,6 @@ import {
   BookOpen,
   Boxes,
   ChevronDown,
-  ChevronsUpDown,
   Ellipsis,
   Factory,
   FileText,
@@ -35,6 +34,7 @@ import { clearUserData } from '../features/offline/outbox'
 import { useOffline, useOfflineEngine } from '../features/offline/useOffline'
 import { useCart } from '../features/pos/cart'
 import { isAdmin, isManager, useAuth } from '../stores/auth'
+import { NotificationBell } from './Notifications'
 
 const ROLE_LABEL = { admin: 'Admin', superuser: 'Superuser', staff: 'Vendeur' } as const
 
@@ -181,8 +181,8 @@ function MobileNav({ nav }: { nav: NavItem[] }) {
   )
 }
 
-/** Dépôt courant : étiquette dans la barre latérale (`panel`), sélecteur compact en en-tête mobile. */
-function DepotSelect({ variant }: { variant: 'panel' | 'compact' }) {
+/** Dépôt courant, à gauche de l'en-tête (code ; nom en plus sur grand écran). */
+function DepotSelect() {
   const { data: depots } = useDepots()
   const user = useAuth((s) => s.user)
   const depotId = useAuth((s) => s.depotId)
@@ -203,33 +203,14 @@ function DepotSelect({ variant }: { variant: 'panel' | 'compact' }) {
     <Select.Root value={depotId ?? ''} onValueChange={setDepot} disabled={single || blocked !== null}>
       <Select.Trigger
         aria-label={current ? `Dépôt : ${current.code} — ${current.name}` : 'Dépôt'}
-        className={clsx(
-          'outline-none focus-visible:ring-2 disabled:cursor-default',
-          variant === 'panel'
-            ? 'group flex w-full items-center gap-3 rounded-xl bg-white/[0.07] p-3 text-left ring-white/40 ring-inset enabled:hover:bg-white/[0.11]'
-            : 'inline-flex min-h-10 max-w-44 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold ring-brand-500',
-        )}
+        className="inline-flex min-h-10 max-w-44 min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold ring-brand-500 outline-none focus-visible:ring-2 disabled:cursor-default md:max-w-md"
       >
-        {variant === 'panel' ? (
-          <>
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-300 text-brand-950">
-              <Store className="size-5" aria-hidden />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base leading-tight font-extrabold tracking-wide text-white">
-                {current?.code ?? '—'}
-              </span>
-              <span className="block truncate text-xs text-brand-200">{current?.name ?? 'Choisir un dépôt'}</span>
-            </span>
-            {!single && <ChevronsUpDown className="size-4 shrink-0 text-brand-300" aria-hidden />}
-          </>
-        ) : (
-          <>
-            <Store className="size-4 shrink-0 text-brand-600" aria-hidden />
-            <span className="truncate">{current?.code ?? 'Dépôt'}</span>
-            {!single && <ChevronDown className="size-4 shrink-0 text-slate-400" aria-hidden />}
-          </>
-        )}
+        <Store className="size-4 shrink-0 text-brand-600" aria-hidden />
+        <span className="truncate">
+          {current?.code ?? 'Dépôt'}
+          {current && <span className="hidden font-medium text-slate-500 md:inline"> — {current.name}</span>}
+        </span>
+        {!single && <ChevronDown className="size-4 shrink-0 text-slate-400" aria-hidden />}
       </Select.Trigger>
       <Select.Portal>
         <Select.Content
@@ -257,7 +238,8 @@ function DepotSelect({ variant }: { variant: 'panel' | 'compact' }) {
   )
 }
 
-function UserMenu({ variant }: { variant: 'panel' | 'compact' }) {
+/** Compte connecté, en haut à droite de l'en-tête. */
+function UserMenu() {
   const user = useAuth((s) => s.user)
   const logout = useAuth((s) => s.logout)
   const qc = useQueryClient()
@@ -266,43 +248,28 @@ function UserMenu({ variant }: { variant: 'panel' | 'compact' }) {
   const blocked = logoutBlockReason(pending, pendingElsewhere)
   if (!user) return null
   const cashier = getDevice().isCashier
-  const avatar = (
-    <span
-      className={clsx(
-        'grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold',
-        variant === 'panel' ? 'bg-white/10 text-white' : 'bg-brand-100 text-brand-800',
-      )}
-      aria-hidden
-    >
-      {initials(user.full_name) || '?'}
-    </span>
-  )
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger
         aria-label={`Compte : ${user.full_name}`}
-        className={clsx(
-          'outline-none focus-visible:ring-2',
-          variant === 'panel'
-            ? 'flex w-full items-center gap-3 rounded-xl p-2 text-left ring-white/40 hover:bg-white/[0.07]'
-            : 'inline-flex items-center rounded-full ring-brand-500',
-        )}
+        className="inline-flex items-center gap-3 rounded-full ring-brand-500 outline-none focus-visible:ring-2 md:rounded-lg md:py-1 md:pr-2 md:pl-1 md:hover:bg-slate-100"
       >
-        {avatar}
-        {variant === 'panel' && (
-          <>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-white">{user.full_name}</span>
-              <span className="block text-xs text-brand-300">{ROLE_LABEL[user.role]}</span>
-            </span>
-            <ChevronsUpDown className="size-4 shrink-0 text-brand-300" aria-hidden />
-          </>
-        )}
+        <span
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-800"
+          aria-hidden
+        >
+          {initials(user.full_name) || '?'}
+        </span>
+        <span className="hidden min-w-0 text-left md:block">
+          <span className="block max-w-48 truncate text-sm font-semibold text-slate-900">{user.full_name}</span>
+          <span className="block text-xs text-slate-500">{ROLE_LABEL[user.role]}</span>
+        </span>
+        <ChevronDown className="hidden size-4 shrink-0 text-slate-400 md:block" aria-hidden />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          side={variant === 'panel' ? 'top' : 'bottom'}
-          align={variant === 'panel' ? 'start' : 'end'}
+          side="bottom"
+          align="end"
           sideOffset={6}
           className={menuPanel}
         >
@@ -355,10 +322,7 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
       <div className="px-5 pt-5 pb-4 text-white">
         <BrandMark className="text-lg" />
       </div>
-      <div className="px-3">
-        <DepotSelect variant="panel" />
-      </div>
-      <nav className="mt-4 flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label="Navigation principale">
+      <nav className="mt-2 flex-1 space-y-5 overflow-y-auto px-3 pb-4" aria-label="Navigation principale">
         {GROUPS.map((g) => {
           const items = nav.filter((n) => n.group === g.id)
           if (items.length === 0) return null
@@ -391,9 +355,6 @@ function Sidebar({ nav }: { nav: NavItem[] }) {
           )
         })}
       </nav>
-      <div className="border-t border-white/10 p-3">
-        <UserMenu variant="panel" />
-      </div>
     </aside>
   )
 }
@@ -407,16 +368,24 @@ export function Layout() {
     <div className="flex h-full flex-col md:flex-row">
       <Sidebar nav={nav} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 md:hidden print:hidden">
-          <BrandMark className="text-base text-brand-800" />
-          <div className="ml-auto flex items-center gap-2">
-            <DepotSelect variant="compact" />
-            <UserMenu variant="compact" />
+        <header className="flex min-h-14 items-center gap-3 border-b border-slate-200 bg-white px-3 py-2 md:px-8 print:hidden">
+          <BrandMark className="text-base text-brand-800 md:hidden" />
+          <div className="ml-auto flex min-w-0 items-center md:ml-0">
+            <DepotSelect />
+          </div>
+          <div className="flex items-center gap-1 md:ml-auto md:gap-2">
+            <div className="hidden md:block">
+              <OfflineStatus />
+            </div>
+            <NotificationBell />
+            <UserMenu />
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-3 pb-24 md:px-8 md:py-7">
           <div className="mx-auto w-full max-w-7xl">
-            <OfflineStatus className="mb-3 justify-end print:hidden" />
+            <div className="md:hidden print:hidden">
+              <OfflineStatus className="mb-3 justify-end" />
+            </div>
             <Outlet />
           </div>
         </main>

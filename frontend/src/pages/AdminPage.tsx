@@ -1,11 +1,11 @@
-import clsx from 'clsx'
-import { ChevronRight, Plus } from 'lucide-react'
+import { DataTable } from '../components/DataTable'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAllDepots, useUsers } from '../api/queries'
 import type { AdminUser, DepotDetail } from '../api/types'
 import { Sheet } from '../components/Sheet'
-import { Button, ErrorBox, Spinner } from '../components/ui'
+import { Button, ErrorBox, Spinner, Tabs } from '../components/ui'
 import { AccountRequests } from '../features/admin/AccountRequests'
 import { CurrencyForm } from '../features/admin/CurrencyForm'
 import { ROLE_LABEL } from '../features/admin/admin'
@@ -19,8 +19,6 @@ const Inactive = () => <span className="rounded-full bg-slate-100 px-2 py-0.5 te
 const Temporary = () => (
   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-900">Mot de passe temporaire</span>
 )
-const row = 'flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50'
-const list = 'divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white'
 
 function Users() {
   const users = useUsers()
@@ -39,27 +37,41 @@ function Users() {
       ) : (
         <>
         <AccountRequests users={users.data} />
-        <ul className={list}>
-          {users.data.filter((u) => !u.pending_approval).map((u) => (
-            <li key={u.id}>
-              <button type="button" className={row} onClick={() => setEdit(u)}>
-                <div className="min-w-0 flex-1">
-                  <p className={clsx('flex flex-wrap items-center gap-2 font-medium', !u.is_active && 'text-slate-500')}>
-                    {u.full_name} {!u.is_active && <Inactive />} {u.must_change_password && <Temporary />}
-                  </p>
-                  <p className="truncate text-xs text-slate-500">
-                    {u.username} · {ROLE_LABEL[u.role]} ·{' '}
-                    {u.role === 'admin' ? 'tous les dépôts' : u.depot_ids.map((id) => code.get(id) ?? '?').join(', ') || 'aucun dépôt'}
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    {u.last_login_at ? `Dernière connexion ${dateTime(u.last_login_at)}` : 'Jamais connecté'}
-                  </p>
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Utilisateurs"
+          rows={users.data.filter((u) => !u.pending_approval)}
+          rowKey={(u) => u.id}
+          onRowClick={setEdit}
+          rowClassName={(u) => (u.is_active ? undefined : 'text-slate-500')}
+          columns={[
+            {
+              key: 'name',
+              header: 'Nom',
+              primary: true,
+              cell: (u) => (
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  {u.full_name} {!u.is_active && <Inactive />} {u.must_change_password && <Temporary />}
+                </span>
+              ),
+            },
+            { key: 'username', header: 'Identifiant', cell: (u) => u.username },
+            { key: 'role', header: 'Rôle', cell: (u) => ROLE_LABEL[u.role] },
+            {
+              key: 'depots',
+              header: 'Dépôts',
+              cell: (u) =>
+                u.role === 'admin'
+                  ? 'tous les dépôts'
+                  : u.depot_ids.map((id) => code.get(id) ?? '?').join(', ') || 'aucun dépôt',
+            },
+            {
+              key: 'login',
+              header: 'Dernière connexion',
+              hideOnMobile: true,
+              cell: (u) => (u.last_login_at ? dateTime(u.last_login_at) : 'Jamais'),
+            },
+          ]}
+        />
         </>
       )}
       <Sheet open={edit !== null} onOpenChange={(o) => !o && setEdit(null)} title={edit === 'new' ? 'Nouvel utilisateur' : "Modifier l'utilisateur"}>
@@ -83,25 +95,28 @@ function Depots() {
       ) : depots.isError ? (
         <ErrorBox message={errorMessage(depots.error)} />
       ) : (
-        <ul className={list}>
-          {depots.data.map((d) => (
-            <li key={d.id}>
-              <button type="button" className={row} onClick={() => setEdit(d)}>
-                <div className="min-w-0 flex-1">
-                  <p className={clsx('flex flex-wrap items-center gap-2 font-medium', !d.is_active && 'text-slate-500')}>
-                    {d.code} — {d.name} {!d.is_active && <Inactive />}
-                  </p>
-                  <p className="truncate text-xs text-slate-500">
-                    {d.kind === 'magasin' ? 'Magasin' : 'Dépôt'}
-                    {d.address && ` · ${d.address}`}
-                    {d.phone && ` · ${d.phone}`}
-                  </p>
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Dépôts"
+          rows={depots.data}
+          rowKey={(d) => d.id}
+          onRowClick={setEdit}
+          rowClassName={(d) => (d.is_active ? undefined : 'text-slate-500')}
+          columns={[
+            { key: 'code', header: 'Code', primary: true, cell: (d) => <span className="font-medium">{d.code}</span> },
+            {
+              key: 'name',
+              header: 'Nom',
+              cell: (d) => (
+                <span className="flex flex-wrap items-center gap-2">
+                  {d.name} {!d.is_active && <Inactive />}
+                </span>
+              ),
+            },
+            { key: 'kind', header: 'Type', cell: (d) => (d.kind === 'magasin' ? 'Magasin' : 'Dépôt') },
+            { key: 'address', header: 'Adresse', hideOnMobile: true, cell: (d) => d.address || '—' },
+            { key: 'phone', header: 'Téléphone', hideOnMobile: true, cell: (d) => d.phone || '—' },
+          ]}
+        />
       )}
       <Sheet open={edit !== null} onOpenChange={(o) => !o && setEdit(null)} title={edit === 'new' ? 'Nouveau dépôt' : 'Modifier le dépôt'}>
         {edit !== null && <DepotForm depot={edit === 'new' ? undefined : edit} onDone={() => setEdit(null)} />}
@@ -122,20 +137,12 @@ export function AdminPage() {
   return (
     <div className="space-y-3">
       <h1 className="text-2xl font-extrabold">Administration</h1>
-      <div role="tablist" className="flex gap-1 rounded-lg bg-slate-200/70 p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setParams(t.id === 'users' ? {} : { tab: t.id }, { replace: true })}
-            className={clsx('min-h-10 flex-1 rounded-md text-sm font-medium', tab === t.id ? 'bg-white shadow-sm' : 'text-slate-600')}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Administration"
+        items={TABS}
+        value={tab}
+        onChange={(id) => setParams(id === 'users' ? {} : { tab: id }, { replace: true })}
+      />
       {tab === 'users' ? <Users /> : tab === 'depots' ? <Depots /> : <CurrencyForm />}
     </div>
   )

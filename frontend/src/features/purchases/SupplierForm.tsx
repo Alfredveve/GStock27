@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSaveSupplier } from '../../api/queries'
 import type { Supplier } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { Check, Field } from '../catalog/fields'
 import { supplierForm, supplierPayload } from './purchase'
@@ -39,9 +39,11 @@ export function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone
         />
       )}
       {save.isError && <ErrorBox message={errorMessage(save.error)} />}
-      <Button type="submit" loading={save.isPending} disabled={!dirty} className="min-h-12 w-full">
-        {supplier ? 'Enregistrer' : 'Créer le fournisseur'}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={save.isPending} disabled={!dirty} className="min-h-12 sm:min-h-10">
+          {supplier ? 'Enregistrer' : 'Créer le fournisseur'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

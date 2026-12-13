@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useCreateProduct } from '../../api/queries'
 import type { Product } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { CategorySelect, Check, Field } from './fields'
 import { type NewProductForm as Form, type PackRow, newProductPayload } from './forms'
@@ -113,9 +113,11 @@ export function NewProductForm({ onCreated }: { onCreated: (p: Product) => void 
       )}
 
       {create.isError && <ErrorBox message={errorMessage(create.error)} />}
-      <Button type="submit" loading={create.isPending} className="min-h-12 w-full">
-        Créer le produit
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={create.isPending} className="min-h-12 sm:min-h-10">
+          Créer le produit
+        </Button>
+      </FormActions>
     </form>
   )
 }

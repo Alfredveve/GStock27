@@ -7,7 +7,7 @@ import {
   useUpdatePackaging,
 } from '../../api/queries'
 import type { Packaging, Product } from '../../api/types'
-import { Button, ErrorBox, Spinner } from '../../components/ui'
+import { Button, ErrorBox, FormActions, Spinner } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { Check, Field } from './fields'
@@ -68,9 +68,11 @@ export function EditPackagingForm({ product, pack, onDone }: { product: Product;
       </p>
       <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={pack.is_base} />
       {update.isError && <ErrorBox message={errorMessage(update.error)} />}
-      <Button type="submit" loading={update.isPending} disabled={!dirty} className="min-h-12 w-full">
-        Enregistrer
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={update.isPending} disabled={!dirty} className="min-h-12 sm:min-h-10">
+          Enregistrer
+        </Button>
+      </FormActions>
     </form>
   )
 }
@@ -126,9 +128,11 @@ export function AddPackagingForm({ product, onDone }: { product: Product; onDone
       <p className="text-xs text-slate-500">Le facteur ne pourra plus être modifié.</p>
       <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base />
       {add.isError && <ErrorBox message={errorMessage(add.error)} />}
-      <Button type="submit" loading={add.isPending} className="min-h-12 w-full">
-        Ajouter
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={add.isPending} className="min-h-12 sm:min-h-10">
+          Ajouter
+        </Button>
+      </FormActions>
     </form>
   )
 }

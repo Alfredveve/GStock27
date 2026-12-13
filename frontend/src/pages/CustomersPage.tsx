@@ -1,6 +1,7 @@
-import { ChevronRight, Plus, Search } from 'lucide-react'
+import { DataTable } from '../components/DataTable'
+import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useCustomerList } from '../api/queries'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
@@ -48,42 +49,50 @@ export function CustomersPage() {
       ) : customers.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun client.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {customers.map((c) => {
-            const s = creditStatus(c)
-            return (
-              <li key={c.id}>
-                <Link to={`/customers/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-2 font-medium">
-                      {c.name}
-                      {!c.is_active && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
-                      )}
-                    </p>
-                    <p className="truncate text-xs text-slate-500">
-                      {c.code}
-                      {c.phone && ` · ${c.phone}`}
-                    </p>
-                  </div>
-                  <div className="text-right text-sm tabular-nums">
-                    {!isZero(s.due) ? (
-                      <p className="font-semibold text-red-700">Doit {formatMoney(s.due)}</p>
-                    ) : !isZero(s.advance) ? (
-                      <p className="font-medium text-emerald-700">Avoir {formatMoney(s.advance)}</p>
-                    ) : (
-                      <p className="text-slate-400">Soldé</p>
+        <DataTable
+          label="Clients"
+          rows={customers}
+          rowKey={(c) => c.id}
+          rowLink={(c) => `/customers/${c.id}`}
+          columns={[
+            {
+              key: 'name',
+              header: 'Client',
+              primary: true,
+              cell: (c) => (
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  {c.name}
+                  {!c.is_active && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
                     )}
-                    {!isZero(c.credit_limit) && (
-                      <p className="text-xs text-slate-500">plafond {formatMoney(c.credit_limit)}</p>
-                    )}
-                  </div>
-                  <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+                </span>
+              ),
+            },
+            { key: 'code', header: 'Code', cell: (c) => c.code },
+            { key: 'phone', header: 'Téléphone', hideOnMobile: true, cell: (c) => c.phone || '—' },
+            {
+              key: 'balance',
+              header: 'Solde',
+              align: 'right',
+              cell: (c) => {
+                const s = creditStatus(c)
+                return !isZero(s.due) ? (
+                  <span className="font-semibold text-red-700">Doit {formatMoney(s.due)}</span>
+                ) : !isZero(s.advance) ? (
+                  <span className="font-medium text-emerald-700">Avoir {formatMoney(s.advance)}</span>
+                ) : (
+                  <span className="text-slate-400">Soldé</span>
+                )
+              },
+            },
+            {
+              key: 'limit',
+              header: 'Plafond',
+              align: 'right',
+              cell: (c) => (isZero(c.credit_limit) ? '—' : formatMoney(c.credit_limit)),
+            },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>

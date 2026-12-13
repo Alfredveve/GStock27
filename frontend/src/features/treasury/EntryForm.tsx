@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTreasuryEntry, useTreasuryMovements } from '../../api/queries'
 import type { TreasuryAccount } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { Field, input } from './fields'
@@ -63,9 +63,11 @@ export function EntryForm({ account, onDone }: { account: TreasuryAccount; onDon
       </Field>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {entry.isError && <ErrorBox message={errorMessage(entry.error)} />}
-      <Button type="submit" loading={entry.isPending} className="min-h-12 w-full">
-        Enregistrer
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={entry.isPending} className="min-h-12 sm:min-h-10">
+          Enregistrer
+        </Button>
+      </FormActions>
     </form>
   )
 }

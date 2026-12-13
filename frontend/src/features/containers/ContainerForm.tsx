@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSaveContainer } from '../../api/queries'
 import type { Container } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { Check, Field } from '../catalog/fields'
 import { containerPayload } from './containers'
@@ -44,9 +44,11 @@ export function ContainerForm({ container, onDone }: { container?: Container; on
       </p>
       {container && <Check label="Emballage actif" checked={f.isActive} onChange={(v) => setF({ ...f, isActive: v })} />}
       {save.isError && <ErrorBox message={errorMessage(save.error)} />}
-      <Button type="submit" loading={save.isPending} disabled={!dirty} className="min-h-12 w-full">
-        {container ? 'Enregistrer' : "Créer l'emballage"}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={save.isPending} disabled={!dirty} className="min-h-12 sm:min-h-10">
+          {container ? 'Enregistrer' : "Créer l'emballage"}
+        </Button>
+      </FormActions>
     </form>
   )
 }

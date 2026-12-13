@@ -1,11 +1,12 @@
+import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
-import { ChevronRight, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useExpenses, useExpenseSummary, useTreasuryAccounts, useTreasuryMovements } from '../api/queries'
 import type { TreasuryAccount } from '../api/types'
 import { Sheet } from '../components/Sheet'
-import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, KpiCard, Spinner, Tabs } from '../components/ui'
 import { EntryForm } from '../features/treasury/EntryForm'
 import { ExpenseForm } from '../features/treasury/ExpenseForm'
 import { input } from '../features/treasury/fields'
@@ -27,20 +28,11 @@ function Balances({ accounts, onAction, admin }: { accounts: TreasuryAccount[]; 
   const current = safes.find((s) => s.depot_id === depotId)
   return (
     <div className="space-y-3">
-      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <dt className="text-slate-500">Coffres</dt>
-          <dd className="text-xl font-extrabold tabular-nums">{formatMoney(totalBalance(safes))}</dd>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <dt className="text-slate-500">Banques</dt>
-          <dd className="text-xl font-extrabold tabular-nums">{formatMoney(totalBalance(banks))}</dd>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <dt className="text-slate-500">Total</dt>
-          <dd className="text-xl font-extrabold tabular-nums">{formatMoney(totalBalance([...safes, ...banks]))}</dd>
-        </div>
-      </dl>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+        <KpiCard label="Coffres" value={formatMoney(totalBalance(safes))} />
+        <KpiCard label="Banques" value={formatMoney(totalBalance(banks))} />
+        <KpiCard label="Total" value={formatMoney(totalBalance([...safes, ...banks]))} />
+      </div>
       {current && (
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => onAction({ kind: 'to-bank', account: current })}>Verser à la banque</Button>
@@ -49,24 +41,35 @@ function Balances({ accounts, onAction, admin }: { accounts: TreasuryAccount[]; 
           </Button>
         </div>
       )}
-      <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {[...safes, ...banks].map((a) => (
-          <li key={a.id} className="flex items-center gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{a.name}</p>
-              <p className="text-xs text-slate-500">
-                {a.kind === 'safe' ? 'Coffre du dépôt' : [a.bank_name, a.account_number].filter(Boolean).join(' · ') || 'Compte bancaire'}
-              </p>
-            </div>
-            <p className="font-semibold tabular-nums">{formatMoney(a.balance)}</p>
-            {admin && (
-              <Button variant="ghost" onClick={() => onAction({ kind: 'entry', account: a })}>
-                Ajuster
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <DataTable
+        label="Comptes de trésorerie"
+        rows={[...safes, ...banks]}
+        rowKey={(a) => a.id}
+        columns={[
+          { key: 'name', header: 'Compte', primary: true, cell: (a) => <span className="font-medium">{a.name}</span> },
+          {
+            key: 'kind',
+            header: 'Type',
+            cell: (a) =>
+              a.kind === 'safe' ? 'Coffre du dépôt' : [a.bank_name, a.account_number].filter(Boolean).join(' · ') || 'Compte bancaire',
+          },
+          { key: 'balance', header: 'Solde', align: 'right', cell: (a) => <span className="font-semibold">{formatMoney(a.balance)}</span> },
+          ...(admin
+            ? [
+                {
+                  key: 'action',
+                  header: 'Action',
+                  align: 'center' as const,
+                  cell: (a: TreasuryAccount) => (
+                    <Button variant="ghost" onClick={() => onAction({ kind: 'entry', account: a })}>
+                      Ajuster
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
     </div>
   )
 }
@@ -111,26 +114,29 @@ function Expenses({ onNew }: { onNew: () => void }) {
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucune dépense.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {items.map((e) => (
-            <li key={e.id}>
-              <Link to={`/expenses/${e.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">
-                    {e.category_name} · {e.payee}
-                  </p>
-                  <p className="truncate text-xs text-slate-500">
-                    {e.number} · {dateTime(e.created_at)} · {e.account_name}
-                  </p>
-                </div>
-                <p className={clsx('font-semibold tabular-nums', e.status === 'cancelled' && 'text-slate-400 line-through')}>
+        <DataTable
+          label="Dépenses"
+          rows={items}
+          rowKey={(e) => e.id}
+          rowLink={(e) => `/expenses/${e.id}`}
+          columns={[
+            { key: 'number', header: 'Numéro', primary: true, cell: (e) => <span className="font-medium">{e.number}</span> },
+            { key: 'date', header: 'Date', cell: (e) => <span className="whitespace-nowrap">{dateTime(e.created_at)}</span> },
+            { key: 'category', header: 'Catégorie', cell: (e) => e.category_name },
+            { key: 'payee', header: 'Bénéficiaire', cell: (e) => e.payee },
+            { key: 'account', header: 'Payée depuis', hideOnMobile: true, cell: (e) => e.account_name },
+            {
+              key: 'amount',
+              header: 'Montant',
+              align: 'right',
+              cell: (e) => (
+                <span className={clsx('font-semibold', e.status === 'cancelled' && 'text-slate-400 line-through')}>
                   {formatMoney(e.amount)}
-                </p>
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                </span>
+              ),
+            },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} className="w-full">
@@ -164,25 +170,33 @@ function Journal({ accounts }: { accounts: TreasuryAccount[] }) {
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun mouvement.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {items.map((m) => (
-            <li key={m.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{MOVEMENT_LABEL[m.movement_type] ?? m.movement_type}</p>
-                <p className="truncate text-xs text-slate-500">
-                  {dateTime(m.created_at)} · {m.user_name}
-                  {m.reason && ` · ${m.reason}`}
-                </p>
-              </div>
-              <div className="text-right tabular-nums">
-                <p className={clsx('font-semibold', m.amount.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
+        <DataTable
+          label="Journal du compte"
+          rows={items}
+          rowKey={(m) => String(m.id)}
+          columns={[
+            { key: 'date', header: 'Date', cell: (m) => <span className="whitespace-nowrap">{dateTime(m.created_at)}</span> },
+            {
+              key: 'type',
+              header: 'Opération',
+              primary: true,
+              cell: (m) => <span className="font-medium">{MOVEMENT_LABEL[m.movement_type] ?? m.movement_type}</span>,
+            },
+            { key: 'user', header: 'Par', cell: (m) => m.user_name },
+            { key: 'reason', header: 'Motif', hideOnMobile: true, cell: (m) => m.reason || '—' },
+            {
+              key: 'amount',
+              header: 'Montant',
+              align: 'right',
+              cell: (m) => (
+                <span className={clsx('font-semibold', m.amount.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
                   {formatMoney(m.amount)}
-                </p>
-                <p className="text-xs text-slate-500">solde {formatMoney(m.balance_after)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+                </span>
+              ),
+            },
+            { key: 'balance', header: 'Solde', align: 'right', cell: (m) => formatMoney(m.balance_after) },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} className="w-full">
@@ -218,20 +232,12 @@ export function TreasuryPage() {
   return (
     <div className="space-y-3">
       <h1 className="text-2xl font-extrabold">Trésorerie</h1>
-      <div role="tablist" aria-label="Trésorerie" className={clsx('grid rounded-lg bg-slate-200/70 p-1', admin ? 'grid-cols-4' : 'grid-cols-3')}>
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setParams(id === 'balances' ? {} : { tab: id }, { replace: true })}
-            className={clsx('min-h-10 rounded-md text-sm font-medium', tab === id ? 'bg-white shadow-sm' : 'text-slate-600')}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Trésorerie"
+        items={tabs.map(([id, label]) => ({ id, label }))}
+        value={tab}
+        onChange={(id) => setParams(id === 'balances' ? {} : { tab: id }, { replace: true })}
+      />
       {accounts.isPending ? (
         <Spinner />
       ) : accounts.isError ? (

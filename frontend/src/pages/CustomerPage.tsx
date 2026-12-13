@@ -1,10 +1,11 @@
+import { DataTable } from '../components/DataTable'
 import { ArrowLeft, HandCoins, Pencil, Phone } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useCustomer, useCustomerContainers, useCustomerLedger } from '../api/queries'
 import type { Customer, LedgerEntry } from '../api/types'
 import { Sheet } from '../components/Sheet'
-import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, KpiCard, Spinner } from '../components/ui'
 import { creditStatus } from '../features/customers/credit'
 import { CustomerForm } from '../features/customers/CustomerForm'
 import { PaymentForm } from '../features/customers/PaymentForm'
@@ -28,37 +29,53 @@ function Ledger({ customerId }: { customerId: string }) {
   if (entries.length === 0) return <p className="text-sm text-slate-500">Aucune opération.</p>
   return (
     <>
-      <ul className="divide-y divide-slate-100">
-        {entries.map((e) => {
-          const debt = e.entry_type === 'sale_credit'
-          return (
-            <li key={e.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-              <div className="min-w-0">
-                <p className="font-medium">
-                  {ENTRY_LABEL[e.entry_type]}
-                  {e.payment_method && ` · ${PAYMENT_LABEL[e.payment_method]}`}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {dateTime(e.created_at)} · {e.user_name}
-                  {e.sale_number && e.reference_id && (
-                    <>
-                      {' · '}
-                      <Link to={`/sales/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
-                        {e.sale_number}
-                      </Link>
-                    </>
-                  )}
-                  {e.entry_type === 'payment' && e.reference_id && ` · réf. ${e.reference_id}`}
-                </p>
-              </div>
-              <p className={debt ? 'font-semibold tabular-nums text-red-700' : 'font-semibold tabular-nums text-emerald-700'}>
-                {debt ? '+' : '−'}
-                {formatMoney(debt ? e.amount : e.amount.replace(/^-/, ''))}
-              </p>
-            </li>
-          )
-        })}
-      </ul>
+      <DataTable
+        bare
+        label="Historique du compte"
+        rows={entries}
+        rowKey={(e) => String(e.id)}
+        columns={[
+          { key: 'date', header: 'Date', cell: (e) => <span className="whitespace-nowrap">{dateTime(e.created_at)}</span> },
+          {
+            key: 'op',
+            header: 'Opération',
+            primary: true,
+            cell: (e) => (
+              <span className="font-medium">
+                {ENTRY_LABEL[e.entry_type]}
+                {e.payment_method && ` · ${PAYMENT_LABEL[e.payment_method]}`}
+              </span>
+            ),
+          },
+          {
+            key: 'doc',
+            header: 'Pièce',
+            cell: (e) =>
+              e.sale_number && e.reference_id ? (
+                <Link to={`/sales/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
+                  {e.sale_number}
+                </Link>
+              ) : (
+                e.entry_type === 'payment' && e.reference_id ? `réf. ${e.reference_id}` : '—'
+              ),
+          },
+          { key: 'user', header: 'Par', hideOnMobile: true, cell: (e) => e.user_name },
+          {
+            key: 'amount',
+            header: 'Montant',
+            align: 'right',
+            cell: (e) => {
+              const debt = e.entry_type === 'sale_credit'
+              return (
+                <span className={debt ? 'font-semibold text-red-700' : 'font-semibold text-emerald-700'}>
+                  {debt ? '+' : '−'}
+                  {formatMoney(e.entry_type === 'sale_credit' ? e.amount : e.amount.replace(/^-/, ''))}
+                </span>
+              )
+            },
+          },
+        ]}
+      />
       {q.hasNextPage && (
         <Button variant="secondary" className="mt-2 w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
           Charger plus
@@ -119,30 +136,27 @@ function CustomerView({ customer }: { customer: Customer }) {
         </Button>
       </header>
 
-      <Card>
-        <dl className="grid grid-cols-3 gap-3 text-center">
-          <div>
-            <dt className="text-[0.8125rem] font-semibold text-slate-500">{isZero(s.advance) ? 'Dû' : 'Avoir'}</dt>
-            <dd className={isZero(s.due) ? 'text-xl font-bold tabular-nums' : 'text-xl font-bold tabular-nums text-red-700'}>
-              {formatMoney(isZero(s.advance) ? s.due : s.advance)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[0.8125rem] font-semibold text-slate-500">Plafond</dt>
-            <dd className="text-xl font-bold tabular-nums">{formatMoney(customer.credit_limit)}</dd>
-          </div>
-          <div>
-            <dt className="text-[0.8125rem] font-semibold text-slate-500">Disponible</dt>
-            <dd className="text-xl font-bold tabular-nums">{formatMoney(s.available)}</dd>
-          </div>
-        </dl>
-        {s.overLimit && <p className="mt-2 text-sm text-red-700">Encours supérieur au plafond.</p>}
-        {!isZero(s.due) && (
-          <Button onClick={() => setSheet('pay')} className="mt-3 min-h-12 w-full">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+        <KpiCard
+          label={isZero(s.advance) ? 'Dû' : 'Avoir'}
+          value={formatMoney(isZero(s.advance) ? s.due : s.advance)}
+          danger={!isZero(s.due)}
+        />
+        <KpiCard label="Plafond" value={formatMoney(customer.credit_limit)} />
+        <KpiCard
+          label="Disponible"
+          value={formatMoney(s.available)}
+          hint={s.overLimit ? 'Encours supérieur au plafond.' : undefined}
+          alert={s.overLimit}
+        />
+      </div>
+      {!isZero(s.due) && (
+        <div className="flex justify-end">
+          <Button onClick={() => setSheet('pay')} className="min-h-12 w-full sm:min-h-10 sm:w-auto">
             <HandCoins className="size-4" aria-hidden /> Encaisser un règlement
           </Button>
-        )}
-      </Card>
+        </div>
+      )}
 
       <Containers customerId={customer.id} />
       <Card title="Historique du compte">

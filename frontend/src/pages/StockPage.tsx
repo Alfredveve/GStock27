@@ -1,11 +1,12 @@
+import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowLeftRight, Beer, ChevronRight, ClipboardList, Search, SlidersHorizontal } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Beer, ClipboardList, Search, SlidersHorizontal } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useStockList } from '../api/queries'
 import type { StockView } from '../api/types'
 import { Sheet } from '../components/Sheet'
-import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, Spinner, Tabs } from '../components/ui'
 import { Check } from '../features/catalog/fields'
 import { AdjustForm } from '../features/stock/AdjustForm'
 import { MovementList } from '../features/stock/MovementList'
@@ -20,7 +21,7 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   const manager = isManager(useAuth((s) => s.user))
   const [search, setSearch] = useState('')
   const [params] = useSearchParams()
-  const [lowOnly, setLowOnly] = useState(false)
+  const [lowOnly, setLowOnly] = useState(params.get('filter') === 'low')
   const [negativeOnly, setNegativeOnly] = useState(params.get('filter') === 'regularize')
   const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly, negativeOnly)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
@@ -54,33 +55,50 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
               : 'Aucun produit en stock.'}
         </p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {items.map((s) => (
-            <li key={s.product_id}>
-              <button type="button" onClick={() => onOpen(s)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {s.name}
-                    {s.to_regularize && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-normal text-red-800">
-                        <AlertTriangle className="size-3" aria-hidden /> À régulariser
-                      </span>
-                    )}
-                    {s.is_low && !s.to_regularize && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-800">
-                        <AlertTriangle className="size-3" aria-hidden /> Seuil
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-xs text-slate-500">{s.sku}</p>
-                  <p className={clsx('text-sm', s.quantity_base <= 0 && 'text-red-700')}>{breakdown(s.balances)}</p>
-                </div>
-                {manager && <p className="text-right text-sm tabular-nums text-slate-600">{formatMoney(s.stock_value)}</p>}
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Niveaux de stock"
+          rows={items}
+          rowKey={(s) => s.product_id}
+          onRowClick={onOpen}
+          columns={[
+            {
+              key: 'name',
+              header: 'Produit',
+              primary: true,
+              cell: (s) => (
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  {s.name}
+                  {s.to_regularize && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-normal text-red-800">
+                      <AlertTriangle className="size-3" aria-hidden /> À régulariser
+                    </span>
+                  )}
+                  {s.is_low && !s.to_regularize && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-800">
+                      <AlertTriangle className="size-3" aria-hidden /> Seuil
+                    </span>
+                  )}
+                </span>
+              ),
+            },
+            { key: 'sku', header: 'SKU', cell: (s) => <span className="text-slate-600">{s.sku}</span> },
+            {
+              key: 'qty',
+              header: 'Quantité',
+              cell: (s) => <span className={clsx(s.quantity_base <= 0 && 'text-red-700')}>{breakdown(s.balances)}</span>,
+            },
+            ...(manager
+              ? [
+                  {
+                    key: 'value',
+                    header: 'Valeur',
+                    align: 'right' as const,
+                    cell: (s: (typeof items)[number]) => formatMoney(s.stock_value),
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
@@ -128,20 +146,12 @@ export function StockPage() {
           </Link>
         )}
       </div>
-      <div role="tablist" aria-label="Vue" className="grid grid-cols-2 rounded-lg bg-slate-200/70 p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setParams(t.id === 'levels' ? {} : { tab: t.id }, { replace: true })}
-            className={clsx('min-h-10 rounded-md text-sm font-medium', tab === t.id ? 'bg-white shadow-sm' : 'text-slate-600')}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Vue"
+        items={TABS}
+        value={tab}
+        onChange={(id) => setParams(id === 'levels' ? {} : { tab: id }, { replace: true })}
+      />
       {tab === 'levels' ? (
         <Levels onOpen={setOpen} />
       ) : (

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSaveCustomer } from '../../api/queries'
 import type { Customer } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { isManager, useAuth } from '../../stores/auth'
 import { Check, Field } from '../catalog/fields'
@@ -63,9 +63,11 @@ export function CustomerForm({ customer, onDone }: { customer?: Customer; onDone
         </>
       )}
       {save.isError && <ErrorBox message={errorMessage(save.error)} />}
-      <Button type="submit" loading={save.isPending} disabled={!dirty} className="min-h-12 w-full">
-        {customer ? 'Enregistrer' : 'Créer le client'}
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={save.isPending} disabled={!dirty} className="min-h-12 sm:min-h-10">
+          {customer ? 'Enregistrer' : 'Créer le client'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

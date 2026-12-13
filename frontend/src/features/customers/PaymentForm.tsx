@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useCashSession, useCustomerPayment } from '../../api/queries'
 import type { Customer, PaymentMethod } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { PAYMENT_LABEL } from '../../lib/format'
 import { formatMoney } from '../../lib/money'
@@ -120,9 +120,11 @@ export function PaymentForm({ customer, onDone }: { customer: Customer; onDone: 
         </p>
       )}
       {pay.isError && <ErrorBox message={errorMessage(pay.error)} />}
-      <Button type="submit" loading={pay.isPending} disabled={!check.ok || noSession} className="min-h-12 w-full">
-        Enregistrer le règlement
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={pay.isPending} disabled={!check.ok || noSession} className="min-h-12 sm:min-h-10">
+          Enregistrer le règlement
+        </Button>
+      </FormActions>
     </form>
   )
 }

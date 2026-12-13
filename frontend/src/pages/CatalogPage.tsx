@@ -1,7 +1,8 @@
+import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
-import { ChevronRight, Plus, Search, Tags } from 'lucide-react'
+import { Plus, Search, Tags } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useCatalog, useCategories } from '../api/queries'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
@@ -90,40 +91,53 @@ export function CatalogPage() {
       ) : products.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun produit.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {products.map((p) => (
-            <li key={p.id}>
-              <Link to={`/catalog/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {p.name}
-                    {!p.is_active && (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
-                    )}
-                    {p.kind === 'service' && (
-                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-normal text-violet-700">Service</span>
-                    )}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {p.sku}
-                    {p.category_id && ` · ${catName.get(p.category_id) ?? ''}`}
-                  </p>
-                  <p className="mt-1 flex flex-wrap gap-1">
-                    {p.packagings
-                      .filter((k) => k.is_active)
-                      .map((k) => (
-                        <span key={k.id} className="rounded-md bg-slate-50 px-2 py-0.5 text-xs text-slate-700 tabular-nums">
-                          {k.name}
-                          {!k.is_base && ` ×${k.units_per_package}`} · {k.price_retail ? formatMoney(k.price_retail) : '—'}
-                        </span>
-                      ))}
-                  </p>
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Catalogue"
+          rows={products}
+          rowKey={(p) => p.id}
+          rowLink={(p) => `/catalog/${p.id}`}
+          columns={[
+            {
+              key: 'name',
+              header: 'Produit',
+              primary: true,
+              cell: (p) => (
+                <span className="flex flex-wrap items-center gap-2 font-medium">
+                  {p.name}
+                  {!p.is_active && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
+                  )}
+                  {p.kind === 'service' && (
+                    <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-normal text-violet-700">Service</span>
+                  )}
+                </span>
+              ),
+            },
+            { key: 'sku', header: 'SKU', cell: (p) => <span className="text-slate-600">{p.sku}</span> },
+            {
+              key: 'category',
+              header: 'Catégorie',
+              cell: (p) => (p.category_id ? (catName.get(p.category_id) ?? '—') : '—'),
+            },
+            {
+              key: 'packs',
+              header: 'Conditionnements · prix détail',
+              hideOnMobile: false,
+              cell: (p) => (
+                <span className="flex flex-wrap gap-1">
+                  {p.packagings
+                    .filter((k) => k.is_active)
+                    .map((k) => (
+                      <span key={k.id} className="rounded-md bg-slate-50 px-2 py-0.5 text-xs text-slate-700 tabular-nums">
+                        {k.name}
+                        {!k.is_base && ` ×${k.units_per_package}`} · {k.price_retail ? formatMoney(k.price_retail) : '—'}
+                      </span>
+                    ))}
+                </span>
+              ),
+            },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>

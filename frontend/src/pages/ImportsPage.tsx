@@ -1,3 +1,4 @@
+import { DataTable } from '../components/DataTable'
 import { useImports } from '../api/queries'
 import { Card, ErrorBox, Spinner } from '../components/ui'
 import { ImportPanel } from '../features/imports/ImportPanel'
@@ -27,22 +28,28 @@ export function ImportsPage() {
         ) : history.data.length === 0 ? (
           <p className="text-sm text-slate-500">Aucune reprise pour l'instant.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {history.data.map((i) => (
-              <li key={i.id} className="py-2 text-sm">
-                <p className="font-medium">
-                  {kindLabel(i.kind)}
-                  {i.depot_code && <span className="ml-2 text-xs font-normal text-slate-500">{i.depot_code}</span>}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {dateTime(i.created_at)} · {i.user_name} · {i.row_count} ligne(s)
-                </p>
-                <p className="text-xs text-slate-600">
-                  {summaryLines({ summary: i.summary } as Parameters<typeof summaryLines>[0], label).join(' · ')}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <DataTable
+            bare
+            label="Historique des reprises"
+            rows={history.data}
+            rowKey={(i) => i.id}
+            columns={[
+              { key: 'date', header: 'Date', cell: (i) => <span className="whitespace-nowrap">{dateTime(i.created_at)}</span> },
+              { key: 'kind', header: 'Type', primary: true, cell: (i) => <span className="font-medium">{kindLabel(i.kind)}</span> },
+              { key: 'depot', header: 'Dépôt', cell: (i) => i.depot_code ?? '—' },
+              { key: 'user', header: 'Par', hideOnMobile: true, cell: (i) => i.user_name },
+              { key: 'rows', header: 'Lignes', align: 'right', cell: (i) => i.row_count },
+              {
+                key: 'summary',
+                header: 'Résultat',
+                cell: (i) => (
+                  <span className="text-xs text-slate-600">
+                    {summaryLines({ summary: i.summary } as Parameters<typeof summaryLines>[0], label).join(' · ')}
+                  </span>
+                ),
+              },
+            ]}
+          />
         )}
       </Card>
     </div>

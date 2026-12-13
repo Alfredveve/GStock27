@@ -1,9 +1,10 @@
 import clsx from 'clsx'
-import { ChevronRight, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link } from 'react-router'
 import { type SalesFilter, useSalesHistory } from '../api/queries'
 import type { SaleStatus } from '../api/types'
+import { DataTable } from '../components/DataTable'
 import { Button, ErrorBox, Spinner } from '../components/ui'
 import { StatusBadge } from '../features/sales/StatusBadge'
 import { errorMessage } from '../lib/api'
@@ -114,37 +115,50 @@ export function SalesPage() {
       ) : sales.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucune vente.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {sales.map((s) => (
-            <li key={s.id}>
-              <Link
-                to={`/sales/${s.id}`}
-                className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-slate-50"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{s.number}</span>
-                    {s.offline_ref && <span className="text-xs text-amber-800">hors ligne {s.offline_ref}</span>}
-                    {s.status === 'cancelled' && <StatusBadge status={s.status} />}
-                  </p>
-                  <p className="truncate text-sm text-slate-700">{s.customer_name ?? 'Client anonyme'}</p>
-                  <p className="truncate text-xs text-slate-500">
-                    {dateTime(s.created_at)} · {s.seller_name}
-                  </p>
-                </div>
-                <div className="text-right tabular-nums">
-                  <p className={clsx('font-semibold', s.status === 'cancelled' && 'text-slate-400 line-through')}>
-                    {formatMoney(s.total)}
-                  </p>
-                  {!isZero(s.deposit_total) && (
-                    <p className="text-xs text-slate-500">+ consigne {formatMoney(s.deposit_total)}</p>
-                  )}
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Ventes"
+          rows={sales}
+          rowKey={(s) => s.id}
+          rowLink={(s) => `/sales/${s.id}`}
+          columns={[
+            {
+              key: 'number',
+              header: 'Numéro',
+              primary: true,
+              cell: (s) => (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{s.number}</span>
+                  {s.offline_ref && <span className="text-xs text-amber-800">hors ligne {s.offline_ref}</span>}
+                </span>
+              ),
+            },
+            { key: 'date', header: 'Date', cell: (s) => <span className="whitespace-nowrap">{dateTime(s.created_at)}</span> },
+            { key: 'customer', header: 'Client', cell: (s) => s.customer_name ?? 'Client anonyme' },
+            { key: 'seller', header: 'Vendeur', hideOnMobile: true, cell: (s) => s.seller_name },
+            {
+              key: 'status',
+              header: 'Statut',
+              cell: (s) => <StatusBadge status={s.status} />,
+            },
+            {
+              key: 'deposit',
+              header: 'Consigne',
+              align: 'right',
+              hideOnMobile: true,
+              cell: (s) => (isZero(s.deposit_total) ? '—' : formatMoney(s.deposit_total)),
+            },
+            {
+              key: 'total',
+              header: 'Total',
+              align: 'right',
+              cell: (s) => (
+                <span className={clsx('font-semibold', s.status === 'cancelled' && 'text-slate-400 line-through')}>
+                  {formatMoney(s.total)}
+                </span>
+              ),
+            },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button

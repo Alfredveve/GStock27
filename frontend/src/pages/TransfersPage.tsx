@@ -1,5 +1,6 @@
+import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
-import { ArrowRight, ChevronRight, Plus } from 'lucide-react'
+import { ArrowRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useTransfers, type TransferDirection } from '../api/queries'
@@ -54,31 +55,44 @@ export function TransfersPage() {
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun transfert.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {items.map((t) => (
-            <li key={t.id}>
-              <Link to={`/transfers/${t.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1 font-medium">
-                    {label(t.source_depot_id, true)}
-                    <ArrowRight className="size-4 text-slate-400" aria-label="vers" />
-                    {label(t.dest_depot_id, true)}
-                    {t.dest_depot_id === depotId ? (
-                      <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-normal text-emerald-700">entrant</span>
-                    ) : (
-                      <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">sortant</span>
-                    )}
-                  </p>
-                  <p className="truncate text-xs text-slate-500">
-                    {t.number} · {dateTime(t.created_at)} · {t.user_name}
-                  </p>
-                </div>
-                <p className="text-sm font-semibold tabular-nums">{formatMoney(t.total_value)}</p>
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Transferts"
+          rows={items}
+          rowKey={(t) => t.id}
+          rowLink={(t) => `/transfers/${t.id}`}
+          columns={[
+            { key: 'number', header: 'Numéro', primary: true, cell: (t) => <span className="font-medium">{t.number}</span> },
+            { key: 'date', header: 'Date', cell: (t) => <span className="whitespace-nowrap">{dateTime(t.created_at)}</span> },
+            {
+              key: 'route',
+              header: 'Trajet',
+              cell: (t) => (
+                <span className="flex flex-wrap items-center gap-1">
+                  {label(t.source_depot_id, true)}
+                  <ArrowRight className="size-4 text-slate-400" aria-label="vers" />
+                  {label(t.dest_depot_id, true)}
+                </span>
+              ),
+            },
+            {
+              key: 'direction',
+              header: 'Sens',
+              cell: (t) =>
+                t.dest_depot_id === depotId ? (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">entrant</span>
+                ) : (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">sortant</span>
+                ),
+            },
+            { key: 'user', header: 'Par', hideOnMobile: true, cell: (t) => t.user_name },
+            {
+              key: 'value',
+              header: 'Valeur',
+              align: 'right',
+              cell: (t) => <span className="font-semibold">{formatMoney(t.total_value)}</span>,
+            },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>

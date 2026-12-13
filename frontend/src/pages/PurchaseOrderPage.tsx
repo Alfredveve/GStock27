@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import { useClosePurchaseOrder, usePurchaseOrder } from '../api/queries'
 import type { PurchaseOrderDetail } from '../api/types'
 import { Sheet } from '../components/Sheet'
-import { Button, Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, FormActions, Spinner } from '../components/ui'
 import { day, isPending } from '../features/purchases/order'
 import { OrderBadge } from '../features/purchases/OrderList'
 import { ReceiptForm } from '../features/purchases/ReceiptForm'
@@ -51,9 +51,11 @@ function FinishForm({ order, action, onDone }: { order: PurchaseOrderDetail; act
         />
       </label>
       {finish.isError && <ErrorBox message={errorMessage(finish.error)} />}
-      <Button type="submit" disabled={!reason.trim()} loading={finish.isPending} className="min-h-12 w-full">
-        {FINISH[action].confirm}
-      </Button>
+      <FormActions>
+        <Button type="submit" disabled={!reason.trim()} loading={finish.isPending} className="min-h-12 sm:min-h-10">
+          {FINISH[action].confirm}
+        </Button>
+      </FormActions>
     </form>
   )
 }
@@ -104,15 +106,15 @@ function OrderView({ order }: { order: PurchaseOrderDetail }) {
       )}
 
       <Card title="Produits">
-        <div className="overflow-x-auto">
+        <div className="table-frame">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-slate-500">
               <tr>
-                <th className="py-1 font-medium">Produit</th>
-                <th className="py-1 text-right font-medium">Commandé</th>
-                <th className="py-1 text-right font-medium">Reçu</th>
-                <th className="py-1 text-right font-medium">Reste</th>
-                <th className="py-1 text-right font-medium">Coût prévu</th>
+                <th className="py-2 font-medium">Produit</th>
+                <th className="py-2 text-right font-medium">Commandé</th>
+                <th className="py-2 text-right font-medium">Reçu</th>
+                <th className="py-2 text-right font-medium">Reste</th>
+                <th className="py-2 text-right font-medium">Coût prévu</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">

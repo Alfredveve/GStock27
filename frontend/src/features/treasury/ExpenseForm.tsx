@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCreateExpense, useExpenseCategories, useTreasuryAccounts } from '../../api/queries'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
@@ -68,9 +68,11 @@ export function ExpenseForm({ onDone }: { onDone: (id: string) => void }) {
       </Field>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {create.isError && <ErrorBox message={errorMessage(create.error)} />}
-      <Button type="submit" loading={create.isPending} className="min-h-12 w-full">
-        Enregistrer la dépense
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={create.isPending} className="min-h-12 sm:min-h-10">
+          Enregistrer la dépense
+        </Button>
+      </FormActions>
     </form>
   )
 }

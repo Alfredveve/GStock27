@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAllDepots, useResetPassword, useSaveUser } from '../../api/queries'
 import type { AdminUser, Role } from '../../api/types'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { dateTime } from '../../lib/format'
 import { useAuth } from '../../stores/auth'
@@ -192,9 +192,11 @@ export function UserForm({ user, approve, onDone }: { user?: AdminUser; approve?
         )}
         {self && <p className="text-xs text-slate-500">Votre rôle Admin et votre activation ne sont pas modifiables ici.</p>}
         {save.isError && <ErrorBox message={errorMessage(save.error)} />}
-        <Button type="submit" loading={save.isPending} disabled={unchanged && !approve} className="min-h-12 w-full">
-          {approve ? 'Activer le compte' : user ? 'Enregistrer' : "Créer l'utilisateur"}
-        </Button>
+        <FormActions>
+          <Button type="submit" loading={save.isPending} disabled={unchanged && !approve} className="min-h-12 sm:min-h-10">
+            {approve ? 'Activer le compte' : user ? 'Enregistrer' : "Créer l'utilisateur"}
+          </Button>
+        </FormActions>
       </form>
       {user && !self && !pending && <ResetPassword user={user} />}
     </div>

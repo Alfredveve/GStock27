@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useCreateQuote } from '../../api/queries'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
@@ -71,9 +71,11 @@ export function CreateQuoteForm() {
       </p>
       {errors.lines && <p className="text-sm text-red-600">{errors.lines}</p>}
       {create.isError && <ErrorBox message={errorMessage(create.error)} />}
-      <Button type="submit" loading={create.isPending} className="min-h-12 w-full">
-        Enregistrer le devis
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={create.isPending} className="min-h-12 sm:min-h-10">
+          Enregistrer le devis
+        </Button>
+      </FormActions>
     </form>
   )
 }

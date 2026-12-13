@@ -1,9 +1,9 @@
-import clsx from 'clsx'
-import { ChevronRight, Plus, Search } from 'lucide-react'
+import { DataTable } from '../components/DataTable'
+import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { usePurchases, type PurchaseOrderFilter } from '../api/queries'
-import { Button, ErrorBox, Spinner } from '../components/ui'
+import { Button, ErrorBox, Spinner, Tabs } from '../components/ui'
 import { isZero } from '../features/pos/totals'
 import { ORDER_FILTERS } from '../features/purchases/order'
 import { OrderList } from '../features/purchases/OrderList'
@@ -30,34 +30,39 @@ function PurchaseList({ depotId, q }: { depotId: string | null; q: string }) {
       {items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun achat.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {items.map((p) => {
-            const due = subtractDecimal(p.total, p.paid_total) ?? '0'
-            return (
-              <li key={p.id}>
-                <Link to={`/purchases/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{p.supplier_name}</p>
-                    <p className="truncate text-xs text-slate-500">
-                      {p.number} · {dateTime(p.created_at)}
-                      {p.supplier_reference && ` · ${p.supplier_reference}`}
-                      {p.purchase_order_number && ` · cde ${p.purchase_order_number}`}
-                    </p>
-                  </div>
-                  <div className="text-right text-sm tabular-nums">
-                    <p className="font-semibold">{formatMoney(p.total)}</p>
-                    {isZero(due) ? (
-                      <p className="text-xs text-emerald-700">Payé</p>
-                    ) : (
-                      <p className="text-xs text-red-700">à crédit {formatMoney(due)}</p>
-                    )}
-                  </div>
-                  <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+        <DataTable
+          label="Réceptions"
+          rows={items}
+          rowKey={(p) => p.id}
+          rowLink={(p) => `/purchases/${p.id}`}
+          columns={[
+            { key: 'number', header: 'Numéro', primary: true, cell: (p) => <span className="font-medium">{p.number}</span> },
+            { key: 'date', header: 'Date', cell: (p) => <span className="whitespace-nowrap">{dateTime(p.created_at)}</span> },
+            { key: 'supplier', header: 'Fournisseur', cell: (p) => p.supplier_name },
+            {
+              key: 'ref',
+              header: 'Référence',
+              hideOnMobile: true,
+              cell: (p) =>
+                [p.supplier_reference, p.purchase_order_number && `cde ${p.purchase_order_number}`].filter(Boolean).join(' · ') ||
+                '—',
+            },
+            { key: 'total', header: 'Total', align: 'right', cell: (p) => <span className="font-semibold">{formatMoney(p.total)}</span> },
+            {
+              key: 'due',
+              header: 'Reste dû',
+              align: 'right',
+              cell: (p) => {
+                const due = subtractDecimal(p.total, p.paid_total) ?? '0'
+                return isZero(due) ? (
+                  <span className="text-emerald-700">Payé</span>
+                ) : (
+                  <span className="text-red-700">{formatMoney(due)}</span>
+                )
+              },
+            },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
@@ -89,23 +94,15 @@ export function PurchasesPage() {
           </Link>
         )}
       </div>
-      <div role="tablist" aria-label="Achats" className="grid grid-cols-2 rounded-lg bg-slate-200/70 p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => {
-              setQ('')
-              setParams(t.id === 'purchases' ? {} : { tab: t.id }, { replace: true })
-            }}
-            className={clsx('min-h-10 rounded-md text-sm font-medium', tab === t.id ? 'bg-white shadow-sm' : 'text-slate-600')}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Achats"
+        items={TABS}
+        value={tab}
+        onChange={(id) => {
+          setQ('')
+          setParams(id === 'purchases' ? {} : { tab: id }, { replace: true })
+        }}
+      />
       <div className="flex flex-col gap-2 sm:flex-row">
         <label className="relative block flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" aria-hidden />

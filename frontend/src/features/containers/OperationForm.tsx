@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useContainerOperation, useContainers } from '../../api/queries'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { isManager, useAuth } from '../../stores/auth'
@@ -143,9 +143,11 @@ export function OperationForm({ onDone }: { onDone: (refund?: string) => void })
       )}
       <CashOutAlert amount={r.refund} check={cash} />
       {op.isError && <ErrorBox message={errorMessage(op.error)} />}
-      <Button type="submit" loading={op.isPending} disabled={cash.blocked} className="min-h-12 w-full">
-        Enregistrer
-      </Button>
+      <FormActions>
+        <Button type="submit" loading={op.isPending} disabled={cash.blocked} className="min-h-12 sm:min-h-10">
+          Enregistrer
+        </Button>
+      </FormActions>
     </form>
   )
 }

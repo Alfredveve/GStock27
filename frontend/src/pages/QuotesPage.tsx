@@ -1,4 +1,5 @@
-import { ChevronRight, Plus, Search } from 'lucide-react'
+import { DataTable } from '../components/DataTable'
+import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link } from 'react-router'
 import { type QuoteFilterStatus, useQuotes } from '../api/queries'
@@ -57,26 +58,25 @@ export function QuotesPage() {
       ) : quotes.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun devis.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {quotes.map((d) => (
-            <li key={d.id}>
-              <Link to={`/quotes/${d.id}`} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-slate-50">
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{d.number}</span>
-                    <QuoteBadge quote={d} />
-                  </p>
-                  <p className="truncate text-sm text-slate-700">{d.customer_name ?? 'Sans client'}</p>
-                  <p className="truncate text-xs text-slate-500">
-                    {dateTime(d.created_at)} · {d.user_name} · valable jusqu'au {d.valid_until.split('-').reverse().join('/')}
-                  </p>
-                </div>
-                <p className="font-semibold tabular-nums">{formatMoney(d.total)}</p>
-                <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Devis"
+          rows={quotes}
+          rowKey={(d) => d.id}
+          rowLink={(d) => `/quotes/${d.id}`}
+          columns={[
+            { key: 'number', header: 'Numéro', primary: true, cell: (d) => <span className="font-medium">{d.number}</span> },
+            { key: 'date', header: 'Date', cell: (d) => <span className="whitespace-nowrap">{dateTime(d.created_at)}</span> },
+            { key: 'customer', header: 'Client', cell: (d) => d.customer_name ?? 'Sans client' },
+            { key: 'user', header: 'Auteur', hideOnMobile: true, cell: (d) => d.user_name },
+            {
+              key: 'valid',
+              header: 'Valable jusqu’au',
+              cell: (d) => <span className="whitespace-nowrap">{d.valid_until.split('-').reverse().join('/')}</span>,
+            },
+            { key: 'status', header: 'Statut', cell: (d) => <QuoteBadge quote={d} /> },
+            { key: 'total', header: 'Total', align: 'right', cell: (d) => <span className="font-semibold">{formatMoney(d.total)}</span> },
+          ]}
+        />
       )}
       {list.hasNextPage && (
         <Button variant="secondary" className="w-full" loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>

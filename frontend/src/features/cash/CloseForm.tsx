@@ -3,7 +3,7 @@ import { type FormEvent, useState } from 'react'
 import { useCloseCashSession } from '../../api/queries'
 import type { CashSession } from '../../api/types'
 import { Stepper } from '../../components/Stepper'
-import { Button, ErrorBox } from '../../components/ui'
+import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatMoney, mulDecimalInt, parseAmountInput, subtractDecimal } from '../../lib/money'
 import { useCurrency } from '../../stores/currency'
@@ -149,14 +149,16 @@ export function CloseForm({
           clôturer avec {counted !== null && formatMoney(counted)} comptés.
         </p>
       )}
-      <Button
-        type="submit"
-        loading={mutation.isPending}
-        disabled={!valid}
-        className={clsx('min-h-12 w-full', confirm && 'bg-red-600 hover:bg-red-700')}
-      >
-        {confirm ? 'Confirmer la clôture' : 'Clôturer la caisse'}
-      </Button>
+      <FormActions>
+        <Button
+          type="submit"
+          loading={mutation.isPending}
+          disabled={!valid}
+          className={clsx('min-h-12 sm:min-h-10', confirm && 'bg-red-600 hover:bg-red-700')}
+        >
+          {confirm ? 'Confirmer la clôture' : 'Clôturer la caisse'}
+        </Button>
+      </FormActions>
     </form>
   )
 }

@@ -95,14 +95,14 @@ export function LedgerTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr className="border-t border-slate-100 bg-slate-50 font-medium">
+                  <tr className="bg-slate-50 font-medium">
                     <td className={td} colSpan={8}>
                       Solde d'ouverture
                     </td>
                     <td className={tdNum}>{formatMoney(q.data.opening)}</td>
                   </tr>
                   {q.data.lines.map((l, i) => (
-                    <tr key={i} className="border-t border-slate-100">
+                    <tr key={i}>
                       <td className={clsx(td, 'whitespace-nowrap')}>{dateFr(l.date)}</td>
                       <td className={td}>{l.journal}</td>
                       <td className={clsx(td, 'whitespace-nowrap')}>{l.number ?? '—'}</td>
@@ -114,7 +114,7 @@ export function LedgerTab() {
                       <td className={tdNum}>{formatMoney(l.balance)}</td>
                     </tr>
                   ))}
-                  <tr className="border-t border-slate-200 font-bold">
+                  <tr className="bg-slate-50 font-bold">
                     <td className={td} colSpan={6}>
                       Totaux et solde final
                     </td>
