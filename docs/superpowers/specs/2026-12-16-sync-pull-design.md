@@ -145,8 +145,8 @@ GET /api/v1/depots/{depot_id}/sync/pull?cursor=<opaque>&limit=500
 - **Code** : `repositories/sync_pull_repo.rs` (requêtes keyset littérales), `dto/sync_pull.rs`,
   `services/sync_pull_service.rs` (`pull(db, depot_id, cursor, limit)`, sans auth : le contrôle
   d'accès `ensure_depot_access` est fait par le handler à l'étape 3).
-- **Composition d'emballage** : toujours sans horodatage propre ; la date de l'emballage parent
-  sera touchée à l'étape 4. Tant que l'étape 4 n'est pas faite, une composition modifiée seule
-  n'est pas renvoyée.
+- **Composition d'emballage** : toujours sans horodatage propre, mais `container_repo::clear_composition`
+  date désormais l'emballage parent dans la même transaction (étape 4, test
+  `composition_change_returns_packaging`). Une composition modifiée est donc renvoyée.
 
 Prochaine étape après validation : étape 1.
