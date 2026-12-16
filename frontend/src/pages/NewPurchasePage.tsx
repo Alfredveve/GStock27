@@ -51,7 +51,13 @@ export function NewPurchasePage() {
         if (!r.ok) return setErrors(r.errors)
         setErrors({})
         if (cash.blocked) return
-        create.mutate({ idempotency_key: key, ...r.value }, { onSuccess: (p) => navigate(`/purchases/${p.id}`, { replace: true }) })
+        create.mutate(
+          { idempotency_key: key, ...r.value },
+          {
+            onSuccess: (p) =>
+              navigate(`/purchases/${p.id}`, { replace: true, state: { marginWarnings: p.margin_warnings ?? [] } }),
+          },
+        )
       }}
     >
       <Link to="/purchases" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-brand-700">

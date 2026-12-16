@@ -128,6 +128,8 @@ export interface Product {
   is_alcoholic: boolean
   track_stock: boolean
   is_active: boolean
+  /** Seuil de marge propre au produit (%) ; `null` = seuil global. */
+  margin_threshold: string | null
   /** Triés par facteur croissant (unité de base en premier). */
   packagings: Packaging[]
 }
@@ -317,6 +319,10 @@ export interface SaleResponse {
   paid_total: string
   change_due: string
   created_at: string
+  /** Avertissements de marge (prix catalogue sous le seuil), sans blocage. */
+  margin_warnings?: MarginWarning[]
+  /** Ventes à perte dérogées par un Admin (ligne, coût et prix). */
+  loss_overrides?: MarginWarning[]
   /** Vente encaissée hors ligne puis synchronisée. */
   is_offline?: boolean
   offline_ref?: string | null
@@ -452,6 +458,22 @@ export interface CreateSale {
   lines: { packaging_id: string; quantity: number; discount?: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
+  /** Motif de dérogation à la vente à perte (Admin). */
+  loss_override_reason?: string
+}
+
+/** Avertissement de marge renvoyé par le serveur (sans blocage). */
+export interface MarginWarning {
+  name: string
+  product_id?: string
+  packaging_id?: string
+  unit_price?: string
+  line_cost?: string
+  threshold_percent?: string
+}
+
+export interface MarginSettings {
+  min_margin_percent: string
 }
 
 export type LedgerEntryType = 'sale_credit' | 'payment' | 'sale_cancel' | 'sale_return'
@@ -535,6 +557,8 @@ export interface PurchaseLine {
 }
 
 export interface PurchaseDetail extends PurchaseSummary {
+  /** Renvoyés à la création seulement : CUMP sous le seuil de marge après achat. */
+  margin_warnings?: MarginWarning[]
   lines: PurchaseLine[]
   ledger: SupplierLedgerEntry[]
   containers: { id: number; container_id: string; movement_type: string; empty_delta: number; party_delta: number }[]

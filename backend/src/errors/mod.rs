@@ -29,6 +29,12 @@ pub enum AppError {
     /// Encours client dépassé (vente à crédit) : HTTP 400.
     #[error("{0}")]
     CreditLimitExceeded(String),
+    /// Vente à perte (prix catalogue sous le CUMP) sans dérogation Admin : HTTP 400.
+    #[error("{0}")]
+    SaleAtLoss(String),
+    /// Prix catalogue modifié sous le seuil de marge sans motif Admin : HTTP 400.
+    #[error("{0}")]
+    MarginBelowThreshold(String),
     #[error("authentification requise")]
     Unauthorized,
     #[error("identifiants invalides")]
@@ -110,6 +116,8 @@ impl AppError {
             Self::InsufficientStock(_) => (StatusCode::BAD_REQUEST, "INSUFFICIENT_STOCK"),
             Self::CashSessionRequired => (StatusCode::BAD_REQUEST, "CASH_SESSION_REQUIRED"),
             Self::CreditLimitExceeded(_) => (StatusCode::BAD_REQUEST, "CREDIT_LIMIT_EXCEEDED"),
+            Self::SaleAtLoss(_) => (StatusCode::BAD_REQUEST, "SALE_AT_LOSS"),
+            Self::MarginBelowThreshold(_) => (StatusCode::BAD_REQUEST, "MARGIN_BELOW_THRESHOLD"),
             Self::PriceUnknown(_) => (StatusCode::BAD_REQUEST, "PRICE_UNKNOWN"),
             Self::CreditOfflineForbidden => (StatusCode::BAD_REQUEST, "CREDIT_OFFLINE_FORBIDDEN"),
             Self::SafeInsufficient(_) => (StatusCode::BAD_REQUEST, "SAFE_INSUFFICIENT"),

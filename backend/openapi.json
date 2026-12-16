@@ -1556,6 +1556,48 @@
         }
       }
     },
+    "/api/v1/settings/margin": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "GET /api/v1/settings/margin — tout utilisateur connecté.",
+        "operationId": "margin",
+        "responses": {
+          "200": {
+            "description": "Seuil de marge minimale global"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "PUT /api/v1/settings/margin — Admin. Seuil global en pourcentage, audité.",
+        "operationId": "set_margin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMarginSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Seuil modifié"
+          },
+          "400": {
+            "description": "Seuil hors de 0 à 100 % ou plus de 4 décimales"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
     "/api/v1/treasury/accounts": {
       "get": {
         "tags": [
@@ -6336,6 +6378,13 @@
               "string",
               "null"
             ]
+          },
+          "loss_override_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motif de dérogation à la vente à perte (Admin uniquement, audité `sale.loss_override`)."
           }
         },
         "additionalProperties": false
@@ -6919,6 +6968,13 @@
               "$ref": "#/components/schemas/ContainerOpLine"
             },
             "description": "Vides rendus en échange (emballage ou conditionnement). Client identifié : déduits de son\nsolde ; vente anonyme : déduits de la consigne facturée (≤ emballages vendus)."
+          },
+          "loss_override_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motif de dérogation à la vente à perte (Admin uniquement, audité `sale.loss_override`)."
           }
         },
         "additionalProperties": false
@@ -8515,6 +8571,19 @@
         },
         "additionalProperties": false
       },
+      "SetMarginSettings": {
+        "type": "object",
+        "description": "Nouveau seuil global (Admin). Chaîne JSON obligatoire (`\"20\"`).",
+        "required": [
+          "min_margin_percent"
+        ],
+        "properties": {
+          "min_margin_percent": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Shortage": {
         "type": "object",
         "required": [
@@ -9342,6 +9411,13 @@
               "null"
             ]
           },
+          "margin_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motif exigé (Admin) quand le nouveau prix est sous le seuil de marge ; audité."
+          },
           "is_sellable": {
             "type": [
               "boolean",
@@ -9403,6 +9479,13 @@
               "boolean",
               "null"
             ]
+          },
+          "margin_threshold": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Seuil de marge du produit (%, Admin). Absent = inchangé, `null` = revenir au seuil global."
           }
         },
         "additionalProperties": false

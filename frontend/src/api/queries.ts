@@ -12,6 +12,7 @@ import { useAuth } from '../stores/auth'
 import { useCurrency } from '../stores/currency'
 import type { RefundMethod, SaleReturn } from '../features/sales/returns'
 import type {
+  MarginSettings,
   AccountingAccount,
   AccountingBalance,
   AccountingChecks,
@@ -478,6 +479,7 @@ export interface ConvertQuoteInput {
   customer_id?: string
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
+  loss_override_reason?: string
 }
 
 /** Transformation en vente aux prix du devis (mêmes effets qu'une vente POS). */
@@ -1439,6 +1441,24 @@ export function useSaveDepot(id?: string) {
     mutationFn: (body: Record<string, unknown>) =>
       id ? api.patch<DepotDetail>(`/depots/${id}`, body) : api.post<DepotDetail>('/depots', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.depots }),
+  })
+}
+
+/** Seuil de marge minimale global (lecture : tout utilisateur connecté). */
+export function useMarginSettings() {
+  return useQuery({
+    queryKey: ['settings', 'margin'],
+    queryFn: () => api.get<MarginSettings>('/settings/margin'),
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** Admin : nouveau seuil global (en pourcentage, chaîne). */
+export function useSetMarginSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: MarginSettings) => api.put<MarginSettings>('/settings/margin', body),
+    onSuccess: (m) => qc.setQueryData(['settings', 'margin'], m),
   })
 }
 

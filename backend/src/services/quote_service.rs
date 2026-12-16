@@ -311,6 +311,7 @@ pub async fn convert(
         idempotency_key: req.idempotency_key,
         price_type,
         customer_id,
+        loss_override_reason: req.loss_override_reason,
         lines: quote
             .lines
             .iter()

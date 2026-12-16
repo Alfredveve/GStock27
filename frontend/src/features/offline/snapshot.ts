@@ -20,6 +20,8 @@ export function snapshotProducts(snap: SyncSnapshot, search: string): Product[] 
       is_alcoholic: false,
       track_stock: p.track_stock,
       is_active: true,
+      // Seuil de marge absent de l'instantané caisse (contrôle au serveur) : seuil global.
+      margin_threshold: null,
       packagings: p.packagings.map((k) => ({
         id: k.id,
         product_id: p.id,

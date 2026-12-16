@@ -6,6 +6,7 @@ import { useAllDepots, useUsers } from '../api/queries'
 import type { AdminUser, DepotDetail } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner, Tabs } from '../components/ui'
+import { MarginForm } from '../features/admin/MarginForm'
 import { AccountRequests } from '../features/admin/AccountRequests'
 import { CurrencyForm } from '../features/admin/CurrencyForm'
 import { ROLE_LABEL } from '../features/admin/admin'
@@ -129,6 +130,7 @@ const TABS = [
   { id: 'users', label: 'Utilisateurs' },
   { id: 'depots', label: 'Dépôts' },
   { id: 'currency', label: 'Devise' },
+  { id: 'margin', label: 'Marge' },
 ] as const
 
 export function AdminPage() {
@@ -143,7 +145,7 @@ export function AdminPage() {
         value={tab}
         onChange={(id) => setParams(id === 'users' ? {} : { tab: id }, { replace: true })}
       />
-      {tab === 'users' ? <Users /> : tab === 'depots' ? <Depots /> : <CurrencyForm />}
+      {tab === 'users' ? <Users /> : tab === 'depots' ? <Depots /> : tab === 'currency' ? <CurrencyForm /> : <MarginForm />}
     </div>
   )
 }

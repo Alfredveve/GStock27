@@ -67,7 +67,12 @@ export interface ProductForm {
   isAlcoholic: boolean
   trackStock: boolean
   isActive: boolean
+  /** Seuil de marge du produit (%), vide = seuil global (Admin). */
+  marginThreshold: string
 }
+
+/** Pourcentage 0 à 100 avec 4 décimales au plus (vide accepté par le formulaire). */
+export const MARGIN_PERCENT = /^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/
 
 export const productForm = (p: Product): ProductForm => ({
   sku: p.sku,
@@ -76,6 +81,7 @@ export const productForm = (p: Product): ProductForm => ({
   isAlcoholic: p.is_alcoholic,
   trackStock: p.track_stock,
   isActive: p.is_active,
+  marginThreshold: p.margin_threshold ?? '',
 })
 
 export function productPatch(orig: Product, f: ProductForm): FormResult<Record<string, unknown>> {
@@ -90,6 +96,11 @@ export function productPatch(orig: Product, f: ProductForm): FormResult<Record<s
   if (f.isAlcoholic !== orig.is_alcoholic) patch.is_alcoholic = f.isAlcoholic
   if (orig.kind === 'product' && f.trackStock !== orig.track_stock) patch.track_stock = f.trackStock
   if (f.isActive !== orig.is_active) patch.is_active = f.isActive
+  const threshold = f.marginThreshold.trim()
+  if (threshold !== '' && !MARGIN_PERCENT.test(threshold)) {
+    return { ok: false, errors: { marginThreshold: '0 à 100 %, 4 décimales maximum' } }
+  }
+  if (threshold !== (orig.margin_threshold ?? '')) patch.margin_threshold = threshold === '' ? null : threshold
   return { ok: true, value: patch }
 }
 

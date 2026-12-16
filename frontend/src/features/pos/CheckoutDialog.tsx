@@ -5,9 +5,9 @@ import { useState } from 'react'
 import { useConvertQuote, useCreateSale } from '../../api/queries'
 import type { CreateSale, PaymentMethod, SaleResponse } from '../../api/types'
 import { Button, ErrorBox } from '../../components/ui'
-import { errorMessage, isNetworkError } from '../../lib/api'
+import { ApiError, errorMessage, isNetworkError } from '../../lib/api'
 import { addDecimal, compareDecimal, formatMoney, parseAmountInput } from '../../lib/money'
-import { useAuth } from '../../stores/auth'
+import { isAdmin, useAuth } from '../../stores/auth'
 import { nextOfflineRef } from '../offline/device'
 import { canSellOffline, provisionalReceipt, toOfflineSale, unqueueableReason } from '../offline/offlineSale'
 import { enqueueSale } from '../offline/outbox'
@@ -67,12 +67,16 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
   const { online } = useOffline()
   const [queueError, setQueueError] = useState<string | null>(null)
   const [queueing, setQueueing] = useState(false)
+  // Vente à perte : seul un Admin peut la passer, avec un motif (audité côté serveur).
+  const [lossReason, setLossReason] = useState('')
   const cart = useCart()
   const sum = useCartSummary()
   const create = useCreateSale(depotId)
   const convert = useConvertQuote(depotId)
   // Devis chargé : transformation aux prix du devis, sinon vente POS.
   const sale = cart.quote ? convert : create
+  const lossBlocked = sale.error instanceof ApiError && sale.error.code === 'SALE_AT_LOSS'
+  const lossMotif = isAdmin(user) && lossBlocked ? lossReason.trim() : ''
   const due = sum.due ?? '0'
   const [rows, setRows] = useState<Row[]>([{ id: 1, method: 'cash', input: due }])
   const nextId = Math.max(0, ...rows.map((r) => r.id)) + 1
@@ -98,7 +102,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
     ])
 
   const submit = () => {
-    if (!result.ok || overLimit) return
+    if (!result.ok || overLimit || (lossBlocked && isAdmin(user) && !lossMotif)) return
     const payments = entries.map((e) => ({ method: e.method, amount: e.amount ?? '0' }))
     const containers_returned = Object.entries(cart.returned).map(([container_id, quantity]) => ({
       container_id,
@@ -112,6 +116,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
           customer_id: cart.customer?.id,
           payments,
           containers_returned,
+          ...(lossMotif ? { loss_override_reason: lossMotif } : {}),
         },
         { onSuccess: onDone },
       )
@@ -128,6 +133,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
         })),
         payments,
         containers_returned,
+        ...(lossMotif ? { loss_override_reason: lossMotif } : {}),
       }
     if (!online) {
       void queue(payload)
@@ -319,6 +325,20 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
           {cart.quote && ' La transformation d\'un devis exige une connexion.'}
         </p>
       )}
+      {lossBlocked && isAdmin(user) && (
+        <label className="mb-2 block text-sm">
+          <span className="mb-1 block font-medium text-slate-700">Motif de vente à perte</span>
+          <input
+            value={lossReason}
+            onChange={(e) => setLossReason(e.target.value)}
+            placeholder="Ex. fin de stock, déstockage"
+            className="min-h-11 w-full rounded-lg border border-slate-300 px-3 outline-brand-500"
+          />
+          <span className="mt-1 block text-xs text-slate-500">
+            Le prix est sous le coût moyen. La vente sera enregistrée et tracée au journal.
+          </span>
+        </label>
+      )}
       {sale.isError && !queueing && !queueError && !isNetworkError(sale.error) && (
         <ErrorBox message={errorMessage(sale.error)} />
       )}
@@ -326,7 +346,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
       <Button
         onClick={submit}
         loading={sale.isPending || queueing}
-        disabled={!result.ok || overLimit || (!online && (!!cart.quote || !canSellOffline(entries.map((e) => ({ method: e.method })))))}
+        disabled={!result.ok || overLimit || (lossBlocked && isAdmin(user) && !lossMotif) || (!online && (!!cart.quote || !canSellOffline(entries.map((e) => ({ method: e.method })))))}
         className="mt-2 min-h-12 w-full text-base"
       >
         Valider la vente

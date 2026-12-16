@@ -59,6 +59,8 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::accounting::export_balance,
         handlers::settings::currency,
         handlers::settings::set_currency,
+        handlers::settings::margin,
+        handlers::settings::set_margin,
         handlers::treasury::list_accounts,
         handlers::treasury::create_bank,
         handlers::treasury::update_account,

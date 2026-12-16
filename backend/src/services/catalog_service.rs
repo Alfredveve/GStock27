@@ -19,7 +19,9 @@ use crate::{
     repositories::{
         audit_repo::{self, AuditEntry},
         catalog_repo::{self as repo, NewPackaging, NewProduct, ProductFilter},
+        settings_repo,
     },
+    services::margin,
     state::AppState,
 };
 
@@ -324,12 +326,23 @@ pub async fn update_product(
     req: UpdateProduct,
 ) -> AppResult<ProductResponse> {
     auth.require_role(CATALOG_WRITERS)?;
+    if req.margin_threshold.is_some() {
+        auth.require_role(&[Role::Admin])?;
+    }
     let mut tx = state.db.begin().await?;
     let old = repo::find_product_for_update(&mut tx, id)
         .await?
         .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
 
     let mut new = old.clone();
+    if let Some(v) = req.margin_threshold {
+        if v.is_some_and(|t| !margin::is_valid_threshold(t)) {
+            return Err(AppError::BadRequest(
+                "seuil de marge : de 0 à 100 %, 4 décimales maximum".into(),
+            ));
+        }
+        new.margin_threshold = v.map(|t| t.normalize());
+    }
     if let Some(v) = &req.sku {
         new.sku = required_text("sku", v, SKU_MAX)?;
     }
@@ -445,26 +458,55 @@ pub async fn update_packaging(
         new.is_active = v;
     }
 
+    // Prix sous le seuil de marge : Admin + motif (audité). CUMP agrégé sur tous les dépôts.
+    let price_moved =
+        old.price_retail != new.price_retail || old.price_wholesale != new.price_wholesale;
+    let margin_reason = req
+        .margin_reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned);
+    if price_moved {
+        let product = repo::find_product(&mut tx, product_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
+        let (qty, value) = repo::stock_totals(&mut tx, product_id).await?;
+        let global = settings_repo::margin(&mut tx).await?;
+        let threshold = margin::effective_threshold(product.margin_threshold, global);
+        let units = i64::from(new.units_per_package);
+        let below = [new.price_retail, new.price_wholesale]
+            .into_iter()
+            .flatten()
+            .any(|price| margin::packaging_below_threshold(price, units, qty, value, threshold));
+        if below {
+            auth.require_role(&[Role::Admin])?;
+            if margin_reason.is_none() {
+                return Err(AppError::MarginBelowThreshold(format!(
+                    "prix sous le seuil de marge ({threshold} %) : motif requis"
+                )));
+            }
+        }
+    }
+
     let saved = repo::update_packaging(&mut tx, &new).await?;
     repo::touch_product(&mut tx, product_id).await?;
     let price_changed =
         old.price_retail != saved.price_retail || old.price_wholesale != saved.price_wholesale;
-    audit_repo::insert(
-        &mut tx,
-        audit(
-            auth,
-            if price_changed {
-                "packaging.price_change"
-            } else {
-                "packaging.update"
-            },
-            "packaging",
-            id,
-            Some(json!(old)),
-            Some(json!(saved)),
-        ),
-    )
-    .await?;
+    let mut entry = audit(
+        auth,
+        if price_changed {
+            "packaging.price_change"
+        } else {
+            "packaging.update"
+        },
+        "packaging",
+        id,
+        Some(json!(old)),
+        Some(json!(saved)),
+    );
+    entry.reason = margin_reason.as_deref();
+    audit_repo::insert(&mut tx, entry).await?;
     tx.commit().await?;
     Ok(saved)
 }

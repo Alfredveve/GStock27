@@ -7,6 +7,7 @@ import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { CategorySelect, Check, Field } from '../features/catalog/fields'
 import { productForm, productPatch } from '../features/catalog/forms'
+import { isAdmin, useAuth } from '../stores/auth'
 import { AddPackagingForm, CompositionForm, EditPackagingForm } from '../features/catalog/PackagingForms'
 import { errorMessage } from '../lib/api'
 import { formatMoney } from '../lib/money'
@@ -18,6 +19,7 @@ function ProductDetails({ product }: { product: Product }) {
   const r = productPatch(product, f)
   const dirty = !r.ok || Object.keys(r.value).length > 0
   const service = product.kind === 'service'
+  const admin = isAdmin(useAuth((s) => s.user))
   return (
     <Card title="Fiche produit">
       <form
@@ -51,6 +53,16 @@ function ProductDetails({ product }: { product: Product }) {
           onChange={(v) => setF({ ...f, isActive: v })}
           hint="Un produit inactif n'apparaît plus en caisse."
         />
+        {admin && (
+          <Field
+            label="Seuil de marge (%)"
+            inputMode="decimal"
+            value={f.marginThreshold}
+            onChange={(e) => setF({ ...f, marginThreshold: e.target.value })}
+            error={errors.marginThreshold}
+            placeholder="Vide = seuil global"
+          />
+        )}
         {update.isError && <ErrorBox message={errorMessage(update.error)} />}
         <div className="flex gap-2">
           <Button type="submit" loading={update.isPending} disabled={!dirty}>
