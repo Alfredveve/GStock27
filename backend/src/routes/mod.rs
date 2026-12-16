@@ -275,6 +275,7 @@ fn api_v1() -> Router<AppState> {
             "/depots/{depot_id}/sync/snapshot",
             get(handlers::sync::snapshot),
         )
+        .route("/depots/{depot_id}/sync/pull", get(handlers::sync::pull))
         .route(
             "/depots/{depot_id}/quotes",
             get(handlers::quotes::list).post(handlers::quotes::create),

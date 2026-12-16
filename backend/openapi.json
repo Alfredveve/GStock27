@@ -3389,6 +3389,63 @@
         }
       }
     },
+    "/api/v1/depots/{depot_id}/sync/pull": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "GET /api/v1/depots/{depot_id}/sync/pull — modifications depuis un curseur (pierres tombales\ncomprises). Appels successifs tant que `has_more` vaut vrai, puis le dernier curseur reçu.",
+        "operationId": "pull",
+        "parameters": [
+          {
+            "name": "depot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Curseur renvoyé par l'appel précédent ; absent = premier appel (tout l'historique).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Lignes par entité et par page : 1 à 2000, défaut 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page de modifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPullPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Curseur ou limite invalide"
+          },
+          "403": {
+            "description": "Pas d'accès au dépôt"
+          }
+        }
+      }
+    },
     "/api/v1/sales/{sale_id}/returns": {
       "get": {
         "tags": [
@@ -6122,6 +6179,35 @@
         },
         "additionalProperties": false
       },
+      "ContainerChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deposit_price",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "deposit_price": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ContainerMovementType": {
         "type": "string",
         "enum": [
@@ -7069,6 +7155,41 @@
           }
         }
       },
+      "CustomerChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CustomerPayment": {
         "type": "object",
         "description": "Règlement client (réduit la créance, plafonné au solde dû). Idempotent.",
@@ -7243,6 +7364,33 @@
           "xlsx",
           "pdf"
         ]
+      },
+      "HoldingChange": {
+        "type": "object",
+        "required": [
+          "customer_id",
+          "container_id",
+          "quantity",
+          "updated_at"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "container_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "ImportKind": {
         "type": "string",
@@ -7801,6 +7949,68 @@
           "cancelled"
         ]
       },
+      "PackagingChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "product_id",
+          "name",
+          "units_per_package",
+          "is_base",
+          "is_sellable",
+          "containers",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "units_per_package": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_base": {
+            "type": "boolean"
+          },
+          "is_sellable": {
+            "type": "boolean"
+          },
+          "price_retail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_wholesale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotQty"
+            }
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PartyMismatchView": {
         "type": "object",
         "description": "Tiers dont le solde comptable (auxiliaire 411 / 401, toutes périodes à ce jour) diffère du\nsolde métier : code renommé ou réutilisé après une clôture, données antérieures… `kind` =\n`customer` | `supplier` ; `name` / `operational_balance` nuls si aucun tiers ne porte le code.\nSoldes au sens du tiers : dû par le client, dû au fournisseur.",
@@ -7961,6 +8171,40 @@
           "retail",
           "wholesale"
         ]
+      },
+      "ProductChange": {
+        "type": "object",
+        "description": "`is_active: false` = retiré : le client supprime l'élément de son cache.",
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "track_stock",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "track_stock": {
+            "type": "boolean"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "ProductKind": {
         "type": "string",
@@ -8521,6 +8765,36 @@
           }
         }
       },
+      "StockChange": {
+        "type": "object",
+        "description": "État du stock d'un produit dans le dépôt (quantité de base et soldes par conditionnement).",
+        "required": [
+          "product_id",
+          "quantity_base",
+          "balances",
+          "updated_at"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity_base": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotBalance"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SupplierPayment": {
         "type": "object",
         "description": "Règlement fournisseur ultérieur (≤ solde dû). Idempotent.",
@@ -8552,6 +8826,55 @@
           }
         },
         "additionalProperties": false
+      },
+      "SyncChanges": {
+        "type": "object",
+        "required": [
+          "products",
+          "packagings",
+          "containers",
+          "stock",
+          "customers",
+          "customer_holdings"
+        ],
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductChange"
+            }
+          },
+          "packagings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackagingChange"
+            }
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerChange"
+            }
+          },
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockChange"
+            }
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerChange"
+            }
+          },
+          "customer_holdings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoldingChange"
+            }
+          }
+        }
       },
       "SyncError": {
         "type": "object",
@@ -8611,6 +8934,32 @@
           }
         },
         "additionalProperties": false
+      },
+      "SyncPullPage": {
+        "type": "object",
+        "required": [
+          "generated_at",
+          "has_more",
+          "cursor",
+          "changes"
+        ],
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Vrai : rappeler l'endpoint avec `cursor` avant de considérer la synchro à jour."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Curseur opaque à renvoyer tel quel au prochain appel."
+          },
+          "changes": {
+            "$ref": "#/components/schemas/SyncChanges"
+          }
+        }
       },
       "SyncPush": {
         "type": "object",

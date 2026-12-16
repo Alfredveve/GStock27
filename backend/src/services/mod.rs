@@ -28,6 +28,7 @@ pub mod sale_return_service;
 pub mod sale_service;
 pub mod settings_service;
 pub mod stock_service;
+pub mod sync_pull_service;
 pub mod sync_service;
 pub mod transfer_service;
 pub mod treasury_service;
