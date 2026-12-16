@@ -261,6 +261,8 @@ def write_har(ids: dict) -> None:
     """Écrit `scan-reads.har` : une requête GET vérifiée (2xx) par opération de lecture."""
     spec = json.loads(SPEC_FILE.read_text(encoding="utf-8"))
     texts = text_values()
+    # Curseur valide de `sync/pull` : celui renvoyé par un pull réel sur le dépôt de scan.
+    texts["cursor"] = call("GET", f"/depots/{ids['DEPOT']}/sync/pull")["cursor"]
     host = ENV["APP_HOST"].rstrip("/")
     entries, skipped = [], []
     for path, ops in spec["paths"].items():
