@@ -206,6 +206,89 @@ async fn route_checks_depot_access_and_paginates(db: PgPool) -> R {
     Ok(())
 }
 
+/// Une composition modifiée seule (l'article n'est pas touché) remonte au pull : l'emballage
+/// parent est daté au changement.
+#[sqlx::test]
+async fn composition_change_returns_packaging(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let depot = Uuid::new_v4();
+    let (st, p) = c
+        .call(
+            Method::POST,
+            "/products",
+            &admin,
+            Some(json!({
+                "sku": "BRA", "name": "Bière",
+                "base_unit": {"name": "bouteille", "price_retail": "650"}
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{p}");
+    let pid: Uuid = p["id"].as_str().ok_or("id")?.parse()?;
+    let pk: Uuid = p["packagings"][0]["id"].as_str().ok_or("pk")?.parse()?;
+    let (st, k) = c
+        .call(
+            Method::POST,
+            "/containers",
+            &admin,
+            Some(json!({"code": "CAS", "name": "Casier", "deposit_price": "500"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{k}");
+    let cid: Uuid = k["id"].as_str().ok_or("id")?.parse()?;
+
+    // Emballage ancien (horodatage reculé de 2 h) : hors fenêtre de chevauchement une fois le
+    // curseur avancé par un article récent. Sans la datation de l'emballage parent, il
+    // n'est pas renvoyé.
+    sqlx::query("ALTER TABLE product_packagings DISABLE TRIGGER packagings_set_updated_at")
+        .execute(&c.db)
+        .await?;
+    sqlx::query(
+        "UPDATE product_packagings SET updated_at = now() - interval '2 hours' WHERE id = $1",
+    )
+    .bind(pk)
+    .execute(&c.db)
+    .await?;
+    sqlx::query("ALTER TABLE product_packagings ENABLE TRIGGER packagings_set_updated_at")
+        .execute(&c.db)
+        .await?;
+    let (st, p2) = c
+        .call(
+            Method::POST,
+            "/products",
+            &admin,
+            Some(json!({
+                "sku": "EAU", "name": "Eau",
+                "base_unit": {"name": "bouteille", "price_retail": "300"}
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{p2}");
+
+    let first = pull(&c.db, depot, None, 500).await?;
+    let (st, v) = c
+        .call(
+            Method::PUT,
+            &format!("/products/{pid}/packagings/{pk}/containers"),
+            &admin,
+            Some(json!({"items": [{"container_id": cid, "quantity": 1}]})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+
+    let second = pull(&c.db, depot, Some(&first.cursor), 500).await?;
+    let row = second
+        .changes
+        .packagings
+        .iter()
+        .find(|x| x.id == pk)
+        .ok_or("emballage absent après changement de composition")?;
+    assert_eq!(row.containers.len(), 1);
+    assert_eq!(row.containers[0].container_id, cid);
+    Ok(())
+}
+
 #[sqlx::test]
 async fn rejects_bad_limit_and_cursor(db: PgPool) -> R {
     let c = Ctx::new(db)?;

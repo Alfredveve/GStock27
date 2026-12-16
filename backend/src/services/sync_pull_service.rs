@@ -182,7 +182,8 @@ pub async fn pull(
         })
         .collect();
 
-    // Emballages avec leur composition (pas d'horodatage propre : voir étape 4 du design).
+    // Emballages avec leur composition. La composition n'a pas d'horodatage propre : chaque
+    // changement date l'emballage parent (`container_repo::clear_composition`).
     let p = start.packagings;
     let rows = repo::packagings_after(db, p.t, p.k, limit).await?;
     full |= is_full(rows.len(), limit);
