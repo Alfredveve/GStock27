@@ -30,6 +30,9 @@ Disposition détaillée des écrans (en-tête, cartes, grilles KPI, onglets, mod
 | boutons de formulaire | `FormActions` (pied collant dans une `Sheet`) |
 | modale / feuille | `Sheet` |
 | liste de données | `DataTable` (quadrillé ≥ 768 px, cartes en dessous, `rowLink` / `onRowClick`, `bare` dans une carte) |
+| filtres courts (période, statut) | `Chips` (`pages/SalesPage.tsx`) |
+| champ de montant | `MoneyInput` (devise affichée dans le champ) |
+| détail d'une ligne | `Sheet` ouverte par `onRowClick` |
 | tableau HTML libre dans une carte | `<div className="table-frame"><table className="w-full text-sm">` |
 | chargement / erreur | `Spinner`, `ErrorBox` |
 
@@ -37,4 +40,5 @@ Disposition détaillée des écrans (en-tête, cartes, grilles KPI, onglets, mod
 
 - Espacement entre cartes et sections : `space-y-4` / `gap-4` à `gap-6`.
 - Grilles KPI : `grid grid-cols-2 gap-3 sm:gap-4` puis `xl:grid-cols-4` ou `5`.
+- Grande valeur dans une carte étroite (KPI sur mobile) : `text-lg sm:text-2xl [overflow-wrap:anywhere]`, jamais `truncate` sur un montant (« 342 000 F… » est illisible).
 - Contenu jamais collé aux bords : padding de carte homogène, listes pleine largeur dans une carte avec marges négatives égales au padding (`-mx-4 md:-mx-6`).
