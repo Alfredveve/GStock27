@@ -45,6 +45,8 @@ pub struct SellablePackaging {
     pub packaging_active: bool,
     pub product_active: bool,
     pub track_stock: bool,
+    /// Seuil de marge propre au produit (%) ; `None` = seuil global.
+    pub margin_threshold: Option<Decimal>,
 }
 
 pub async fn sellable_packagings(
@@ -54,7 +56,8 @@ pub async fn sellable_packagings(
     sqlx::query_as::<_, SellablePackaging>(
         "SELECT pk.id AS packaging_id, pk.product_id, pk.name, pk.units_per_package, \
                 pk.price_retail, pk.price_wholesale, pk.is_sellable, \
-                pk.is_active AS packaging_active, p.is_active AS product_active, p.track_stock \
+                pk.is_active AS packaging_active, p.is_active AS product_active, p.track_stock, \
+                p.margin_threshold \
          FROM product_packagings pk JOIN products p ON p.id = pk.product_id \
          WHERE pk.id = ANY($1)",
     )

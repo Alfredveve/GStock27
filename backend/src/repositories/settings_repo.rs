@@ -45,3 +45,29 @@ pub async fn set_currency(conn: &mut PgConnection, c: &Currency) -> Result<(), s
     .await?;
     Ok(())
 }
+
+/// Seuil de marge minimale global (ligne unique de `margin_settings`).
+pub async fn margin(conn: &mut PgConnection) -> Result<Decimal, sqlx::Error> {
+    let (v,): (Decimal,) =
+        sqlx::query_as("SELECT min_margin_percent FROM margin_settings WHERE id")
+            .fetch_one(conn)
+            .await?;
+    Ok(v)
+}
+
+/// Seuil de marge verrouillé (modification).
+pub async fn lock_margin(conn: &mut PgConnection) -> Result<Decimal, sqlx::Error> {
+    let (v,): (Decimal,) =
+        sqlx::query_as("SELECT min_margin_percent FROM margin_settings WHERE id FOR UPDATE")
+            .fetch_one(conn)
+            .await?;
+    Ok(v)
+}
+
+pub async fn set_margin(conn: &mut PgConnection, percent: Decimal) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE margin_settings SET min_margin_percent = $1 WHERE id")
+        .bind(percent)
+        .execute(conn)
+        .await?;
+    Ok(())
+}

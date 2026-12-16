@@ -123,6 +123,7 @@ async fn apply(
         idempotency_key: op.operation_id.to_string(),
         price_type: op.sale.price_type,
         customer_id: op.sale.customer_id,
+        loss_override_reason: None,
         lines: op
             .sale
             .lines

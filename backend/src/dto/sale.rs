@@ -29,6 +29,9 @@ pub struct CreateSale {
     /// solde ; vente anonyme : déduits de la consigne facturée (≤ emballages vendus).
     #[serde(default)]
     pub containers_returned: Vec<ContainerOpLine>,
+    /// Motif de dérogation à la vente à perte (Admin uniquement, audité `sale.loss_override`).
+    #[serde(default)]
+    pub loss_override_reason: Option<String>,
 }
 
 fn default_price_type() -> PriceType {

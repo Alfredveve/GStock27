@@ -30,17 +30,17 @@ use crate::{
     },
     repositories::{
         audit_repo::{self, AuditEntry},
-        container_repo,
+        catalog_repo, container_repo,
         idempotency_repo::{self, Claim},
         purchase_repo::{
             self as repo, NewEntry, NewLine, NewPurchase, PurchaseFilter, SupplierFilter,
         },
-        sale_repo,
+        sale_repo, settings_repo, stock_repo,
     },
     services::{
         accounting_close_service, cash_service,
         container_service::{self, ApplyCtx, Party},
-        customer_service,
+        customer_service, margin,
         purchase_order_service::{self, OrderReceipt},
         stock_service::{self, MoveCtx, Valuation},
     },
@@ -494,6 +494,39 @@ pub(crate) async fn create_inner(
     if let Some(r) = receipt {
         purchase_order_service::record_receipt(&mut tx, r, &req.lines).await?;
     }
+    // Alerte de marge (avertissement seulement) : CUMP après achat sous le seuil du produit.
+    let global_margin = settings_repo::margin(&mut tx).await?;
+    let product_ids: Vec<Uuid> = infos
+        .values()
+        .map(|pk| pk.product_id)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut margin_warnings = Vec::new();
+    for product_id in product_ids {
+        let stock = stock_repo::item_tx(&mut tx, depot_id, product_id).await?;
+        let product = catalog_repo::find_product(&mut tx, product_id)
+            .await?
+            .ok_or_else(|| AppError::Internal("produit perdu".into()))?;
+        let prices = catalog_repo::retail_prices(&mut tx, product_id).await?;
+        let threshold = margin::effective_threshold(product.margin_threshold, global_margin);
+        let below = prices.iter().any(|(units, price)| {
+            margin::packaging_below_threshold(
+                *price,
+                i64::from(*units),
+                stock.quantity_base,
+                stock.stock_value,
+                threshold,
+            )
+        });
+        if below {
+            margin_warnings.push(json!({
+                "product_id": product_id,
+                "name": product.name,
+                "threshold_percent": threshold,
+            }));
+        }
+    }
 
     // Grand livre fournisseur : + total de l'achat, − chaque paiement (verrou fournisseur).
     repo::lock_supplier(&mut tx, supplier.id)
@@ -587,8 +620,11 @@ pub(crate) async fn create_inner(
         },
     )
     .await?;
-    let response = serde_json::to_value(resp)
+    let mut response = serde_json::to_value(resp)
         .map_err(|e| AppError::Internal(format!("sérialisation achat : {e}")))?;
+    if let Value::Object(map) = &mut response {
+        map.insert("margin_warnings".into(), json!(margin_warnings));
+    }
     idempotency_repo::store_response(&mut tx, auth.id(), key, &response).await?;
     tx.commit().await?;
     Ok((true, response))

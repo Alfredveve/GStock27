@@ -8,7 +8,7 @@ import {
 } from '../../api/queries'
 import type { Packaging, Product } from '../../api/types'
 import { Button, ErrorBox, FormActions, Spinner } from '../../components/ui'
-import { errorMessage } from '../../lib/api'
+import { ApiError, errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { Check, Field } from './fields'
 import { type PackagingForm, packagingForm, packagingPatch, parsePrice } from './forms'
@@ -50,6 +50,10 @@ export function EditPackagingForm({ product, pack, onDone }: { product: Product;
   const update = useUpdatePackaging(product.id, pack.id)
   const [f, setF] = useState(() => packagingForm(pack))
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // Prix sous le seuil de marge : motif Admin exigé par le serveur (audité).
+  const [marginReason, setMarginReason] = useState('')
+  const marginBlocked = update.error instanceof ApiError && update.error.code === 'MARGIN_BELOW_THRESHOLD'
+  const motif = marginReason.trim()
   const r = packagingPatch(pack, f)
   const dirty = !r.ok || Object.keys(r.value).length > 0
   return (
@@ -58,8 +62,9 @@ export function EditPackagingForm({ product, pack, onDone }: { product: Product;
       onSubmit={(e) => {
         e.preventDefault()
         if (!r.ok) return setErrors(r.errors)
+        if (marginBlocked && !motif) return
         setErrors({})
-        update.mutate(r.value, { onSuccess: onDone })
+        update.mutate(motif ? { ...r.value, margin_reason: motif } : r.value, { onSuccess: onDone })
       }}
     >
       <Field label="Nom" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} />
@@ -67,9 +72,25 @@ export function EditPackagingForm({ product, pack, onDone }: { product: Product;
         Facteur : {pack.is_base ? 'unité de base (1)' : `${pack.units_per_package} unités de base`} — non modifiable.
       </p>
       <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={pack.is_base} />
+      {marginBlocked && (
+        <label className="block text-sm">
+          <span className="mb-1 block font-medium text-slate-700">Motif (prix sous le seuil de marge)</span>
+          <input
+            value={marginReason}
+            onChange={(e) => setMarginReason(e.target.value)}
+            placeholder="Ex. déstockage, concurrence"
+            className="min-h-11 w-full rounded-lg border border-slate-300 px-3 outline-brand-500"
+          />
+        </label>
+      )}
       {update.isError && <ErrorBox message={errorMessage(update.error)} />}
       <FormActions>
-        <Button type="submit" loading={update.isPending} disabled={!dirty} className="min-h-12 sm:min-h-10">
+        <Button
+          type="submit"
+          loading={update.isPending}
+          disabled={!dirty || (marginBlocked && !motif)}
+          className="min-h-12 sm:min-h-10"
+        >
           Enregistrer
         </Button>
       </FormActions>
