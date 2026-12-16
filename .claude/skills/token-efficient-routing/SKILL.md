@@ -1,6 +1,6 @@
 ---
 name: token-efficient-routing
-description: Route les tâches et sous-agents vers le modèle le plus léger capable de les réussir (Haiku 5.5 par défaut, Sonnet 5.5 pour le développement standard, Opus 5.5 pour l'architecture et les problèmes profonds). Utiliser quand une tâche implique de lancer des sous-agents, d'explorer une codebase, de lire beaucoup de fichiers ou de choisir un modèle pour une sous-tâche ou un fichier d'agent.
+description: Utiliser quand une tâche implique de lancer des sous-agents, d'explorer une codebase, de lire beaucoup de fichiers ou de choisir un modèle pour une sous-tâche ou un fichier d'agent. Route chaque tâche vers le modèle le plus léger capable de la réussir (Haiku 5.5 par défaut, Sonnet 5.5 pour le développement standard, Opus 5.5 pour l'architecture et les problèmes profonds).
 ---
 
 # Routage économe en tokens
