@@ -94,8 +94,9 @@ function PackagingRow({ pack, onEdit }: { pack: Packaging; onEdit: () => void })
           )}
         </p>
         <p className="text-sm text-slate-600 tabular-nums">
-          Détail {pack.price_retail ? formatMoney(pack.price_retail) : '—'} · Gros{' '}
-          {pack.price_wholesale ? formatMoney(pack.price_wholesale) : '—'}
+          {pack.is_base
+            ? `Détail ${pack.price_retail ? formatMoney(pack.price_retail) : '—'}`
+            : `Gros ${pack.price_wholesale ? formatMoney(pack.price_wholesale) : '—'}`}
           {pack.barcode && <span className="text-slate-400"> · {pack.barcode}</span>}
         </p>
       </div>

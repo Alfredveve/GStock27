@@ -104,11 +104,11 @@ export function productPatch(orig: Product, f: ProductForm): FormResult<Record<s
   return { ok: true, value: patch }
 }
 
+/** Règle de prix : prix détail sur l'unité de base, prix gros sur carton/casier/pack. */
 export interface PackRow {
   name: string
   units: string
   barcode: string
-  priceRetail: string
   priceWholesale: string
 }
 
@@ -118,11 +118,11 @@ export interface NewProductForm {
   categoryId: string
   kind: 'product' | 'service'
   isAlcoholic: boolean
-  base: Omit<PackRow, 'units'>
+  base: { name: string; barcode: string; priceRetail: string }
   packs: PackRow[]
 }
 
-/** Création : unité de base (facteur 1) + conditionnements (facteur entier > 1, noms uniques). */
+/** Création : unité de base (facteur 1, prix détail) + conditionnements (facteur entier > 1, prix gros). */
 export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
   const errors: Record<string, string> = {}
   if (f.sku.trim() === '') errors.sku = 'SKU requis'
@@ -137,7 +137,6 @@ export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
     name: f.base.name.trim(),
     barcode: f.base.barcode.trim() || undefined,
     price_retail: price('base.priceRetail', f.base.priceRetail),
-    price_wholesale: price('base.priceWholesale', f.base.priceWholesale),
   }
   const names = new Set([base.name.toLowerCase()])
   const packagings = f.packs.map((r, i) => {
@@ -153,7 +152,6 @@ export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
       name,
       units_per_package: units,
       barcode: r.barcode.trim() || undefined,
-      price_retail: price(`packs.${i}.priceRetail`, r.priceRetail),
       price_wholesale: price(`packs.${i}.priceWholesale`, r.priceWholesale),
     }
   })

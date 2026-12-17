@@ -13,28 +13,34 @@ import { formatMoney } from '../../lib/money'
 import { Check, Field } from './fields'
 import { type PackagingForm, packagingForm, packagingPatch, parsePrice } from './forms'
 
+/** Un seul prix par conditionnement : détail pour l'unité de base, gros pour les autres. */
 function PackagingFields({
   f,
   set,
   errors,
   base,
+  showActive,
 }: {
   f: PackagingForm
   set: (p: Partial<PackagingForm>) => void
   errors: Record<string, string>
   base: boolean
+  showActive: boolean
 }) {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      {base ? (
         <Field label="Prix détail" inputMode="decimal" value={f.priceRetail} onChange={(e) => set({ priceRetail: e.target.value })} error={errors.priceRetail} />
+      ) : (
         <Field label="Prix gros" inputMode="decimal" value={f.priceWholesale} onChange={(e) => set({ priceWholesale: e.target.value })} error={errors.priceWholesale} />
-      </div>
-      <p className="-mt-1 text-xs text-slate-500">Laisser vide : non vendu à ce tarif.</p>
+      )}
+      <p className="-mt-1 text-xs text-slate-500">
+        {base ? 'Unité de base : prix détail uniquement.' : 'Carton, casier, pack : prix gros uniquement.'} Laisser vide : non vendu à ce tarif.
+      </p>
       <Field label="Code-barres" value={f.barcode} onChange={(e) => set({ barcode: e.target.value })} />
       <Check label="Vendable en caisse" checked={f.isSellable} onChange={(v) => set({ isSellable: v })} />
       <Check label="Achetable (réceptions)" checked={f.isPurchasable} onChange={(v) => set({ isPurchasable: v })} />
-      {!base && (
+      {showActive && (
         <Check
           label="Actif"
           checked={f.isActive}
@@ -71,7 +77,7 @@ export function EditPackagingForm({ product, pack, onDone }: { product: Product;
       <p className="text-sm text-slate-600">
         Facteur : {pack.is_base ? 'unité de base (1)' : `${pack.units_per_package} unités de base`} — non modifiable.
       </p>
-      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={pack.is_base} />
+      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={pack.is_base} showActive={!pack.is_base} />
       {marginBlocked && (
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-slate-700">Motif (prix sous le seuil de marge)</span>
@@ -122,18 +128,15 @@ export function AddPackagingForm({ product, onDone }: { product: Product; onDone
         if (!name) errs.name = 'Nom requis'
         else if (product.packagings.some((k) => k.name.toLowerCase() === name.toLowerCase())) errs.name = 'Nom déjà utilisé'
         if (!/^\d+$/.test(units.trim()) || Number(units) < 2) errs.units = 'Entier ≥ 2'
-        const retail = parsePrice(f.priceRetail)
         const wholesale = parsePrice(f.priceWholesale)
-        if (!retail.ok) errs.priceRetail = 'Montant invalide'
         if (!wholesale.ok) errs.priceWholesale = 'Montant invalide'
         setErrors(errs)
-        if (Object.keys(errs).length || !retail.ok || !wholesale.ok) return
+        if (Object.keys(errs).length || !wholesale.ok) return
         add.mutate(
           {
             name,
             units_per_package: Number(units),
             barcode: f.barcode.trim() || undefined,
-            price_retail: retail.value ?? undefined,
             price_wholesale: wholesale.value ?? undefined,
             is_sellable: f.isSellable,
             is_purchasable: f.isPurchasable,
@@ -147,7 +150,7 @@ export function AddPackagingForm({ product, onDone }: { product: Product; onDone
         <Field label={`× ${base?.name ?? 'unités'}`} inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} error={errors.units} />
       </div>
       <p className="text-xs text-slate-500">Le facteur ne pourra plus être modifié.</p>
-      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base />
+      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={false} showActive={false} />
       {add.isError && <ErrorBox message={errorMessage(add.error)} />}
       <FormActions>
         <Button type="submit" loading={add.isPending} className="min-h-12 sm:min-h-10">
