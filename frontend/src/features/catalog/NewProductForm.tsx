@@ -5,7 +5,7 @@ import type { Product } from '../../api/types'
 import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { CategorySelect, Check, Field } from './fields'
-import { type NewProductForm as Form, type PackRow, newProductPayload } from './forms'
+import { PACKAGING_PRESETS, type NewProductForm as Form, type PackRow, newProductPayload, presetPack } from './forms'
 
 const emptyPack = (): PackRow => ({ name: '', units: '', barcode: '', priceWholesale: '' })
 
@@ -101,9 +101,20 @@ export function NewProductForm({ onCreated }: { onCreated: (p: Product) => void 
               <Field label="Code-barres" value={p.barcode} onChange={(e) => setPack(i, { barcode: e.target.value })} />
             </fieldset>
           ))}
-          <Button variant="secondary" onClick={() => setF((x) => ({ ...x, packs: [...x.packs, emptyPack()] }))}>
-            <Plus className="size-4" aria-hidden /> Conditionnement
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {PACKAGING_PRESETS.map((preset) => (
+              <Button
+                key={preset.key}
+                variant="secondary"
+                onClick={() => setF((x) => ({ ...x, packs: [...x.packs, presetPack(preset.key)] }))}
+              >
+                <Plus className="size-4" aria-hidden /> {preset.label} ({preset.units})
+              </Button>
+            ))}
+            <Button variant="secondary" onClick={() => setF((x) => ({ ...x, packs: [...x.packs, emptyPack()] }))}>
+              <Plus className="size-4" aria-hidden /> Autre
+            </Button>
+          </div>
           <p className="text-xs text-slate-500">Le facteur d'un conditionnement ne pourra plus être modifié après création.</p>
         </div>
       )}
