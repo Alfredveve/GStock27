@@ -318,9 +318,10 @@ pub(crate) async fn create_inner(
                 .copied()
                 .ok_or_else(|| AppError::Internal("ligne de devis manquante".into()))?,
             None => (
-                match req.price_type {
+                match req.price_type.for_line(pk.is_base) {
                     PriceType::Retail => pk.price_retail,
                     PriceType::Wholesale => pk.price_wholesale,
+                    PriceType::Mixed => None,
                 }
                 .ok_or_else(|| {
                     AppError::BadRequest(format!("prix non défini pour : {}", pk.name))
@@ -339,7 +340,7 @@ pub(crate) async fn create_inner(
                     && catalog_repo::price_seen_since(
                         &mut tx,
                         pk.packaging_id,
-                        req.price_type,
+                        req.price_type.for_line(pk.is_base),
                         sent,
                         Utc::now() - chrono::Duration::hours(OFFLINE_PRICE_WINDOW_HOURS),
                     )

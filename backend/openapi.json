@@ -8225,7 +8225,8 @@
         "type": "string",
         "enum": [
           "retail",
-          "wholesale"
+          "wholesale",
+          "mixed"
         ]
       },
       "ProductChange": {

@@ -97,7 +97,11 @@ export interface SalesReport {
 }
 
 export type PaymentMethod = 'cash' | 'mobile_money' | 'card' | 'bank_transfer' | 'credit'
-export type PriceType = 'retail' | 'wholesale'
+/** Type de prix d'une vente ou d'un devis ; `mixed` = chaque ligne à son prix (détail unité, gros sinon). */
+export type PriceType = 'retail' | 'wholesale' | 'mixed'
+
+/** Prix stockés par conditionnement (le mode mixte n'a pas de prix propre). */
+export type UnitPriceType = 'retail' | 'wholesale'
 
 export interface Packaging {
   id: string

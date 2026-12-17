@@ -279,6 +279,38 @@ async fn wholesale_and_discount_rules(db: PgPool) -> R {
 }
 
 #[sqlx::test]
+async fn mixed_sale_prices_each_line_by_its_packaging(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let url = format!("/depots/{}/sales", s.depot);
+
+    // Mixte : 2 bouteilles au détail (2 × 650) + 1 casier au gros (14 400) = 15 700.
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({
+                "idempotency_key": "vente-mixte-01", "price_type": "mixed",
+                "lines": [
+                    {"packaging_id": s.bouteille, "quantity": 2},
+                    {"packaging_id": s.casier, "quantity": 1}
+                ],
+                "payments": [{"method": "bank_transfer", "amount": "15700"}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert_eq!(v["price_type"], "mixed");
+    assert_eq!(
+        (v["subtotal"].as_str(), v["total"].as_str()),
+        (Some("15700"), Some("15700"))
+    );
+    Ok(())
+}
+
+#[sqlx::test]
 async fn payment_and_stock_failures_leave_nothing(db: PgPool) -> R {
     let c = Ctx::new(db)?;
     let (_, admin) = c.user("admin", Role::Admin).await?;

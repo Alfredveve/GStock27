@@ -3,12 +3,16 @@ import { Search } from 'lucide-react'
 import { type KeyboardEvent, useDeferredValue, useState } from 'react'
 import { usePosProducts, usePosStock } from '../offline/posData'
 import { useOffline } from '../offline/useOffline'
-import type { Packaging, Product } from '../../api/types'
+import type { Packaging, PriceType, Product } from '../../api/types'
 import { ErrorBox, Spinner } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatInt, formatMoney } from '../../lib/money'
 import { packagingCap } from './availability'
-import { useCart } from './cart'
+import { priceTypeOf, useCart } from './cart'
+
+/** Prix affiché pour un conditionnement au type courant (mixte : détail pour l'unité, gros sinon). */
+const packagingPrice = (k: Packaging, priceType: PriceType) =>
+  priceTypeOf(k.units_per_package, priceType) === 'retail' ? k.price_retail : k.price_wholesale
 
 function sellable(p: Product): Packaging[] {
   return p.packagings.filter((k) => k.is_active && k.is_sellable)
@@ -59,7 +63,7 @@ export function ProductGrid() {
       const k = sellable(p).find((x) => x.barcode === code)
       if (k) {
         // Même règle que la grille : sans prix au type courant, ou sans stock disponible, rien n'est ajouté.
-        const price = priceType === 'retail' ? k.price_retail : k.price_wholesale
+        const price = packagingPrice(k, priceType)
         if (price === null || isShort(p, k)) return
         addPackaging(p, k)
         setSearch('')
@@ -113,7 +117,7 @@ export function ProductGrid() {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {packs.map((k) => {
-                    const price = priceType === 'retail' ? k.price_retail : k.price_wholesale
+                    const price = packagingPrice(k, priceType)
                     const short = isShort(p, k)
                     return (
                       <button
