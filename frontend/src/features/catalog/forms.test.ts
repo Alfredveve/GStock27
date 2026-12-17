@@ -6,9 +6,18 @@ import {
   packagingForm,
   packagingPatch,
   parsePrice,
+  presetPack,
   productForm,
   productPatch,
 } from './forms'
+
+describe('presetPack', () => {
+  it('pré-remplit carton 12, casier 24 et pack 10, prix gros à saisir', () => {
+    expect(presetPack('carton')).toEqual({ name: 'carton', units: '12', barcode: '', priceWholesale: '' })
+    expect(presetPack('casier')).toMatchObject({ name: 'casier', units: '24' })
+    expect(presetPack('pack')).toMatchObject({ name: 'pack', units: '10' })
+  })
+})
 
 const pack: Packaging = {
   id: 'k1',

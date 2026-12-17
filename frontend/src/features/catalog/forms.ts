@@ -112,6 +112,19 @@ export interface PackRow {
   priceWholesale: string
 }
 
+/** Conditionnements courants du dépôt, proposés en un clic à la création (facteur modifiable avant envoi). */
+export const PACKAGING_PRESETS = [
+  { key: 'carton', label: 'Carton', units: '12' },
+  { key: 'casier', label: 'Casier', units: '24' },
+  { key: 'pack', label: 'Pack', units: '10' },
+] as const
+
+/** Ligne de conditionnement pré-remplie (nom, facteur) ; le prix gros reste à saisir. */
+export const presetPack = (key: (typeof PACKAGING_PRESETS)[number]['key']): PackRow => {
+  const p = PACKAGING_PRESETS.find((x) => x.key === key)
+  return { name: p?.label.toLowerCase() ?? '', units: p?.units ?? '', barcode: '', priceWholesale: '' }
+}
+
 export interface NewProductForm {
   sku: string
   name: string
