@@ -1614,9 +1614,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalog/NewProductForm.tsx": {
-    "mtime": 1797454502.2380733,
-    "seen": 1797454827.4120438,
-    "ast_hash": "246851c06938c8620d63eb869b4618aa",
+    "mtime": 1797526270.2280138,
+    "seen": 1797526427.1378834,
+    "ast_hash": "fee28c4e69816a966152261097fe504d",
     "semantic_hash": ""
   },
   "frontend/src/features/catalog/PackagingForms.tsx": {
@@ -1632,15 +1632,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalog/forms.test.ts": {
-    "mtime": 1797454502.2500267,
-    "seen": 1797454827.4130437,
-    "ast_hash": "466cf320f6ca9f417064d286b61b39c7",
+    "mtime": 1797526280.9164734,
+    "seen": 1797526427.1378834,
+    "ast_hash": "11a541bda5262815e11fde3069c1faa3",
     "semantic_hash": ""
   },
   "frontend/src/features/catalog/forms.ts": {
-    "mtime": 1797454472.32976,
-    "seen": 1797454827.4130437,
-    "ast_hash": "efcb18c06b000172f60b7daeda1a7e8d",
+    "mtime": 1797526265.5923364,
+    "seen": 1797526427.1378834,
+    "ast_hash": "93ad9d567ae3a90f9fc950b83bcad5dc",
     "semantic_hash": ""
   },
   "frontend/src/features/commissions/MonthPicker.tsx": {
