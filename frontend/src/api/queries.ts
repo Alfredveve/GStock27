@@ -819,9 +819,12 @@ export function useCustomerPayment(id: string) {
 
 // ------------------------------------ Stock ------------------------------------
 
+/** Tri de la liste de stock : par nom, ou par date de mise à jour (récente / ancienne d'abord). */
+export type StockSort = 'name' | 'updated_desc' | 'updated_asc'
+
 export const stockKeys = {
-  list: (depotId: string, search: string, lowOnly: boolean, negativeOnly = false, soldFrom?: string) =>
-    ['stock', depotId, 'list', search, lowOnly, negativeOnly, soldFrom ?? ''] as const,
+  list: (depotId: string, search: string, lowOnly: boolean, negativeOnly = false, soldFrom?: string, sort: StockSort = 'name') =>
+    ['stock', depotId, 'list', search, lowOnly, negativeOnly, soldFrom ?? '', sort] as const,
   movements: (depotId: string, productId?: string) =>
     ['stock-movements', depotId, productId ?? 'all'] as const,
 }
@@ -835,15 +838,17 @@ export function useStockList(
   lowOnly: boolean,
   negativeOnly = false,
   soldFrom?: string,
+  sort: StockSort = 'name',
 ) {
   return useInfiniteQuery({
-    queryKey: stockKeys.list(depotId ?? '', search, lowOnly, negativeOnly, soldFrom),
+    queryKey: stockKeys.list(depotId ?? '', search, lowOnly, negativeOnly, soldFrom, sort),
     queryFn: ({ pageParam }) =>
       api.get<Page<StockView>>(`/depots/${depotId}/stock`, {
         search: search || undefined,
         low_only: lowOnly || undefined,
         negative_only: negativeOnly || undefined,
         from: soldFrom,
+        sort: sort === 'name' ? undefined : sort,
         limit: STOCK_PAGE,
         offset: pageParam,
       }),

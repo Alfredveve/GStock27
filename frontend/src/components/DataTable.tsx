@@ -6,7 +6,8 @@ import { useMediaQuery } from '../lib/useMediaQuery'
 
 export type Column<T> = {
   key: string
-  header: string
+  /** Libellé de l'en-tête ; un bouton (tri) est accepté. */
+  header: ReactNode
   cell: (row: T) => ReactNode
   /** `right` : nombres, quantités, montants (chiffres alignés). */
   align?: 'left' | 'right' | 'center'

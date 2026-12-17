@@ -1,4 +1,4 @@
-import type { AdjustmentInput } from '../../api/queries'
+import type { AdjustmentInput, StockSort } from '../../api/queries'
 import type { StockBalance, StockMovementType } from '../../api/types'
 import { formatInt, parseAmountInput } from '../../lib/money'
 
@@ -22,6 +22,11 @@ export function breakdown(balances: StockBalance[]): string {
   const qty = (n: number) => (n < 0 ? `\u2212${formatInt(-n)}` : formatInt(n))
   const parts = balances.filter((b) => b.quantity !== 0).map((b) => `${qty(b.quantity)} × ${b.name}`)
   return parts.length ? parts.join(' · ') : 'Rupture'
+}
+
+/** Clic sur l'en-tête de date : récent d'abord, puis ancien d'abord, puis retour au tri par nom. */
+export function nextSort(s: StockSort): StockSort {
+  return s === 'name' ? 'updated_desc' : s === 'updated_desc' ? 'updated_asc' : 'name'
 }
 
 /** Pluriel simple du nom d'un conditionnement (« carton » → « cartons », « bouteille » → « bouteilles »). */

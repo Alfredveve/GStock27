@@ -1,9 +1,19 @@
 import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowLeftRight, Beer, ClipboardList, Search, SlidersHorizontal } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  ArrowUpDown,
+  Beer,
+  ClipboardList,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { useStockList } from '../api/queries'
+import { type StockSort, useDashboard, useStockList } from '../api/queries'
 import type { StockView } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner, Tabs } from '../components/ui'
@@ -11,10 +21,10 @@ import { Check } from '../features/catalog/fields'
 import { AdjustForm } from '../features/stock/AdjustForm'
 import { MovementList } from '../features/stock/MovementList'
 import { ProductStock } from '../features/stock/ProductStock'
-import { quantityText } from '../features/stock/stock'
+import { nextSort, quantityText } from '../features/stock/stock'
 import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
-import { formatMoney } from '../lib/money'
+import { formatInt, formatMoney } from '../lib/money'
 import { isManager, useAuth } from '../stores/auth'
 
 const SOLD_PERIODS = [
@@ -41,7 +51,8 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   const [negativeOnly, setNegativeOnly] = useState(params.get('filter') === 'regularize')
   const [period, setPeriod] = useState<SoldPeriod>('today')
   const from = useMemo(() => soldFrom(period), [period])
-  const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly, negativeOnly, from)
+  const [sort, setSort] = useState<StockSort>('name')
+  const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly, negativeOnly, from, sort)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <div className="space-y-3">
@@ -133,7 +144,23 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
             },
             {
               key: 'updated',
-              header: 'Dernière mise à jour',
+              header: (
+                <button
+                  type="button"
+                  onClick={() => setSort(nextSort(sort))}
+                  aria-label="Trier par date de mise à jour"
+                  className="inline-flex items-center gap-1 font-semibold hover:text-brand-700"
+                >
+                  Dernière mise à jour
+                  {sort === 'updated_desc' ? (
+                    <ArrowDown className="size-3.5" aria-hidden />
+                  ) : sort === 'updated_asc' ? (
+                    <ArrowUp className="size-3.5" aria-hidden />
+                  ) : (
+                    <ArrowUpDown className="size-3.5 text-slate-400" aria-hidden />
+                  )}
+                </button>
+              ),
               cell: (s: StockView) => <span className="text-slate-600 tabular-nums">{dateTime(s.updated_at)}</span>,
             },
             ...(manager
@@ -154,6 +181,31 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
           Charger plus
         </Button>
       )}
+    </div>
+  )
+}
+
+/** Cartes KPI du stock (gérants : le tableau de bord est réservé à Admin / Superuser). */
+function StockKpis() {
+  const depotId = useAuth((s) => s.depotId)
+  const manager = isManager(useAuth((s) => s.user))
+  const dash = useDashboard(manager ? depotId : null)
+  const stock = dash.data?.stock
+  if (!manager || !stock) return null
+  const cards = [
+    { label: 'Produits en stock', value: formatInt(stock.products_in_stock), tone: 'text-brand-700' },
+    { label: 'Valeur du stock', value: formatMoney(stock.stock_value), tone: 'text-brand-700' },
+    { label: 'Stock faible', value: formatInt(stock.low_stock_count), tone: 'text-amber-700' },
+    { label: 'À régulariser', value: formatInt(stock.to_regularize), tone: 'text-red-700' },
+  ]
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {cards.map((c) => (
+        <div key={c.label} className="rounded-xl border border-slate-200 bg-white p-4">
+          <p className="text-sm text-slate-500">{c.label}</p>
+          <p className={clsx('mt-1 text-2xl font-extrabold tabular-nums', c.tone)}>{c.value}</p>
+        </div>
+      ))}
     </div>
   )
 }
@@ -195,6 +247,7 @@ export function StockPage() {
           </Link>
         )}
       </div>
+      <StockKpis />
       <Tabs
         label="Vue"
         items={TABS}

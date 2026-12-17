@@ -211,6 +211,8 @@ pub struct ItemFilter<'a> {
     pub low_only: bool,
     /// Stock négatif (ventes hors ligne sans stock) : à régulariser.
     pub negative_only: bool,
+    /// Tri par date de mise à jour : `desc`, `asc`, ou vide (tri par nom).
+    pub updated_order: &'a str,
 }
 
 pub async fn list_items(
@@ -230,7 +232,9 @@ pub async fn list_items(
            AND ($6::text IS NULL OR p.name ILIKE $6 ESCAPE '\\' OR p.sku ILIKE $6 ESCAPE '\\') \
            AND (NOT $7 OR si.quantity_base < 0 OR EXISTS (SELECT 1 FROM stock_balances b \
                 WHERE b.depot_id = si.depot_id AND b.product_id = si.product_id AND b.quantity < 0)) \
-         ORDER BY p.name, p.id LIMIT $4 OFFSET $5",
+         ORDER BY CASE WHEN $8::text = 'desc' THEN si.updated_at END DESC NULLS LAST, \
+                  CASE WHEN $8::text = 'asc' THEN si.updated_at END ASC NULLS LAST, \
+                  p.name, p.id LIMIT $4 OFFSET $5",
     )
     .bind(depot_id)
     .bind(f.product_id)
@@ -239,6 +243,7 @@ pub async fn list_items(
     .bind(offset)
     .bind(f.like)
     .bind(f.negative_only)
+    .bind(f.updated_order)
     .fetch_all(db)
     .await
 }
