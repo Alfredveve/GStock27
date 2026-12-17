@@ -60,6 +60,16 @@ pub struct BalanceRow {
     pub quantity: i64,
 }
 
+/// Quantité vendue nette d'un conditionnement sur une période (ventes − retours).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SoldRow {
+    pub product_id: Uuid,
+    pub packaging_id: Uuid,
+    pub name: String,
+    pub units_per_package: i32,
+    pub quantity: i64,
+}
+
 /// Mouvement avec son dépôt (activité multi-dépôts).
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct ActivityMovement {

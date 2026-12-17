@@ -1,7 +1,7 @@
 import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
 import { AlertTriangle, ArrowLeftRight, Beer, ClipboardList, Search, SlidersHorizontal } from 'lucide-react'
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useStockList } from '../api/queries'
 import type { StockView } from '../api/types'
@@ -11,10 +11,32 @@ import { Check } from '../features/catalog/fields'
 import { AdjustForm } from '../features/stock/AdjustForm'
 import { MovementList } from '../features/stock/MovementList'
 import { ProductStock } from '../features/stock/ProductStock'
-import { breakdown } from '../features/stock/stock'
+import { groupSum, packGroups, remainingText } from '../features/stock/stock'
 import { errorMessage } from '../lib/api'
-import { formatMoney } from '../lib/money'
+import { dateTime } from '../lib/format'
+import { formatInt, formatMoney } from '../lib/money'
 import { isManager, useAuth } from '../stores/auth'
+
+const SOLD_PERIODS = [
+  { id: 'today', label: "Aujourd'hui" },
+  { id: '7d', label: '7 jours' },
+  { id: '30d', label: '30 jours' },
+] as const
+type SoldPeriod = (typeof SOLD_PERIODS)[number]['id']
+
+/** Début de la période des ventes à minuit local (clé de requête stable dans la journée). */
+function soldFrom(p: SoldPeriod): string {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - (p === '7d' ? 6 : p === '30d' ? 29 : 0))
+  return d.toISOString()
+}
+
+/** Quantité signée : « − » devant les soldes négatifs. Absent = tiret. */
+function qtyText(n: number | null): string {
+  if (n == null) return '—'
+  return n < 0 ? `\u2212${formatInt(-n)}` : formatInt(n)
+}
 
 function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   const depotId = useAuth((s) => s.depotId)
@@ -23,8 +45,11 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   const [params] = useSearchParams()
   const [lowOnly, setLowOnly] = useState(params.get('filter') === 'low')
   const [negativeOnly, setNegativeOnly] = useState(params.get('filter') === 'regularize')
-  const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly, negativeOnly)
+  const [period, setPeriod] = useState<SoldPeriod>('today')
+  const from = useMemo(() => soldFrom(period), [period])
+  const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly, negativeOnly, from)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
+  const groups = packGroups(items)
   return (
     <div className="space-y-3">
       <label className="relative block">
@@ -41,6 +66,25 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         <Check label="Uniquement sous le seuil d'alerte" checked={lowOnly} onChange={setLowOnly} />
         <Check label="À régulariser (vendu sans stock)" checked={negativeOnly} onChange={setNegativeOnly} />
+      </div>
+      <div role="group" aria-label="Période des ventes" className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-slate-500">Ventes :</span>
+        {SOLD_PERIODS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={period === p.id}
+            onClick={() => setPeriod(p.id)}
+            className={clsx(
+              'min-h-10 rounded-lg border px-3 text-sm font-medium',
+              period === p.id
+                ? 'border-brand-600 bg-brand-600 text-white'
+                : 'border-slate-300 bg-white hover:bg-slate-50',
+            )}
+          >
+            {p.label}
+          </button>
+        ))}
       </div>
       {list.isPending ? (
         <Spinner />
@@ -82,10 +126,23 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
               ),
             },
             { key: 'sku', header: 'SKU', cell: (s) => <span className="text-slate-600">{s.sku}</span> },
+            ...groups.map((g) => ({
+              key: `${g.key}-sold`,
+              header: `${g.label} vendu`,
+              align: 'right' as const,
+              cell: (s: StockView) => qtyText(groupSum(s.sold, g.key)),
+            })),
             {
-              key: 'qty',
-              header: 'Quantité',
-              cell: (s) => <span className={clsx(s.quantity_base <= 0 && 'text-red-700')}>{breakdown(s.balances)}</span>,
+              key: 'remaining',
+              header: 'Restant',
+              cell: (s: StockView) => (
+                <span className={clsx(s.quantity_base <= 0 && 'text-red-700')}>{remainingText(s.balances)}</span>
+              ),
+            },
+            {
+              key: 'updated',
+              header: 'Dernière mise à jour',
+              cell: (s: StockView) => <span className="text-slate-600 tabular-nums">{dateTime(s.updated_at)}</span>,
             },
             ...(manager
               ? [

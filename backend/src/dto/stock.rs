@@ -20,6 +20,10 @@ pub struct StockListParams {
     /// Uniquement les produits en stock négatif (vendus hors ligne sans stock : à régulariser).
     #[serde(default)]
     pub negative_only: bool,
+    /// Début de la période des quantités vendues (défaut : début du jour métier).
+    pub from: Option<DateTime<Utc>>,
+    /// Fin de la période des quantités vendues (défaut : maintenant).
+    pub to: Option<DateTime<Utc>>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -88,6 +92,15 @@ impl From<BalanceRow> for BalanceView {
     }
 }
 
+/// Quantité vendue nette des retours sur la période, par conditionnement (en conditionnements).
+#[derive(Debug, Serialize)]
+pub struct SoldView {
+    pub packaging_id: Uuid,
+    pub name: String,
+    pub units_per_package: i32,
+    pub quantity: i64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct StockView {
     pub depot_id: Uuid,
@@ -98,6 +111,8 @@ pub struct StockView {
     pub quantity_base: i64,
     /// Stock physique par conditionnement (non nuls, négatifs compris, du plus grand au plus petit).
     pub balances: Vec<BalanceView>,
+    /// Ventes nettes des retours sur la période (liste seulement ; vide ailleurs).
+    pub sold: Vec<SoldView>,
     pub stock_value: Decimal,
     /// CUMP par unité de base = stock_value / quantity_base (None si stock nul ou négatif).
     pub avg_cost: Option<Decimal>,

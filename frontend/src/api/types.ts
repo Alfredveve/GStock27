@@ -145,6 +145,14 @@ export interface StockBalance {
   quantity: number
 }
 
+/** Quantité vendue nette des retours sur la période, en conditionnements. */
+export interface SoldBalance {
+  packaging_id: string
+  name: string
+  units_per_package: number
+  quantity: number
+}
+
 export interface StockView {
   depot_id: string
   product_id: string
@@ -154,6 +162,8 @@ export interface StockView {
   quantity_base: number
   /** Stock physique par conditionnement (non nuls, du plus grand au plus petit). */
   balances: StockBalance[]
+  /** Ventes nettes des retours sur la période demandée (liste seulement). */
+  sold: SoldBalance[]
   stock_value: string
   /** CUMP par unité de base (null si stock nul). */
   avg_cost: string | null
