@@ -11,10 +11,10 @@ import { Check } from '../features/catalog/fields'
 import { AdjustForm } from '../features/stock/AdjustForm'
 import { MovementList } from '../features/stock/MovementList'
 import { ProductStock } from '../features/stock/ProductStock'
-import { groupSum, packGroups, remainingText } from '../features/stock/stock'
+import { quantityText } from '../features/stock/stock'
 import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
-import { formatInt, formatMoney } from '../lib/money'
+import { formatMoney } from '../lib/money'
 import { isManager, useAuth } from '../stores/auth'
 
 const SOLD_PERIODS = [
@@ -32,12 +32,6 @@ function soldFrom(p: SoldPeriod): string {
   return d.toISOString()
 }
 
-/** Quantité signée : « − » devant les soldes négatifs. Absent = tiret. */
-function qtyText(n: number | null): string {
-  if (n == null) return '—'
-  return n < 0 ? `\u2212${formatInt(-n)}` : formatInt(n)
-}
-
 function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   const depotId = useAuth((s) => s.depotId)
   const manager = isManager(useAuth((s) => s.user))
@@ -49,7 +43,6 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
   const from = useMemo(() => soldFrom(period), [period])
   const list = useStockList(depotId, useDeferredValue(search.trim()), lowOnly, negativeOnly, from)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
-  const groups = packGroups(items)
   return (
     <div className="space-y-3">
       <label className="relative block">
@@ -126,17 +119,16 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
               ),
             },
             { key: 'sku', header: 'SKU', cell: (s) => <span className="text-slate-600">{s.sku}</span> },
-            ...groups.map((g) => ({
-              key: `${g.key}-sold`,
-              header: `${g.label} vendu`,
-              align: 'right' as const,
-              cell: (s: StockView) => qtyText(groupSum(s.sold, g.key)),
-            })),
+            {
+              key: 'sold',
+              header: 'Vendu',
+              cell: (s: StockView) => <span className="text-slate-700">{quantityText(s.sold, 'Aucune vente')}</span>,
+            },
             {
               key: 'remaining',
               header: 'Restant',
               cell: (s: StockView) => (
-                <span className={clsx(s.quantity_base <= 0 && 'text-red-700')}>{remainingText(s.balances)}</span>
+                <span className={clsx(s.quantity_base <= 0 && 'text-red-700')}>{quantityText(s.balances)}</span>
               ),
             },
             {
