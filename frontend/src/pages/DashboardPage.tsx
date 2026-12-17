@@ -182,9 +182,11 @@ function Situation({ d }: { d: Dashboard }) {
           }
           alert={low > 0 || regularize > 0}
           to={regularize > 0 ? '/stock?filter=regularize' : '/stock'}
+          accent="brand"
         />
         <KpiCard
           icon={Wallet}
+          accent="emerald"
           label="Espèces en caisse"
           value={formatMoney(d.open_cash.value)}
           hint={`${formatInt(d.open_cash.count)} caisse(s) ouverte(s)`}
@@ -192,6 +194,7 @@ function Situation({ d }: { d: Dashboard }) {
         />
         <KpiCard
           icon={Users}
+          accent="amber"
           label="Créances clients"
           value={formatMoney(d.receivables.value)}
           hint={`${formatInt(d.receivables.count)} client(s), tous dépôts`}
@@ -199,6 +202,7 @@ function Situation({ d }: { d: Dashboard }) {
         />
         <KpiCard
           icon={Factory}
+          accent="rose"
           label="Dettes fournisseurs"
           value={formatMoney(d.payables.value)}
           hint={`${formatInt(d.payables.count)} fournisseur(s), tous dépôts`}
@@ -206,6 +210,7 @@ function Situation({ d }: { d: Dashboard }) {
         />
         <KpiCard
           icon={Container}
+          accent="slate"
           label="Vides au dépôt"
           value={formatMoney(d.containers.empties.value)}
           hint={`${formatMoney(d.containers.held_by_customers.value)} chez les clients`}

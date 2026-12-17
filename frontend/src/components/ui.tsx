@@ -66,6 +66,17 @@ export function Card({
 }
 
 /** Carte d'indicateur : libellé discret, valeur principale, détail contextuel. */
+/** Couleur de la bordure gauche d'une carte KPI (classes complètes pour Tailwind). */
+const KPI_ACCENT = {
+  brand: 'border-l-4 border-l-brand-600',
+  emerald: 'border-l-4 border-l-emerald-500',
+  amber: 'border-l-4 border-l-amber-500',
+  rose: 'border-l-4 border-l-rose-500',
+  slate: 'border-l-4 border-l-slate-400',
+} as const
+
+export type KpiAccent = keyof typeof KPI_ACCENT
+
 export function KpiCard({
   label,
   value,
@@ -74,6 +85,7 @@ export function KpiCard({
   alert,
   to,
   danger,
+  accent,
 }: {
   label: string
   value: ReactNode
@@ -85,6 +97,8 @@ export function KpiCard({
   to?: string
   /** Valeur en rouge (montant dû, dépassement). */
   danger?: boolean
+  /** Bordure gauche colorée (repère visuel par famille d'indicateurs). */
+  accent?: KpiAccent
 }) {
   const body = (
     <>
@@ -116,7 +130,10 @@ export function KpiCard({
       )}
     </>
   )
-  const cls = 'flex min-w-0 flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs md:p-5'
+  const cls = clsx(
+    'flex min-w-0 flex-col rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs md:p-5',
+    accent && KPI_ACCENT[accent],
+  )
   return to ? (
     <Link
       to={to}
