@@ -2130,15 +2130,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/stock/stock.test.ts": {
-    "mtime": 1797513283.288411,
-    "seen": 1797513364.366707,
-    "ast_hash": "77a0613f0f56caa6bc045c889452d2df",
+    "mtime": 1797516586.7747023,
+    "seen": 1797516704.975468,
+    "ast_hash": "f13d68c12036b52837c68581b9936ae3",
     "semantic_hash": ""
   },
   "frontend/src/features/stock/stock.ts": {
-    "mtime": 1797513280.2419176,
-    "seen": 1797513364.366707,
-    "ast_hash": "39ef38bcaad3c4624d90209d0fa1d914",
+    "mtime": 1797516559.7119784,
+    "seen": 1797516704.975468,
+    "ast_hash": "a5c4e8a6cb2ce42cdfb14202eb291db9",
     "semantic_hash": ""
   },
   "frontend/src/features/transfers/depots.ts": {
@@ -2472,9 +2472,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/StockPage.tsx": {
-    "mtime": 1797513292.112087,
-    "seen": 1797513364.4340796,
-    "ast_hash": "d31395141086e002046f769307c304ee",
+    "mtime": 1797516614.3604093,
+    "seen": 1797516705.0472188,
+    "ast_hash": "4e2fb3d049584ca493286b3744297679",
     "semantic_hash": ""
   },
   "frontend/src/pages/SupplierPage.tsx": {
