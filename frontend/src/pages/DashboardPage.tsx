@@ -100,7 +100,7 @@ function PeriodSummary({ d, prev, label, against }: { d: Dashboard; prev?: Dashb
         <h2 id="period-title" className="text-sm font-bold text-slate-500">
           Chiffre d'affaires net, {label}
         </h2>
-        <p className="mt-2 text-5xl leading-none font-extrabold tracking-tighter text-brand-950 tabular-nums md:text-6xl">
+        <p className="mt-2 text-4xl leading-none font-extrabold tracking-tighter text-brand-950 tabular-nums sm:text-5xl">
           {formatMoney(s.revenue)}
         </p>
         <p className="mt-2 text-xs text-slate-500">
@@ -168,7 +168,7 @@ function Situation({ d }: { d: Dashboard }) {
       <h2 id="situation-title" className="text-[0.9375rem] font-bold text-slate-900">
         Situation actuelle
       </h2>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
         <KpiCard
           icon={Boxes}
           label="Valeur du stock"
@@ -183,10 +183,12 @@ function Situation({ d }: { d: Dashboard }) {
           alert={low > 0 || regularize > 0}
           to={regularize > 0 ? '/stock?filter=regularize' : '/stock'}
           accent="brand"
+          compact
         />
         <KpiCard
           icon={Wallet}
           accent="emerald"
+          compact
           label="Espèces en caisse"
           value={formatMoney(d.open_cash.value)}
           hint={`${formatInt(d.open_cash.count)} caisse(s) ouverte(s)`}
@@ -195,6 +197,7 @@ function Situation({ d }: { d: Dashboard }) {
         <KpiCard
           icon={Users}
           accent="amber"
+          compact
           label="Créances clients"
           value={formatMoney(d.receivables.value)}
           hint={`${formatInt(d.receivables.count)} client(s), tous dépôts`}
@@ -203,6 +206,7 @@ function Situation({ d }: { d: Dashboard }) {
         <KpiCard
           icon={Factory}
           accent="rose"
+          compact
           label="Dettes fournisseurs"
           value={formatMoney(d.payables.value)}
           hint={`${formatInt(d.payables.count)} fournisseur(s), tous dépôts`}
@@ -211,6 +215,7 @@ function Situation({ d }: { d: Dashboard }) {
         <KpiCard
           icon={Container}
           accent="slate"
+          compact
           label="Vides au dépôt"
           value={formatMoney(d.containers.empties.value)}
           hint={`${formatMoney(d.containers.held_by_customers.value)} chez les clients`}
@@ -433,7 +438,12 @@ function TopProducts({ d, depotId }: { d: Dashboard; depotId: string }) {
               align: 'right',
               cell: (p) => <span className="font-semibold">{formatMoney(p.revenue)}</span>,
             },
-            { key: 'margin', header: 'Marge', align: 'right', cell: (p) => formatMoney(subtractDecimal(p.revenue, p.cost)) },
+            {
+              key: 'margin',
+              header: 'Marge',
+              align: 'right',
+              cell: (p) => formatMoney(subtractDecimal(p.revenue, p.cost)),
+            },
             {
               key: 'rate',
               header: 'Taux de marge',

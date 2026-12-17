@@ -86,6 +86,7 @@ export function KpiCard({
   to,
   danger,
   accent,
+  compact,
 }: {
   label: string
   value: ReactNode
@@ -99,6 +100,8 @@ export function KpiCard({
   danger?: boolean
   /** Bordure gauche colorée (repère visuel par famille d'indicateurs). */
   accent?: KpiAccent
+  /** Valeur plus petite (montants longs). */
+  compact?: boolean
 }) {
   const body = (
     <>
@@ -117,7 +120,8 @@ export function KpiCard({
       </span>
       <span
         className={clsx(
-          'mt-1 block text-lg font-extrabold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-2xl',
+          'mt-1 block font-extrabold tracking-tight tabular-nums [overflow-wrap:anywhere]',
+          compact ? 'text-base sm:text-lg' : 'text-lg sm:text-2xl',
           danger ? 'text-red-700' : 'text-brand-950',
         )}
       >
