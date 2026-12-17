@@ -74,6 +74,24 @@ pub async fn update_category(
     .await
 }
 
+pub async fn count_products_in_category(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM products WHERE category_id = $1")
+        .bind(id)
+        .fetch_one(conn)
+        .await
+}
+
+pub async fn delete_category(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM categories WHERE id = $1")
+        .bind(id)
+        .execute(conn)
+        .await
+        .map(|_| ())
+}
+
 // ----------------------------- Produits -----------------------------
 
 pub struct ProductFilter<'a> {

@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { Plus, Search, Tags } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { useCatalog, useCategories } from '../api/queries'
+import { useCatalog, useCategories, useDepotStockByProduct } from '../api/queries'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
 import { CategoriesForm } from '../features/catalog/CategoriesForm'
@@ -11,6 +11,8 @@ import { CategorySelect } from '../features/catalog/fields'
 import { NewProductForm } from '../features/catalog/NewProductForm'
 import { errorMessage } from '../lib/api'
 import { formatMoney } from '../lib/money'
+import { quantityText } from '../features/stock/stock'
+import { useAuth } from '../stores/auth'
 
 type Status = 'active' | 'inactive' | 'all'
 
@@ -27,6 +29,8 @@ export function CatalogPage() {
     active: status === 'all' ? undefined : status === 'active',
   })
   const categories = useCategories()
+  const depotId = useAuth((s) => s.depotId)
+  const stock = useDepotStockByProduct(depotId)
   const catName = new Map((categories.data ?? []).map((c) => [c.id, c.name]))
   const products = list.data?.pages.flatMap((p) => p.items) ?? []
 
@@ -118,6 +122,15 @@ export function CatalogPage() {
               key: 'category',
               header: 'Catégorie',
               cell: (p) => (p.category_id ? (catName.get(p.category_id) ?? '—') : '—'),
+            },
+            {
+              key: 'stock',
+              header: 'Stock',
+              cell: (p) => {
+                const s = p.kind === 'service' ? undefined : stock.data?.get(p.id)
+                if (!s) return <span className="text-slate-400">{stock.isPending ? '…' : '—'}</span>
+                return <span className={clsx('tabular-nums', s.quantity_base <= 0 && 'text-red-700')}>{quantityText(s.balances)}</span>
+              },
             },
             {
               key: 'packs',

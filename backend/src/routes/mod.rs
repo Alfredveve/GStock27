@@ -238,7 +238,7 @@ fn api_v1() -> Router<AppState> {
         )
         .route(
             "/categories/{category_id}",
-            patch(handlers::catalog::update_category),
+            patch(handlers::catalog::update_category).delete(handlers::catalog::delete_category),
         )
         .route(
             "/products",

@@ -21,6 +21,43 @@ fn biere() -> Value {
 }
 
 #[sqlx::test]
+async fn delete_category_only_when_unused(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, sup) = c.user("chef_cat", Role::Superuser).await?;
+    let (_, vide) = c
+        .call(
+            Method::POST,
+            "/categories",
+            &sup,
+            Some(json!({"name": "Vides"})),
+        )
+        .await?;
+    let (_, used) = c
+        .call(
+            Method::POST,
+            "/categories",
+            &sup,
+            Some(json!({"name": "Utilisée"})),
+        )
+        .await?;
+    let mut body = biere();
+    body["category_id"] = used["id"].clone();
+    let (s, p) = c.call(Method::POST, "/products", &sup, Some(body)).await?;
+    assert_eq!(s, StatusCode::CREATED, "{p}");
+
+    let used_uri = format!("/categories/{}", id_of(&used)?);
+    let (s, _) = c.call(Method::DELETE, &used_uri, &sup, None).await?;
+    assert_eq!(s, StatusCode::CONFLICT);
+
+    let vide_uri = format!("/categories/{}", id_of(&vide)?);
+    let (s, _) = c.call(Method::DELETE, &vide_uri, &sup, None).await?;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (s, _) = c.call(Method::DELETE, &vide_uri, &sup, None).await?;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    Ok(())
+}
+
+#[sqlx::test]
 async fn create_product_with_packagings(db: PgPool) -> R {
     let c = Ctx::new(db)?;
     let (_, sup) = c.user("chef", Role::Superuser).await?;

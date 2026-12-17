@@ -706,6 +706,15 @@ export function useSaveCategory() {
   })
 }
 
+/** Suppression d'une catégorie : refusée (409) si des produits l'utilisent. */
+export function useDeleteCategory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/categories/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: catalogKeys.categories }),
+  })
+}
+
 export function useComposition(productId: string, packagingId: string) {
   return useQuery({
     queryKey: posKeys.composition(productId, packagingId),
@@ -830,6 +839,23 @@ export const stockKeys = {
 }
 
 const STOCK_PAGE = 50
+
+/** Stock de tout le dépôt indexé par produit (catalogue) : toutes les pages, pas de filtre. */
+export function useDepotStockByProduct(depotId: string | null) {
+  return useQuery({
+    queryKey: ['stock', depotId ?? '', 'by-product'],
+    enabled: depotId !== null,
+    queryFn: async () => {
+      const byProduct = new Map<string, StockView>()
+      for (let offset = 0; ; ) {
+        const page = await api.get<Page<StockView>>(`/depots/${depotId}/stock`, { limit: 200, offset })
+        for (const s of page.items) byProduct.set(s.product_id, s)
+        if (page.items.length < page.limit) return byProduct
+        offset = page.offset + page.items.length
+      }
+    },
+  })
+}
 
 /** `soldFrom` : début de la période des quantités vendues (ISO) ; la fin est maintenant. */
 export function useStockList(

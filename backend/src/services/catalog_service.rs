@@ -105,6 +105,36 @@ pub async fn create_category(
     Ok(c)
 }
 
+/// Suppression d'une catégorie jamais utilisée par un produit (sinon 409, comme les comptes).
+pub async fn delete_category(state: &AppState, auth: &AuthUser, id: Uuid) -> AppResult<()> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let mut tx = state.db.begin().await?;
+    let old = repo::find_category_for_update(&mut tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("catégorie introuvable".into()))?;
+    let used = repo::count_products_in_category(&mut tx, id).await?;
+    if used > 0 {
+        return Err(AppError::Conflict(format!(
+            "catégorie utilisée par {used} produit(s) : suppression impossible"
+        )));
+    }
+    repo::delete_category(&mut tx, id).await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "category.delete",
+            "category",
+            id,
+            Some(json!(old)),
+            None,
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 pub async fn update_category(
     state: &AppState,
     auth: &AuthUser,

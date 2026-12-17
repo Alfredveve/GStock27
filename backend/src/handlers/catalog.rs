@@ -64,6 +64,24 @@ pub async fn update_category(
     svc::update_category(&state, &auth, id, req).await.map(Json)
 }
 
+/// DELETE /api/v1/categories/{category_id} — Admin/Superuser, si aucun produit ne l'utilise.
+#[utoipa::path(
+    delete, path = "/categories/{category_id}", tag = "catalog", params(("category_id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Catégorie supprimée"),
+        (status = 404, description = "Introuvable"),
+        (status = 409, description = "Catégorie utilisée par des produits")
+    )
+)]
+pub async fn delete_category(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    svc::delete_category(&state, &auth, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// GET /api/v1/products?search&category_id&active&updated_since&limit&offset
 #[utoipa::path(
     get, path = "/products", tag = "catalog", params(ProductListParams),
