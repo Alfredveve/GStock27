@@ -17,7 +17,7 @@ const pack: Packaging = {
   units_per_package: 24,
   is_base: false,
   barcode: null,
-  price_retail: '14500',
+  price_retail: null,
   price_wholesale: '13800.50',
   is_sellable: true,
   is_purchasable: true,
@@ -40,10 +40,10 @@ describe('packagingPatch', () => {
       value: {},
     })
     expect(
-      packagingPatch(pack, { ...packagingForm(pack), priceRetail: '15 000', priceWholesale: '', barcode: ' 123 ', isSellable: false }),
+      packagingPatch(pack, { ...packagingForm(pack), priceWholesale: '', barcode: ' 123 ', isSellable: false }),
     ).toEqual({
       ok: true,
-      value: { price_retail: '15000', price_wholesale: null, barcode: '123', is_sellable: false },
+      value: { price_wholesale: null, barcode: '123', is_sellable: false },
     })
   })
   it('refuse un prix invalide ou un nom vide', () => {
@@ -68,16 +68,16 @@ describe('productPatch', () => {
 describe('newProductPayload', () => {
   const base: NewProductForm = {
     sku: ' BRA-65 ', name: 'Bière 65cl', categoryId: '', kind: 'product', isAlcoholic: true,
-    base: { name: 'bouteille', barcode: '', priceRetail: '650', priceWholesale: '' },
-    packs: [{ name: 'casier', units: '24', barcode: '', priceRetail: '14 500', priceWholesale: '13800' }],
+    base: { name: 'bouteille', barcode: '', priceRetail: '650' },
+    packs: [{ name: 'casier', units: '24', barcode: '', priceWholesale: '13800' }],
   }
   it('construit la charge utile', () => {
     expect(newProductPayload(base)).toEqual({
       ok: true,
       value: {
         sku: 'BRA-65', name: 'Bière 65cl', category_id: undefined, kind: 'product', is_alcoholic: true,
-        base_unit: { name: 'bouteille', barcode: undefined, price_retail: '650', price_wholesale: undefined },
-        packagings: [{ name: 'casier', units_per_package: 24, barcode: undefined, price_retail: '14500', price_wholesale: '13800' }],
+        base_unit: { name: 'bouteille', barcode: undefined, price_retail: '650' },
+        packagings: [{ name: 'casier', units_per_package: 24, barcode: undefined, price_wholesale: '13800' }],
       },
     })
   })

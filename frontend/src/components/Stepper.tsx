@@ -5,19 +5,23 @@ export function Stepper({
   value,
   onChange,
   min = 0,
+  max,
   label,
 }: {
   value: number
   onChange: (v: number) => void
   min?: number
+  /** Plafond optionnel (ex. stock disponible) : saisie et boutons ne le dépassent pas. */
+  max?: number
   label: string
 }) {
+  const clamp = (n: number) => Math.min(max ?? Number.POSITIVE_INFINITY, Math.max(min, n))
   return (
     <div className="inline-flex items-center rounded-lg border border-slate-300 bg-white">
       <button
         type="button"
         aria-label={`Diminuer ${label}`}
-        onClick={() => onChange(Math.max(min, value - 1))}
+        onClick={() => onChange(clamp(value - 1))}
         className="grid size-10 place-items-center text-slate-600 hover:bg-slate-100"
       >
         <Minus className="size-4" aria-hidden />
@@ -28,14 +32,15 @@ export function Stepper({
         value={value}
         onChange={(e) => {
           const n = Number.parseInt(e.target.value.replace(/\D/g, '') || '0', 10)
-          onChange(Number.isFinite(n) ? Math.max(min, n) : min)
+          onChange(Number.isFinite(n) ? clamp(n) : min)
         }}
         className="w-12 text-center tabular-nums outline-none"
       />
       <button
         type="button"
         aria-label={`Augmenter ${label}`}
-        onClick={() => onChange(value + 1)}
+        disabled={max !== undefined && value >= max}
+        onClick={() => onChange(clamp(value + 1))}
         className="grid size-10 place-items-center text-slate-600 hover:bg-slate-100"
       >
         <Plus className="size-4" aria-hidden />

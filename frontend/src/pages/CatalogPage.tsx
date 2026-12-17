@@ -130,7 +130,10 @@ export function CatalogPage() {
                     .map((k) => (
                       <span key={k.id} className="rounded-md bg-slate-50 px-2 py-0.5 text-xs text-slate-700 tabular-nums">
                         {k.name}
-                        {!k.is_base && ` ×${k.units_per_package}`} · {k.price_retail ? formatMoney(k.price_retail) : '—'}
+                        {!k.is_base && ` ×${k.units_per_package}`} ·{' '}
+                        {k.is_base
+                          ? k.price_retail ? formatMoney(k.price_retail) : '—'
+                          : k.price_wholesale ? `gros ${formatMoney(k.price_wholesale)}` : '—'}
                       </span>
                     ))}
                 </span>

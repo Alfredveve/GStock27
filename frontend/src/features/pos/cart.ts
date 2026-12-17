@@ -9,6 +9,8 @@ export interface CartLine {
   productName: string
   packagingName: string
   unitsPerPackage: number
+  /** Produit suivi en stock (absent sur les lignes de devis : figées, sans plafond). */
+  trackStock?: boolean
   /** Prix catalogue (chaînes décimales) ; `null` = non vendu à ce type de prix. */
   prices: Record<PriceType, string | null>
   quantity: number
@@ -103,6 +105,8 @@ export const useCart = create<CartState>()(
       add: (line, quantity = 1) =>
         set((s) => {
           if (s.quote) return s
+          // Règle de prix : pas de prix au type courant (ex. carton en Détail) = pas de vente.
+          if (line.prices[s.priceType] === null) return s
           const existing = s.lines.find((l) => l.packagingId === line.packagingId)
           const lines = existing
             ? s.lines.map((l) =>
@@ -135,7 +139,13 @@ export const useCart = create<CartState>()(
           lines: s.lines.filter((l) => l.packagingId !== packagingId),
           idempotencyKey: newKey(),
         })),
-      setPriceType: (priceType) => set((s) => (s.quote ? s : { priceType, idempotencyKey: newKey() })),
+      setPriceType: (priceType) =>
+        set((s) => {
+          if (s.quote || s.priceType === priceType) return s
+          // Changer de type ne doit pas laisser de ligne sans prix : vider le panier d'abord.
+          if (s.lines.some((l) => l.prices[priceType] === null)) return s
+          return { priceType, idempotencyKey: newKey() }
+        }),
       setCustomer: (customer) =>
         set((s) => (s.quote?.customerLocked ? s : { customer, idempotencyKey: newKey() })),
       setReturned: (containerId, quantity) =>

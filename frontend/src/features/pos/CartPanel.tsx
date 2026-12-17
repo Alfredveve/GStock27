@@ -5,6 +5,9 @@ import { Stepper } from '../../components/Stepper'
 import { Button } from '../../components/ui'
 import { formatMoney, parseAmountInput } from '../../lib/money'
 import { isManager, useAuth } from '../../stores/auth'
+import { usePosStock } from '../offline/posData'
+import { useOffline } from '../offline/useOffline'
+import { packagingCap } from './availability'
 import { type CartLine, unitPrice, useCart } from './cart'
 import { CustomerPicker } from './CustomerPicker'
 import { discountValid, isZero, lineGross, lineNet } from './totals'
@@ -69,6 +72,11 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
   const clear = useCart((s) => s.clear)
   const sum = useCartSummary()
   const manager = isManager(useAuth((s) => s.user))
+  const stock = usePosStock()
+  const { online } = useOffline()
+  // Plafond en ligne : quantité maximale de cette ligne, sans dépasser le stock du produit.
+  const cap = (l: CartLine) =>
+    packagingCap(lines, stock.data, { ...l, quantity: 0 }, l.trackStock !== false)
 
   const isQuote = mode === 'quote'
   const frozen = quote !== null
@@ -92,12 +100,16 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
       )}
       <div className="flex items-center justify-between gap-2">
         <div role="group" aria-label="Type de prix" className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-          {(['retail', 'wholesale'] as const).map((t) => (
+          {(['retail', 'wholesale'] as const).map((t) => {
+            // Impossible de passer à ce type si une ligne n'a pas de prix dans ce type.
+            const blocked = priceType !== t && lines.some((l) => l.prices[t] === null)
+            return (
             <button
               key={t}
               type="button"
               aria-pressed={priceType === t}
-              disabled={frozen}
+              disabled={frozen || blocked}
+              title={blocked ? 'Le panier contient un produit sans ce prix : videz le panier pour changer' : undefined}
               onClick={() => setPriceType(t)}
               className={clsx(
                 'min-h-9 rounded-md px-3 text-sm',
@@ -106,7 +118,8 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
             >
               {t === 'retail' ? 'Détail' : 'Gros'}
             </button>
-          ))}
+            )
+          })}
         </div>
         {lines.length > 0 && !frozen && (
           <Button variant="ghost" onClick={clear} aria-label="Vider le panier">
@@ -159,6 +172,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
                   <Stepper
                     label={`quantité ${l.productName} ${l.packagingName}`}
                     value={l.quantity}
+                    max={online ? (cap(l) ?? undefined) : undefined}
                     onChange={(v) => setQuantity(l.packagingId, v)}
                   />
                 )}
