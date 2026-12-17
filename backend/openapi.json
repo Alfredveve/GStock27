@@ -2537,6 +2537,15 @@
             }
           },
           {
+            "name": "sort",
+            "in": "query",
+            "description": "Tri : `name` (défaut), `updated_desc` (mise à jour la plus récente d'abord), `updated_asc`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

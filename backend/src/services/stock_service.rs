@@ -511,6 +511,16 @@ pub async fn list(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| like_pattern(&s.chars().take(100).collect::<String>()));
+    let updated_order = match p.sort.as_deref() {
+        None | Some("name") => "",
+        Some("updated_desc") => "desc",
+        Some("updated_asc") => "asc",
+        Some(_) => {
+            return Err(AppError::BadRequest(
+                "tri inconnu : name, updated_desc ou updated_asc".into(),
+            ));
+        }
+    };
     let items = repo::list_items(
         &state.db,
         depot_id,
@@ -519,6 +529,7 @@ pub async fn list(
             like: like.as_deref(),
             low_only: p.low_only,
             negative_only: p.negative_only,
+            updated_order,
         },
         limit,
         offset,

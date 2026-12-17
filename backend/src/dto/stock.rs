@@ -24,6 +24,8 @@ pub struct StockListParams {
     pub from: Option<DateTime<Utc>>,
     /// Fin de la période des quantités vendues (défaut : maintenant).
     pub to: Option<DateTime<Utc>>,
+    /// Tri : `name` (défaut), `updated_desc` (mise à jour la plus récente d'abord), `updated_asc`.
+    pub sort: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }

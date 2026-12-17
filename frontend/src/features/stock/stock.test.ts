@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { adjustPayload, breakdown, parseCount, plural, quantityText, type AdjustLineForm } from './stock'
+import { adjustPayload, breakdown, nextSort, parseCount, plural, quantityText, type AdjustLineForm } from './stock'
+
+describe('nextSort', () => {
+  it('cycle nom → récent → ancien → nom', () => {
+    expect(nextSort('name')).toBe('updated_desc')
+    expect(nextSort('updated_desc')).toBe('updated_asc')
+    expect(nextSort('updated_asc')).toBe('name')
+  })
+})
 
 describe('quantityText', () => {
   const b = (name: string, quantity: number) => ({ packaging_id: name, name, units_per_package: 1, quantity })
