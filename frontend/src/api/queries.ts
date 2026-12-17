@@ -367,6 +367,8 @@ export interface SalesFilter {
   q?: string
   /** Début de période (ISO) ; fin ouverte. */
   from?: string
+  /** Fin de période (ISO, exclusive). */
+  to?: string
 }
 
 const SALES_PAGE = 30
@@ -380,6 +382,7 @@ export function useSalesHistory(depotId: string | null, f: SalesFilter) {
         status: f.status,
         q: f.q || undefined,
         from: f.from,
+        to: f.to,
         limit: SALES_PAGE,
         offset: pageParam,
       }),
@@ -417,13 +420,15 @@ export function useCancelSale(id: string) {
 
 export type QuoteFilterStatus = QuoteStatus | 'expired'
 
-export function useQuotes(depotId: string | null, f: { status?: QuoteFilterStatus; q?: string }) {
+export function useQuotes(depotId: string | null, f: { status?: QuoteFilterStatus; q?: string; from?: string; to?: string }) {
   return useInfiniteQuery({
     queryKey: ['quotes', depotId ?? '', f],
     queryFn: ({ pageParam }) =>
       api.get<Page<Quote>>(`/depots/${depotId}/quotes`, {
         status: f.status,
         q: f.q || undefined,
+        from: f.from,
+        to: f.to,
         limit: SALES_PAGE,
         offset: pageParam,
       }),
@@ -501,11 +506,11 @@ export function useConvertQuote(depotId: string | null) {
 
 // --------------------------------------- Factures ---------------------------------------
 
-export function useInvoices(depotId: string | null, q: string) {
+export function useInvoices(depotId: string | null, q: string, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: ['invoices', depotId ?? '', q],
+    queryKey: ['invoices', depotId ?? '', q, range],
     queryFn: ({ pageParam }) =>
-      api.get<Page<Invoice>>(`/depots/${depotId}/invoices`, { q: q || undefined, limit: SALES_PAGE, offset: pageParam }),
+      api.get<Page<Invoice>>(`/depots/${depotId}/invoices`, { q: q || undefined, ...range, limit: SALES_PAGE, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last) =>
       last.items.length < last.limit ? undefined : last.offset + last.items.length,
@@ -531,11 +536,11 @@ export function useIssueInvoice(saleId: string) {
 export const downloadInvoice = (id: string) => api.download(`/invoices/${id}/pdf`)
 
 /** Avoirs du dépôt (émis automatiquement par les retours sur ventes facturées). */
-export function useCreditNotes(depotId: string | null, q: string, enabled = true) {
+export function useCreditNotes(depotId: string | null, q: string, enabled = true, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: ['credit-notes', depotId ?? '', q],
+    queryKey: ['credit-notes', depotId ?? '', q, range],
     queryFn: ({ pageParam }) =>
-      api.get<Page<CreditNote>>(`/depots/${depotId}/credit-notes`, { q: q || undefined, limit: SALES_PAGE, offset: pageParam }),
+      api.get<Page<CreditNote>>(`/depots/${depotId}/credit-notes`, { q: q || undefined, ...range, limit: SALES_PAGE, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last) =>
       last.items.length < last.limit ? undefined : last.offset + last.items.length,
@@ -1060,13 +1065,14 @@ export const purchaseKeys = {
   detail: (id: string) => ['purchases', 'detail', id] as const,
 }
 
-export function usePurchases(depotId: string | null, q: string, supplierId?: string) {
+export function usePurchases(depotId: string | null, q: string, supplierId?: string, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: purchaseKeys.list(depotId ?? '', q, supplierId),
+    queryKey: [...purchaseKeys.list(depotId ?? '', q, supplierId), range],
     queryFn: ({ pageParam }) =>
       api.get<Page<PurchaseSummary>>(`/depots/${depotId}/purchases`, {
         q: q || undefined,
         supplier_id: supplierId,
+        ...range,
         limit: 30,
         offset: pageParam,
       }),
@@ -1121,13 +1127,14 @@ export const purchaseOrderKeys = {
   detail: (id: string) => ['purchase-orders', 'detail', id] as const,
 }
 
-export function usePurchaseOrders(depotId: string | null, status: PurchaseOrderFilter, q: string) {
+export function usePurchaseOrders(depotId: string | null, status: PurchaseOrderFilter, q: string, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: purchaseOrderKeys.list(depotId ?? '', status, q),
+    queryKey: [...purchaseOrderKeys.list(depotId ?? '', status, q), range],
     queryFn: ({ pageParam }) =>
       api.get<Page<PurchaseOrderSummary>>(`/depots/${depotId}/purchase-orders`, {
         status: status === 'all' ? undefined : status,
         q: q || undefined,
+        ...range,
         limit: 30,
         offset: pageParam,
       }),
@@ -1206,11 +1213,11 @@ export function useClosePurchaseOrder(id: string, action: 'close' | 'cancel') {
 
 export type TransferDirection = 'outgoing' | 'incoming'
 
-export function useTransfers(depotId: string | null, direction?: TransferDirection) {
+export function useTransfers(depotId: string | null, direction?: TransferDirection, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: ['transfers', 'list', depotId ?? '', direction ?? 'all'],
+    queryKey: ['transfers', 'list', depotId ?? '', direction ?? 'all', range],
     queryFn: ({ pageParam }) =>
-      api.get<Page<Transfer>>(`/depots/${depotId}/transfers`, { direction, limit: 30, offset: pageParam }),
+      api.get<Page<Transfer>>(`/depots/${depotId}/transfers`, { direction, ...range, limit: 30, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     placeholderData: keepPreviousData,
@@ -1521,6 +1528,8 @@ export interface AuditFilter {
   depotId: string | null
   category?: string
   from?: string
+  /** Borne de fin exclusive (ISO) : `from` < `to` exigé par le serveur. */
+  to?: string
 }
 
 export function useAuditLogs(f: AuditFilter, enabled = true) {
@@ -1531,6 +1540,7 @@ export function useAuditLogs(f: AuditFilter, enabled = true) {
         depot_id: f.depotId ?? undefined,
         category: f.category,
         from: f.from,
+        to: f.to,
         limit: 50,
         offset: pageParam,
       }),
@@ -1678,6 +1688,8 @@ export interface ExpenseFilters {
   categoryId?: string
   status?: 'active' | 'cancelled'
   q?: string
+  from?: string
+  to?: string
 }
 
 export function useExpenses(depotId: string | null, f: ExpenseFilters) {
@@ -1688,6 +1700,8 @@ export function useExpenses(depotId: string | null, f: ExpenseFilters) {
       if (f.categoryId) p.set('category_id', f.categoryId)
       if (f.status) p.set('status', f.status)
       if (f.q?.trim()) p.set('q', f.q.trim())
+      if (f.from) p.set('from', f.from)
+      if (f.to) p.set('to', f.to)
       return api.get<Page<Expense>>(`/depots/${depotId}/expenses?${p}`)
     },
     initialPageParam: 0,

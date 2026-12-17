@@ -3,6 +3,8 @@ import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link } from 'react-router'
 import { type QuoteFilterStatus, useQuotes } from '../api/queries'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Button, ErrorBox, Spinner } from '../components/ui'
 import { QuoteBadge } from '../features/quotes/QuoteBadge'
 import { errorMessage } from '../lib/api'
@@ -24,7 +26,8 @@ export function QuotesPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<QuoteFilterStatus | 'all'>('open')
   const q = useDeferredValue(search.trim())
-  const list = useQuotes(depotId, { status: status === 'all' ? undefined : status, q })
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
+  const list = useQuotes(depotId, { status: status === 'all' ? undefined : status, q, ...rangeBounds(dates) })
   const quotes = list.data?.pages.flatMap((p) => p.items) ?? []
 
   return (
@@ -49,7 +52,10 @@ export function QuotesPage() {
           className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 outline-brand-500"
         />
       </label>
-      <Chips label="Statut" value={status} options={STATUSES} onChange={setStatus} />
+      <div className="flex flex-wrap items-end gap-2">
+        <Chips label="Statut" value={status} options={STATUSES} onChange={setStatus} />
+        <DateRange value={dates} onChange={setDates} />
+      </div>
 
       {list.isPending ? (
         <Spinner />
