@@ -78,6 +78,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::catalog::list_categories,
         handlers::catalog::create_category,
         handlers::catalog::update_category,
+        handlers::catalog::delete_category,
         handlers::catalog::list_products,
         handlers::catalog::get_product,
         handlers::catalog::create_product,

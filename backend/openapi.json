@@ -2186,6 +2186,35 @@
       }
     },
     "/api/v1/categories/{category_id}": {
+      "delete": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "DELETE /api/v1/categories/{category_id} — Admin/Superuser, si aucun produit ne l'utilise.",
+        "operationId": "delete_category",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Catégorie supprimée"
+          },
+          "404": {
+            "description": "Introuvable"
+          },
+          "409": {
+            "description": "Catégorie utilisée par des produits"
+          }
+        }
+      },
       "patch": {
         "tags": [
           "catalog"
