@@ -36,11 +36,11 @@ describe('summaryLines', () => {
   it('formats_amounts', () => {
     expect(summaryLines(report({ customer_balance: '1234567.5' }), 'FCFA')).toEqual([
       '2 créé(s), 0 mis à jour',
-      'Soldes clients repris : 1\u202f234\u202f567,5\u00a0FCFA',
+      'Soldes clients repris : 1\u202f234\u202f567,50FCFA',
     ])
     expect(summaryLines(report({ created: 1, stock_value: '184000', container_quantity: 12 }), 'FCFA')).toEqual([
       '1 créé(s), 0 mis à jour',
-      'Valeur du stock repris : 184\u202f000\u00a0FCFA',
+      'Valeur du stock repris : 184\u202f000,00FCFA',
       'Emballages repris : 12',
     ])
   })

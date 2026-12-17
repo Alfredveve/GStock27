@@ -10,9 +10,27 @@ import {
   subtractDecimal,
 } from './money'
 
+describe('formatMoney (montants : 2 décimales, libellé collé)', () => {
+  it('au moins 2 décimales, libellé collé, arrondi à 2 décimales', () => {
+    expect(formatMoney('5000', 'GNF')).toBe('5\u202f000,00GNF')
+    expect(formatMoney('5000.0000', 'GNF')).toBe('5\u202f000,00GNF')
+    expect(formatMoney('5000.5', 'GNF')).toBe('5\u202f000,50GNF')
+    expect(formatMoney('12.345', 'GNF')).toBe('12,35GNF')
+    expect(formatMoney('12.344', 'GNF')).toBe('12,34GNF')
+    expect(formatMoney('999.999', 'GNF')).toBe('1\u202f000,00GNF')
+    expect(formatMoney('43257292.81767955801104972375', 'GNF')).toBe('43\u202f257\u202f292,82GNF')
+    expect(formatMoney('-2500', 'GNF')).toBe('-2\u202f500,00GNF')
+    expect(formatMoney('-0.001', 'GNF')).toBe('0,00GNF')
+  })
+  it('valeur absente ou sans libellé : repli sur formatMoney', () => {
+    expect(formatMoney(null, 'GNF')).toBe('—')
+    expect(formatMoney('5000', '')).toBe('5\u202f000,00')
+  })
+})
+
 describe('formatMoney', () => {
   it('ajoute le libellé de la devise', () => {
-    expect(formatMoney('1234.5', 'GNF')).toBe('1\u202f234,5\u00a0GNF')
+    expect(formatMoney('1234.5', 'GNF')).toBe('1\u202f234,50GNF')
     expect(formatMoney(null, 'GNF')).toBe('—')
     expect(formatAmount('1234.5')).toBe('1\u202f234,5')
   })

@@ -15,10 +15,21 @@ export function formatAmount(value: string | null | undefined): string {
   return `${sign}${grouped}${trimmed ? `,${trimmed}` : ''}`
 }
 
-/** Montant affiché avec le libellé de la devise de l'installation (« 1 234 567,5 GNF »). */
+/**
+ * Montant affiché avec le libellé de la devise de l'installation : « 5 000,00GNF ».
+ * Au moins 2 décimales, libellé collé au montant. Arrondi à 2 décimales pour l'affichage seulement
+ * (demi-supérieur, en chaînes ; le calcul reste exact côté serveur).
+ */
 export function formatMoney(value: string | null | undefined, label: string = useCurrency.getState().label): string {
-  if (value == null || value === '' || !/^-?\d+(\.\d+)?$/.test(value.trim()) || !label) return formatAmount(value)
-  return `${formatAmount(value)}\u00a0${label}`
+  const m = value == null ? null : /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim())
+  if (!m) return formatAmount(value)
+  const [, sign, int, frac = ''] = m
+  // Centimes entiers (BigInt, sans flottant) : arrondi au centime le plus proche, demi-supérieur.
+  const cents = BigInt(int) * 100n + BigInt((frac + '00').slice(0, 2)) + (Number(frac[2] ?? '0') >= 5 ? 1n : 0n)
+  const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f')
+  const dec = (cents % 100n).toString().padStart(2, '0')
+  const negative = sign === '-' && cents > 0n
+  return `${negative ? '-' : ''}${whole},${dec}${label}`
 }
 
 export function formatInt(value: number): string {
