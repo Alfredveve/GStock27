@@ -29,6 +29,7 @@ async fn empties(c: &Ctx, token: &str, depot: Uuid) -> R<(i64, i64)> {
 
 fn sale(key: &str, pk: &str, n: i64, cash: &str, returned: Value) -> Value {
     json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+           "price_type": "wholesale",
            "payments": [{"method": "cash", "amount": cash}], "containers_returned": returned})
 }
 
@@ -68,7 +69,7 @@ async fn world(c: &Ctx, admin: &str) -> R<World> {
             Some(json!({
                 "sku": "BRA", "name": "Bière",
                 "base_unit": {"name": "bouteille", "price_retail": "500"},
-                "packagings": [{"name": "casier", "units_per_package": 24, "price_retail": "11000"}]
+                "packagings": [{"name": "casier", "units_per_package": 24, "price_wholesale": "11000"}]
             })),
         )
         .await?;

@@ -130,13 +130,17 @@ pub async fn stock_totals(
 
 /// Conditionnements actifs du produit vendus au détail : (facteur, prix détail). Le produit sans
 /// unité de base au prix n'est donc pas hors contrôle dès qu'un conditionnement a un prix.
-pub async fn retail_prices(
+/// Prix applicable de chaque conditionnement actif : détail pour l'unité de base, gros sinon
+/// (règle de prix, migration 0028).
+pub async fn applicable_prices(
     conn: &mut PgConnection,
     product_id: Uuid,
 ) -> Result<Vec<(i32, Decimal)>, sqlx::Error> {
     let rows: Vec<(i32, Decimal)> = sqlx::query_as(
-        "SELECT units_per_package, price_retail FROM product_packagings \
-         WHERE product_id = $1 AND is_active AND price_retail IS NOT NULL",
+        "SELECT units_per_package, CASE WHEN is_base THEN price_retail ELSE price_wholesale END \
+         FROM product_packagings \
+         WHERE product_id = $1 AND is_active \
+           AND (CASE WHEN is_base THEN price_retail ELSE price_wholesale END) IS NOT NULL",
     )
     .bind(product_id)
     .fetch_all(conn)

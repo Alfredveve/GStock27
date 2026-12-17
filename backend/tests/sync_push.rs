@@ -31,7 +31,7 @@ async fn shop(c: &Ctx, admin: &str) -> R<Shop> {
     let (_, p) = c
         .call(Method::POST, "/products", admin, Some(json!({
             "sku": "BRA", "name": "Bière",
-            "base_unit": {"name": "bouteille", "price_retail": "650", "price_wholesale": "600"},
+            "base_unit": {"name": "bouteille", "price_retail": "650"},
             "packagings": [{"name": "casier", "units_per_package": 24, "price_wholesale": "14400"}]
         })))
         .await?;
