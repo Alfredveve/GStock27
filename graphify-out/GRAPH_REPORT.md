@@ -1,17 +1,17 @@
 # Graph Report - GStock27  (2026-12-17)
 
 ## Corpus Check
-- 509 files · ~311,324 words
+- 509 files · ~311,390 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 9 file(s) not represented in the graph (top: (none) 6, .example 2, .service 1)
 
 ## Summary
-- 5430 nodes · 19225 edges · 208 communities (185 shown, 23 thin omitted)
+- 5432 nodes · 19227 edges · 203 communities (179 shown, 24 thin omitted)
 - Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 674 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `02564743`
+- Built from commit: `ab6a5e96`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,7 +20,7 @@
 - frontend/CLAUDE.md
 - queries.ts
 - sync_snapshot.rs
-- AdminPage.tsx
+- SessionView.tsx
 - vitest
 - purchase_service.rs
 - commission_service.rs
@@ -33,7 +33,7 @@
 - export_service.rs
 - handlers/purchases.rs
 - AppResult
-- AuthUser
+- handlers/sales.rs
 - DashboardPage.tsx
 - unpack.rs
 - handlers/treasury.rs
@@ -49,7 +49,7 @@
 - import/mod.rs
 - Notifications.tsx
 - sheet.rs
-- CustomerPage.tsx
+- inventory_repo.rs
 - with
 - stock_service.rs
 - accounting_close_service.rs
@@ -64,7 +64,7 @@
 - id_of
 - models/accounting.rs
 - template.rs
-- credit_note_service.rs
+- deserialize
 - products.rs
 - parties.rs
 - app
@@ -79,9 +79,9 @@
 - handlers/purchases.rs
 - purchase_repo.rs
 - quote_repo.rs
-- expense_repo.rs
+- dto/treasury.rs
 - import/containers.rs
-- account_service.rs
+- insert
 - quote_service.rs
 - invoice_repo.rs
 - serialize
@@ -110,7 +110,7 @@
 - extract.rs
 - CashMovementType
 - credit_note_repo.rs
-- intoparams
+- AuditLogView
 - import/mod.rs
 - common.rs
 - purchase_order_service.rs
@@ -121,9 +121,9 @@
 - tests/sales.rs
 - Commissions vendeurs — conception
 - seed_scan.py
-- frontend/CLAUDE.md
+- Layout.tsx
 - imports_parties.rs
-- auth_service.rs
+- handlers/auth.rs
 - invoice_service.rs
 - dto/purchase.rs
 - imports_stock.rs
@@ -139,8 +139,8 @@
 - container_flows.rs
 - device.ts
 - Comptabilité — conception
-- api.ts
-- users.rs
+- account.ts
+- period.ts
 - models/customer.rs
 - draw_row
 - accounts.rs
@@ -161,7 +161,7 @@
 - Review Focus
 - Design — synchronisation différentielle `GET /sync/pull`
 - tests/containers.rs
-- NewTransferPage.tsx
+- AuditPage.tsx
 - dto/sync_pull.rs
 - handlers/sync.rs
 - models/inventory.rs
@@ -171,19 +171,18 @@
 - serialize
 - tests/treasury.rs
 - PaymentMethod
-- password.rs
+- handlers/transfers.rs
 - Table
 - Routage économe en tokens
 - sale_return_service.rs
 - Devise de l'installation — conception courte
 - .oxlintrc.json
 - restore.sh
-- config/mod.rs
+- privacy.ts
 - backup.sh
 - Nettoyage des caches de compilation
 - Review Focus
 - tsconfig.json
-- user_service.rs
 - .claude/CLAUDE.md
 - exploitation/SKILL.md
 - gstock27-backend
@@ -198,7 +197,6 @@
 - models/catalog.rs
 - scripts
 - Disposition UI/UX — GStock27
-- password_reset_repo.rs
 - Review Focus
 - CLAUDE.md
 - dependencies
@@ -206,12 +204,9 @@
 - currency.rs
 - src/openapi.rs
 - tests/expenses.rs
-- Role
 - health.rs
 - offline_schema.rs
-- package.json
 - vite.config.ts
-- test-setup.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `AppResult` - 527 edges
@@ -232,10 +227,10 @@
   docs/superpowers/plans/2026-12-11-offline-pos.md → frontend/src/api/types.ts
 - `Où va quoi` --references--> `ApiError`  [INFERRED]
   .claude/skills/bonnes-pratiques/react.md → frontend/src/lib/api.ts
-- `Composants et état` --references--> `useMediaQuery()`  [INFERRED]
-  .claude/skills/bonnes-pratiques/react.md → frontend/src/lib/useMediaQuery.ts
-- `Composants à réutiliser plutôt que recoder` --references--> `Chips()`  [INFERRED]
-  .claude/skills/bonnes-pratiques/tailwind.md → frontend/src/pages/SalesPage.tsx
+- `Task 1: Schéma, création, liste, détail` --references--> `PurchaseSummary`  [INFERRED]
+  docs/superpowers/plans/2026-12-09-purchase-orders.md → frontend/src/api/types.ts
+- `API (Admin/Superuser + accès dépôt, comme les achats)` --references--> `PurchaseSummary`  [INFERRED]
+  docs/superpowers/specs/2026-12-09-purchase-orders-design.md → frontend/src/api/types.ts
 
 ## Import Cycles
 - 2-file cycle: `backend/src/services/purchase_order_service.rs -> backend/src/services/purchase_service.rs -> backend/src/services/purchase_order_service.rs`
@@ -243,31 +238,31 @@
 - 2-file cycle: `backend/src/services/quote_service.rs -> backend/src/services/sale_service.rs -> backend/src/services/quote_service.rs`
 - 2-file cycle: `backend/src/services/accounting_close_service.rs -> backend/src/services/accounting_service.rs -> backend/src/services/accounting_close_service.rs`
 
-## Communities (208 total, 23 thin omitted)
+## Communities (203 total, 24 thin omitted)
 
 ### Community 0 - "money.ts"
 Cohesion: 0.04
-Nodes (131): Montants, Task 9: Caisse sur l'instantané et encaissement hors ligne, ConvertQuoteInput, CreateQuoteInput, useCompositions(), useConvertQuote(), useCreateQuote(), useCreateSale() (+123 more)
+Nodes (109): ConvertQuoteInput, CreateQuoteInput, useCompositions(), useConvertQuote(), useCreateQuote(), useCreateSale(), useOpenCashSession(), CompositionItem (+101 more)
 
 ### Community 1 - "frontend/CLAUDE.md"
 Cohesion: 0.07
-Nodes (65): Task 8 : Écrans Comptabilité, balanceQuery(), downloadBalance(), downloadJournal(), downloadLedger(), invalidateAccounting(), JournalFilter, journalQuery() (+57 more)
+Nodes (63): Task 8 : Écrans Comptabilité, balanceQuery(), downloadBalance(), downloadJournal(), downloadLedger(), invalidateAccounting(), JournalFilter, journalQuery() (+55 more)
 
 ### Community 2 - "queries.ts"
-Cohesion: 0.02
-Nodes (149): 0. Commandes, Erreurs fréquentes, Task 1: Schéma, création, liste, détail, Task 4: Frontend — logique et requêtes, Task 1: Migration et types `opening`, API (Admin/Superuser + accès dépôt, comme les achats), AuditFilter, BalanceFilter (+141 more)
+Cohesion: 0.03
+Nodes (143): 0. Commandes, Task 4: Frontend — logique et requêtes, Task 3: Versements, Task 1 : Plan de comptes et affectations, Task 1: Migration et types `opening`, AuditFilter, BalanceFilter, browserTz (+135 more)
 
 ### Community 3 - "sync_snapshot.rs"
 Cohesion: 0.44
 Nodes (6): has_key(), shop(), snapshot_304_when_unchanged(), snapshot_includes_currency(), snapshot_lists_catalog_stock_customers(), snapshot_requires_depot_access()
 
-### Community 4 - "AdminPage.tsx"
-Cohesion: 0.09
-Nodes (41): useAllDepots(), useCommissionRates(), useDismissResetRequest(), useRejectRegistration(), useResetPassword(), useSaveUser(), useSetCommissionRate(), AdminUser (+33 more)
+### Community 4 - "SessionView.tsx"
+Cohesion: 0.15
+Nodes (19): useCloseCashSession(), useSessionUpdated(), CashMovement, CashMovementType, CashSession, CashSessionRow, Stepper(), CloseForm() (+11 more)
 
 ### Community 5 - "vitest"
-Cohesion: 0.05
-Nodes (58): Task 9: Écran « Reprise des données », downloadTemplate(), ImportRequest, runImport(), useCashMovement(), useCloseCashSession(), useImportApply(), useImportCheck() (+50 more)
+Cohesion: 0.06
+Nodes (46): Task 4: Écran « Devise » de l'Administration, documentation, Task 9: Écran « Reprise des données », downloadTemplate(), ImportRequest, runImport(), useImportApply(), useImportCheck(), useImports() (+38 more)
 
 ### Community 6 - "purchase_service.rs"
 Cohesion: 0.12
@@ -290,16 +285,16 @@ Cohesion: 0.10
 Nodes (45): balance(), depot_setup(), entries_by_type(), entry_lines(), find_entry(), journal(), open_session(), Row (+37 more)
 
 ### Community 11 - "ErrorBox"
-Cohesion: 0.06
-Nodes (149): 1. Règle d'or : palette inchangée, downloadCreditNote(), downloadInvoice(), PurchaseOrderFilter, useAllContainers(), useCancelQuote(), useCancelSale(), useCashSession() (+141 more)
+Cohesion: 0.04
+Nodes (137): Fichiers modèles, nextOffset(), PurchaseOrderFilter, useCancelExpense(), useCashSessionById(), useClosePurchaseOrder(), useCommissions(), useCommissionStatement() (+129 more)
 
 ### Community 12 - "ErrorBox"
-Cohesion: 0.05
-Nodes (72): useAddPackaging(), useCatalog(), useCatalogUpdated(), useCategories(), useComposition(), useCreateProduct(), useMarginSettings(), useProduct() (+64 more)
+Cohesion: 0.04
+Nodes (145): 1. Règle d'or : palette inchangée, Task 6: Type `containers`, ProductInput, useAddPackaging(), useAllDepots(), useCancelSale(), useCashMovement(), useCashSession() (+137 more)
 
 ### Community 13 - "AppJson"
 Cohesion: 0.09
-Nodes (40): BaseUnitInput, CreateCategory, CreatePackaging, CreateProduct, ProductListParams, ProductResponse, UpdateCategory, UpdatePackaging (+32 more)
+Nodes (41): BaseUnitInput, CreateCategory, CreatePackaging, CreateProduct, ProductListParams, ProductResponse, UpdateCategory, UpdatePackaging (+33 more)
 
 ### Community 14 - "export_service.rs"
 Cohesion: 0.06
@@ -313,13 +308,13 @@ Nodes (36): CompositionItem, Container, ContainerBalance, ContainerMovement, Con
 Cohesion: 0.10
 Nodes (32): CreateCustomer, CustomerListParams, CustomerPayment, LedgerParams, UpdateCustomer, AppResult, create(), get() (+24 more)
 
-### Community 17 - "AuthUser"
-Cohesion: 0.10
-Nodes (14): CancelSale, cancel(), create(), get(), list(), create(), get(), list() (+6 more)
+### Community 17 - "handlers/sales.rs"
+Cohesion: 0.26
+Nodes (6): CancelSale, cancel(), create(), get(), list(), cancel()
 
 ### Community 18 - "DashboardPage.tsx"
-Cohesion: 0.14
-Nodes (28): useSalesReport(), addDays(), change(), chartRange(), daysOf(), iso(), PERIOD_TEXT, Preset (+20 more)
+Cohesion: 0.07
+Nodes (52): AdjustmentInput, StockSort, useDashboard(), useProduct(), useSalesReport(), useStockItem(), useStockList(), useStockMovements() (+44 more)
 
 ### Community 19 - "unpack.rs"
 Cohesion: 0.20
@@ -338,19 +333,19 @@ Cohesion: 0.18
 Nodes (16): create(), Finish, Cancel, Close, get(), load(), lock_for_receipt(), MANAGERS (+8 more)
 
 ### Community 23 - "accounting_export_service.rs"
-Cohesion: 0.10
-Nodes (36): ExportFormatParam, Pdf, Xlsx, StockExportParams, balance(), col(), csv_amount(), csv_escapes_semicolon() (+28 more)
+Cohesion: 0.09
+Nodes (40): BalanceExportParams, LedgerExportParams, ExportFormatParam, Pdf, Xlsx, StockExportParams, balance(), col() (+32 more)
 
 ### Community 24 - "TreasuryPage.tsx"
-Cohesion: 0.09
-Nodes (47): Fichiers modèles, Task 5: Frontend — types, requêtes, logique, invalidateTreasury(), useCancelExpense(), useCreateExpense(), useExpenseCategories(), useExpenses(), useExpenseSummary() (+39 more)
+Cohesion: 0.11
+Nodes (33): Task 5: Frontend — types, requêtes, logique, invalidateTreasury(), useCreateExpense(), useExpenseCategories(), useSaveBankAccount(), useSaveExpenseCategory(), useTreasuryAccounts(), useTreasuryEntry() (+25 more)
 
 ### Community 25 - "transfer_repo.rs"
 Cohesion: 0.26
 Nodes (9): find(), insert(), insert_line(), lines(), list(), NewLine, NewTransfer, set_total_value() (+1 more)
 
 ### Community 26 - "sync_pull_service.rs"
-Cohesion: 0.17
+Cohesion: 0.19
 Nodes (10): Cursor, decode(), DEFAULT_LIMIT, encode(), is_full(), MAX_LIMIT, OVERLAP_SECS, Pos (+2 more)
 
 ### Community 27 - "accounting_repo.rs"
@@ -362,24 +357,24 @@ Cohesion: 0.11
 Nodes (34): CloseSession, ManualKind, CashIn, CashOut, ManualMovement, OpenSession, SessionListParams, SessionResponse (+26 more)
 
 ### Community 29 - "AppQuery"
-Cohesion: 0.10
-Nodes (38): AccountView, BalanceExportParams, CreateAccount, LedgerExportParams, MappingView, SetMapping, AppQuery, balance() (+30 more)
+Cohesion: 0.08
+Nodes (36): AccountView, CreateAccount, MappingView, SetMapping, AppQuery, balance(), checks(), close_period() (+28 more)
 
 ### Community 30 - "import/mod.rs"
 Cohesion: 0.08
 Nodes (23): DataImportView, ImportKind, .ALL, Containers, Customers, Products, Stock, Suppliers (+15 more)
 
 ### Community 31 - "Notifications.tsx"
-Cohesion: 0.18
-Nodes (18): useStockActivity(), ActivityMovement, StockMovementType, ACTIVITY_ICON, ActivityRow(), Notice, NotificationBell(), toneCls (+10 more)
+Cohesion: 0.19
+Nodes (14): ActivityMovement, StockMovementType, ActivityRow(), NotificationBell(), useActivity(), useLastSeen(), Activity, ago() (+6 more)
 
 ### Community 32 - "sheet.rs"
 Cohesion: 0.13
 Nodes (30): RowError, blank_rows_skipped(), boolean(), booleans_and_ints(), build(), COLS, Column, csv_comma() (+22 more)
 
-### Community 33 - "CustomerPage.tsx"
-Cohesion: 0.12
-Nodes (27): Task 6: Type `containers`, useCustomer(), useCustomerLedger(), useCustomerPayment(), useSaveCustomer(), Customer, LedgerEntry, KpiCard() (+19 more)
+### Community 33 - "inventory_repo.rs"
+Cohesion: 0.29
+Nodes (11): current_balance(), find(), insert(), lines(), list(), lock(), mark_cancelled(), mark_validated() (+3 more)
 
 ### Community 34 - "with"
 Cohesion: 0.05
@@ -391,7 +386,7 @@ Nodes (30): PackagingInfo, activity(), add_stock(), adjust(), Delta, ensure_acti
 
 ### Community 36 - "accounting_close_service.rs"
 Cohesion: 0.07
-Nodes (54): BalanceParams, BalanceRow, BalanceTotals, BalanceView, CashSurplusView, ChecksParams, ChecksView, EntryView (+46 more)
+Nodes (55): BalanceParams, BalanceRow, BalanceTotals, BalanceView, CashSurplusView, ChecksParams, ChecksView, EntryView (+47 more)
 
 ### Community 37 - "stock_repo.rs"
 Cohesion: 0.15
@@ -402,28 +397,28 @@ Cohesion: 0.24
 Nodes (34): bottles(), cash(), dashboard_counts_to_regularize(), final_rejection_is_audited_for_managers(), offline_sale_cancel_after_entry(), offline_sale_return_after_entry(), online_sale_still_refuses_shortage(), op() (+26 more)
 
 ### Community 39 - "container_service.rs"
-Cohesion: 0.07
-Nodes (49): BalancesResponse, CompositionIn, ContainerListParams, ContainerMovementParams, ContainerOperation, ContainerOpLine, CreateContainer, OperationResponse (+41 more)
+Cohesion: 0.08
+Nodes (52): BalancesResponse, CompositionIn, ContainerListParams, ContainerMovementParams, ContainerOperation, ContainerOpLine, CreateContainer, OperationResponse (+44 more)
 
 ### Community 40 - "tests/transfers.rs"
 Cohesion: 0.42
 Nodes (7): dec(), Setup, setup(), stock(), transfer(), transfer_rights_and_visibility(), transfer_unpacks_and_keeps_value()
 
 ### Community 41 - "AuthUser"
-Cohesion: 0.10
-Nodes (31): CancelExpense, CreateExpense, ExpenseListParams, ExpenseStatus, Active, Cancelled, ExpenseSummary, SaveCategory (+23 more)
+Cohesion: 0.09
+Nodes (32): CancelExpense, CreateExpense, ExpenseListParams, ExpenseStatus, Active, Cancelled, ExpenseSummary, SaveCategory (+24 more)
 
 ### Community 42 - "sale_service.rs"
 Cohesion: 0.11
 Nodes (23): CANCELLERS, create(), create_inner(), credit_total(), d(), delta(), DISCOUNTERS, get() (+15 more)
 
 ### Community 43 - "PurchaseFields.tsx"
-Cohesion: 0.05
-Nodes (82): Task 5: Frontend — écrans, AdjustmentInput, NonCreditMethod, StockSort, useCreatePurchase(), useCreatePurchaseOrder(), useCreateSaleReturn(), usePayCommission() (+74 more)
+Cohesion: 0.04
+Nodes (118): Montants, Erreurs fréquentes, Task 5: Frontend — écrans, CreatePurchaseOrderInput, NonCreditMethod, ReceivePurchaseOrderInput, useContainerOperation(), useCreatePurchase() (+110 more)
 
 ### Community 44 - "inventory_service.rs"
-Cohesion: 0.09
-Nodes (36): CancelInventory, CountLine, CountRequest, InventoryLineView, InventoryListParams, InventoryResponse, OpenInventory, cancel() (+28 more)
+Cohesion: 0.13
+Nodes (25): CancelInventory, CountLine, CountRequest, InventoryLineView, InventoryListParams, InventoryResponse, OpenInventory, cancel() (+17 more)
 
 ### Community 45 - "id_of"
 Cohesion: 0.07
@@ -436,10 +431,6 @@ Nodes (13): ClosedPeriod, ExpenseSource, FlowSource, FrozenEntry, FrozenLine, Pa
 ### Community 47 - "template.rs"
 Cohesion: 0.21
 Nodes (4): XLSX_CONTENT_TYPE, csv(), csv_field(), xlsx_err()
-
-### Community 48 - "credit_note_service.rs"
-Cohesion: 0.13
-Nodes (15): CreditNoteListParams, CreditNoteResponse, get(), list(), pdf(), document(), get(), issue_for_return() (+7 more)
 
 ### Community 49 - "products.rs"
 Cohesion: 0.11
@@ -454,8 +445,8 @@ Cohesion: 0.05
 Nodes (38): app, applicationId, authentication, env, excludePaths, host, openApiConf, testPath (+30 more)
 
 ### Community 52 - "common.rs"
-Cohesion: 0.12
-Nodes (18): ListParams, CreateDepot, DepotResponse, UpdateDepot, create(), get(), list(), update() (+10 more)
+Cohesion: 0.14
+Nodes (17): CreateDepot, DepotResponse, UpdateDepot, create(), get(), list(), update(), DepotKind (+9 more)
 
 ### Community 53 - "accounting_service.rs"
 Cohesion: 0.27
@@ -478,8 +469,8 @@ Cohesion: 0.18
 Nodes (24): containers(), depot_code(), find(), insert_container(), insert_line(), insert_payment(), insert_sale(), lines() (+16 more)
 
 ### Community 58 - "treasury_service.rs"
-Cohesion: 0.10
-Nodes (26): AuditEntry, AuditFilter, insert(), list(), set_rate(), optional_text(), finish(), accessible() (+18 more)
+Cohesion: 0.07
+Nodes (39): Claim, claim(), New, Replay, store_response(), optional_text(), accessible(), cancel() (+31 more)
 
 ### Community 59 - "catalog_repo.rs"
 Cohesion: 0.18
@@ -497,17 +488,17 @@ Nodes (18): find_purchase(), find_supplier(), insert_line(), insert_purchase(), 
 Cohesion: 0.22
 Nodes (12): find(), insert(), insert_line(), lines(), list(), lock(), Locked, mark_cancelled() (+4 more)
 
-### Community 63 - "expense_repo.rs"
-Cohesion: 0.20
-Nodes (15): CategoryTotal, ExpenseCategory, ExpenseView, cancel(), categories(), category(), current_month(), find() (+7 more)
+### Community 63 - "dto/treasury.rs"
+Cohesion: 0.18
+Nodes (11): double_option(), CreateTransfer, EntryKind, Adjustment, BankIn, BankOut, Opening, ManualEntry (+3 more)
 
 ### Community 64 - "import/containers.rs"
 Cohesion: 0.14
 Nodes (19): CODE, COLUMNS, CONTAINER, err(), EXAMPLE, Holder, HOLDER, Customer (+11 more)
 
-### Community 65 - "account_service.rs"
-Cohesion: 0.18
-Nodes (17): PasswordResetRequestCreate, RegisterRequest, RegisterResponse, dismiss_reset_request(), list_reset_requests(), register(), reject_registration(), request_password_reset() (+9 more)
+### Community 65 - "insert"
+Cohesion: 0.07
+Nodes (46): ListParams, ChangePassword, CreateUser, PasswordResetRequestCreate, PasswordResetRequestView, RegisterRequest, RegisterResponse, ResetPassword (+38 more)
 
 ### Community 66 - "quote_service.rs"
 Cohesion: 0.17
@@ -570,12 +561,12 @@ Cohesion: 0.13
 Nodes (15): MovementType, Adjustment, BankIn, BankOut, CashIn, CashOut, Expense, ExpenseReversal (+7 more)
 
 ### Community 82 - "user_repo.rs"
-Cohesion: 0.20
-Nodes (19): admin_exists(), delete(), depot_ids(), depot_ids_for(), depot_ids_tx(), find_by_id(), find_by_username(), find_for_update() (+11 more)
+Cohesion: 0.05
+Nodes (47): BootstrapAdmin, Config, ConfigError, Invalid, Missing, MIN_JWT_SECRET_LEN, parse_or(), LoginRequest (+39 more)
 
 ### Community 83 - "sync.test.ts"
-Cohesion: 0.26
-Nodes (11): OfflineSale, SyncError, SyncSnapshot, OfflineSchema, resetOfflineDb(), applyAll(), json(), OutboxItem (+3 more)
+Cohesion: 0.53
+Nodes (7): OfflineSale, SyncError, SyncSnapshot, OfflineSchema, OutboxItem, RejectedItem, StoredSnapshot
 
 ### Community 84 - "compilerOptions"
 Cohesion: 0.10
@@ -617,17 +608,17 @@ Nodes (12): CashMovement, CashMovementType, CashIn, CashOut, CommissionPayout, C
 Cohesion: 0.18
 Nodes (11): CreditNote, CreditNoteLine, CreditNoteRef, CreditNoteFilter, find(), insert(), insert_line(), lines() (+3 more)
 
-### Community 94 - "intoparams"
-Cohesion: 0.15
-Nodes (5): AuditListParams, list(), AuditLogView, list(), token()
+### Community 94 - "AuditLogView"
+Cohesion: 0.25
+Nodes (3): AuditLogView, AuditFilter, list()
 
 ### Community 95 - "import/mod.rs"
 Cohesion: 0.18
 Nodes (10): columns(), example(), file_hash(), ImportCtx, KEY_MAX, KEY_MIN, MAX_FILE_BYTES, process() (+2 more)
 
 ### Community 96 - "common.rs"
-Cohesion: 0.08
-Nodes (24): DEFAULT_LIMIT, double_option(), MAX_LIMIT, MAX_SCALE, opt(), optional_text(), Page, parse() (+16 more)
+Cohesion: 0.16
+Nodes (13): DEFAULT_LIMIT, MAX_LIMIT, MAX_SCALE, opt(), optional_text(), Page, parse(), patch() (+5 more)
 
 ### Community 97 - "purchase_order_service.rs"
 Cohesion: 0.20
@@ -661,20 +652,20 @@ Nodes (15): Anti-objectifs, Approches, Commissions vendeurs — conception, Conc
 Cohesion: 0.13
 Nodes (11): call(), har_entry(), har_only(), ident(), key(), main(), sale(), param_value() (+3 more)
 
-### Community 105 - "frontend/CLAUDE.md"
-Cohesion: 0.08
-Nodes (44): Task 3: Devise côté client (store, saisie, ticket, billetage), useAuditLogs(), useCurrencySync(), useDashboard(), useImports(), useMe(), useResetRequests(), useUsers() (+36 more)
+### Community 105 - "Layout.tsx"
+Cohesion: 0.18
+Nodes (19): Task 3: Devise côté client (store, saisie, ticket, billetage), useCurrencySync(), useMe(), BrandMark(), DepotSelect(), Group, GROUPS, initials() (+11 more)
 
 ### Community 106 - "imports_parties.rs"
 Cohesion: 0.36
 Nodes (11): apply_twice_rejected(), CSV, customers_file(), customers_with_opening_balance(), depot_required(), existing_customer_updated_without_balance(), find(), reserved_and_duplicate_codes() (+3 more)
 
-### Community 107 - "auth_service.rs"
-Cohesion: 0.20
-Nodes (11): BootstrapAdmin, LoginRequest, LoginResponse, MeResponse, ChangePassword, change_password(), login(), me() (+3 more)
+### Community 107 - "handlers/auth.rs"
+Cohesion: 0.26
+Nodes (4): change_password(), login(), me(), SessionUser
 
 ### Community 108 - "invoice_service.rs"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (15): InvoiceResponse, get(), issue(), list(), pdf(), doc_party(), document(), get() (+7 more)
 
 ### Community 109 - "dto/purchase.rs"
@@ -694,12 +685,12 @@ Cohesion: 0.15
 Nodes (12): Caisse hors ligne — plan de réalisation, Global Constraints, Review Focus, Task 11: Écrans du gérant, Task 12: Application installable, documentation, vérification de bout en bout, Task 1: Migration hors ligne, Task 2: Stock négatif dans le moteur de stock, Task 3: Endpoint `sync/push` (ventes hors ligne) (+4 more)
 
 ### Community 113 - "Fichiers"
-Cohesion: 0.15
-Nodes (13): Comptabilité SYSCOHADA — plan d'implémentation, Fichiers, Global Constraints, Review Focus, Task 1 : Plan de comptes et affectations, Task 2 : Brouillard — ventes, paiements, annulations, retours, Task 3 : Brouillard — achats, règlements, consignes, commissions, Task 4 : Brouillard — caisse, coffre, banque, dépenses, variation de stock (+5 more)
+Cohesion: 0.17
+Nodes (11): Comptabilité SYSCOHADA — plan d'implémentation, Fichiers, Global Constraints, Review Focus, Task 2 : Brouillard — ventes, paiements, annulations, retours, Task 3 : Brouillard — achats, règlements, consignes, commissions, Task 4 : Brouillard — caisse, coffre, banque, dépenses, variation de stock, Task 5 : Périodes et clôture (+3 more)
 
 ### Community 114 - "Commandes fournisseurs — conception"
-Cohesion: 0.14
-Nodes (13): Anti-objectifs, Approches, Commandes fournisseurs — conception, Conception, Données (migration `0019_purchase_orders.sql`), Frontend (`features/purchases/`, `ManagerOnly`), Intention, Laissé au développeur (+5 more)
+Cohesion: 0.13
+Nodes (14): Anti-objectifs, API (Admin/Superuser + accès dépôt, comme les achats), Approches, Commandes fournisseurs — conception, Conception, Données (migration `0019_purchase_orders.sql`), Frontend (`features/purchases/`, `ManagerOnly`), Intention (+6 more)
 
 ### Community 115 - "tests/openapi.rs"
 Cohesion: 0.21
@@ -726,20 +717,20 @@ Cohesion: 0.47
 Nodes (9): anonymous_deposit_refund(), empties(), get(), purchase_receives_and_returns_containers(), qty(), sale(), sales_charge_deposit_or_customer_balance(), World (+1 more)
 
 ### Community 121 - "device.ts"
-Cohesion: 0.24
-Nodes (14): Task 10: Poste de caisse, garde-fous et indicateur, remove(), save(), Device, DeviceState, getDevice(), isValidCashierLabel(), nextOfflineRef() (+6 more)
+Cohesion: 0.25
+Nodes (14): CashierDeviceForm(), remove(), save(), Device, DeviceState, getDevice(), isValidCashierLabel(), nextOfflineRef() (+6 more)
 
 ### Community 122 - "Comptabilité — conception"
 Cohesion: 0.15
 Nodes (12): Anti-objectifs, Approches, Choix faits sans l'utilisateur (à vérifier), Comptabilité — conception, Consultation et exports (Admin), Contraintes, Hors périmètre (v1), Intention (+4 more)
 
-### Community 123 - "api.ts"
-Cohesion: 0.14
-Nodes (23): useChangePassword(), useLogin(), useRegister(), useRequestPasswordReset(), AuthField(), AuthHeading(), AuthNotice(), AuthShell() (+15 more)
+### Community 123 - "account.ts"
+Cohesion: 0.24
+Nodes (8): RegisterForm, registerPayload(), RESET_MESSAGE_MAX, resetRequestPayload(), Result, USERNAME_RE, submit(), submit()
 
-### Community 124 - "users.rs"
-Cohesion: 0.25
-Nodes (10): CreateUser, PasswordResetRequestView, ResetPassword, UpdateUser, UserResponse, create(), get(), list() (+2 more)
+### Community 124 - "period.ts"
+Cohesion: 0.23
+Nodes (13): addDays(), chartRange(), daysOf(), iso(), PERIOD_TEXT, Preset, PRESETS, PREVIOUS_TEXT (+5 more)
 
 ### Community 126 - "draw_row"
 Cohesion: 0.42
@@ -750,8 +741,8 @@ Cohesion: 0.47
 Nodes (7): find_user(), login(), password_reset_request_dismissed(), password_reset_request_flow(), register(), registration_pending_then_approved(), registration_rejected_deletes_account()
 
 ### Community 128 - "useOffline.ts"
-Cohesion: 0.16
-Nodes (20): Task 7: Stockage local (IndexedDB) et appareil, SyncOperation, SyncResult, applyResults(), ApplySummary, listRejected(), dismiss(), BATCH_SIZE (+12 more)
+Cohesion: 0.20
+Nodes (17): Task 7: Stockage local (IndexedDB) et appareil, SyncOperation, SyncResult, ApplySummary, BATCH_SIZE, exclusive(), nextDelay(), PushOutcome (+9 more)
 
 ### Community 129 - "PriceType"
 Cohesion: 0.33
@@ -774,20 +765,20 @@ Cohesion: 0.17
 Nodes (11): MovementType, Adjustment, Inventory, Opening, Receipt, Sale, SaleCancel, SaleReturn (+3 more)
 
 ### Community 134 - "outbox.ts"
-Cohesion: 0.26
-Nodes (14): openOfflineDb(), clearUserData(), countPending(), countPendingElsewhere(), countPendingForUser(), dismissRejected(), enqueueSale(), listRejectedForDepot() (+6 more)
+Cohesion: 0.17
+Nodes (23): Task 10: Poste de caisse, garde-fous et indicateur, Task 9: Caisse sur l'instantané et encaissement hors ligne, openOfflineDb(), resetOfflineDb(), applyResults(), clearUserData(), countPending(), countPendingElsewhere() (+15 more)
 
 ### Community 135 - "api.rs"
 Cohesion: 0.27
 Nodes (11): get(), health_returns_503_when_db_down(), me_with_invalid_token_is_401(), me_without_token_is_401(), nul_byte_in_json_is_400(), nul_byte_in_query_is_400(), responses_carry_nosniff_header(), send() (+3 more)
 
 ### Community 136 - "devDependencies"
-Cohesion: 0.13
-Nodes (15): devDependencies, jsdom@^31.0.1, oxlint@^1.94.0, @testing-library/react@^16.3.3, @types/node@^26.6.6, @types/react@^19.3.0, @types/react-dom@^19.3.0, typescript@~7.0.2 (+7 more)
+Cohesion: 0.10
+Nodes (25): devDependencies, fake-indexeddb@^6.2.9, jsdom@^31.0.1, oxlint@^1.94.0, @testing-library/jest-dom@^8.0.0, @testing-library/react@^16.3.3, @types/node@^26.6.6, @types/react@^19.3.0 (+17 more)
 
 ### Community 137 - "Review Focus"
-Cohesion: 0.18
-Nodes (10): Commissions vendeurs — plan d'implémentation, Global Constraints, Review Focus, Task 1: Schéma, fuseau métier, taux, Task 2: Calcul et relevés, Task 3: Versements, Task 4: Frontend — logique, types, requêtes, Task 5: Frontend — écrans (+2 more)
+Cohesion: 0.22
+Nodes (8): Commissions vendeurs — plan d'implémentation, Global Constraints, Review Focus, Task 1: Schéma, fuseau métier, taux, Task 2: Calcul et relevés, Task 4: Frontend — logique, types, requêtes, Task 5: Frontend — écrans, Task 6: Documentation
 
 ### Community 138 - "handlers/stock.rs"
 Cohesion: 0.17
@@ -817,9 +808,9 @@ Nodes (11): 1. Constat (vérifié dans le code), 2. Pièges à traiter avant tou
 Cohesion: 0.23
 Nodes (9): containers_composition_and_balances(), dec(), get(), op(), pk_of(), qty(), dec(), inventory_lifecycle() (+1 more)
 
-### Community 145 - "NewTransferPage.tsx"
-Cohesion: 0.17
-Nodes (16): CreateTransferInput, useCreateTransfer(), useDepots(), useStock(), Depot, useDepotLabel(), MAX_LINE_QTY, MAX_LINES (+8 more)
+### Community 145 - "AuditPage.tsx"
+Cohesion: 0.09
+Nodes (34): CreateTransferInput, useAuditLogs(), useCreateTransfer(), useDepots(), useProducts(), useStock(), AuditLog, Depot (+26 more)
 
 ### Community 146 - "dto/sync_pull.rs"
 Cohesion: 0.53
@@ -845,9 +836,9 @@ Nodes (13): accounts(), bal(), code(), depot(), entry(), opening_admin_only(), o
 Cohesion: 0.29
 Nodes (6): PaymentMethod, BankTransfer, Card, Cash, Credit, MobileMoney
 
-### Community 155 - "password.rs"
-Cohesion: 0.18
-Nodes (10): DUMMY_HASH, hash(), hash_sync(), hash_then_verify(), MAX_PASSWORD_LEN, MIN_PASSWORD_LEN, policy_rejects_short_password(), unknown_user_never_verifies() (+2 more)
+### Community 155 - "handlers/transfers.rs"
+Cohesion: 0.35
+Nodes (3): create(), get(), list()
 
 ### Community 156 - "Table"
 Cohesion: 0.23
@@ -858,8 +849,8 @@ Cohesion: 0.25
 Nodes (7): Directives d'exécution, Exemple de frontmatter, Matrice d'attribution, Objectif, Quand s'applique cette règle, Routage économe en tokens, Règles d'escalade et de garde-fous
 
 ### Community 158 - "sale_return_service.rs"
-Cohesion: 0.11
-Nodes (18): SaleReturnResponse, create(), list(), Claim, claim(), New, Replay, store_response() (+10 more)
+Cohesion: 0.06
+Nodes (27): CreditNoteResponse, SaleReturnResponse, get(), list(), pdf(), create(), list(), list() (+19 more)
 
 ### Community 159 - "Devise de l'installation — conception courte"
 Cohesion: 0.29
@@ -873,21 +864,17 @@ Nodes (5): plugins, rules, react/only-export-components, react/rules-of-hooks, $
 Cohesion: 0.70
 Nodes (4): fail(), restore.sh script, sql(), url_for()
 
-### Community 162 - "config/mod.rs"
-Cohesion: 0.26
-Nodes (6): Config, ConfigError, Invalid, Missing, MIN_JWT_SECRET_LEN, parse_or()
+### Community 162 - "privacy.ts"
+Cohesion: 0.60
+Nodes (4): installSnapshotPurge(), purge(), purgeSnapshots(), isAuthenticated()
 
 ### Community 163 - "backup.sh"
 Cohesion: 1.00
 Nodes (3): fail(), log(), backup.sh script
 
 ### Community 165 - "Review Focus"
-Cohesion: 0.29
-Nodes (6): Devise de l'installation — plan d'implémentation, Global Constraints, Review Focus, Task 1: Paramètre de devise (base, API, instantané), Task 2: Devise figée sur factures/avoirs, commissions à la décimale, Task 4: Écran « Devise » de l'Administration, documentation
-
-### Community 169 - "user_service.rs"
-Cohesion: 0.29
-Nodes (9): validate_policy(), audit(), change_password(), create(), effective_depots(), FULL_NAME_MAX, get(), list() (+1 more)
+Cohesion: 0.33
+Nodes (5): Devise de l'installation — plan d'implémentation, Global Constraints, Review Focus, Task 1: Paramètre de devise (base, API, instantané), Task 2: Devise figée sur factures/avoirs, commissions à la décimale
 
 ### Community 181 - "PurchaseOrder"
 Cohesion: 0.53
@@ -910,8 +897,8 @@ Cohesion: 0.08
 Nodes (28): commission_shop(), last_month_activity(), month_first(), move_sale(), rate_at(), sell_beer(), cash(), commission_cancel_next_month() (+20 more)
 
 ### Community 186 - "main.tsx"
-Cohesion: 0.21
-Nodes (8): App(), AppUpdate(), installSnapshotPurge(), purge(), purgeSnapshots(), queryClient, root, isAuthenticated()
+Cohesion: 0.22
+Nodes (6): react-dom@^19.3.1, App(), AppUpdate(), queryClient, root, react-dom
 
 ### Community 187 - "R"
 Cohesion: 0.09
@@ -933,13 +920,9 @@ Nodes (6): scripts, build, dev, lint, preview, test
 Cohesion: 0.25
 Nodes (7): 2. Structure globale & navigation (`components/Layout.tsx`), 3. Cartes & conteneurs, 4. Grilles & rythme (tableau de bord, synthèses), 5. Tableaux & listes, 6. Formulaires, onglets & modales, 7. Vérification avant livraison d'un écran, Disposition UI/UX — GStock27
 
-### Community 192 - "password_reset_repo.rs"
-Cohesion: 0.50
-Nodes (4): close(), insert_open(), list_open(), resolve_for_user()
-
 ### Community 193 - "Review Focus"
-Cohesion: 0.29
-Nodes (6): Commandes fournisseurs — plan d'implémentation, Global Constraints, Review Focus, Task 2: Réception partielle, Task 3: Solder / annuler, Task 6: Documentation
+Cohesion: 0.25
+Nodes (7): Commandes fournisseurs — plan d'implémentation, Global Constraints, Review Focus, Task 1: Schéma, création, liste, détail, Task 2: Réception partielle, Task 3: Solder / annuler, Task 6: Documentation
 
 ### Community 195 - "CLAUDE.md"
 Cohesion: 0.29
@@ -947,7 +930,7 @@ Nodes (5): 1. Contexte & Architecture, 2. Règles Métier Critiques, 3. Périmè
 
 ### Community 197 - "dependencies"
 Cohesion: 0.12
-Nodes (17): dependencies, clsx@^2.1.1, idb@^8.0.4, lucide-react@^1.88.0, radix-ui@^1.8.3, react@^19.3.1, react-dom@^19.3.1, react-router@^8.5.3 (+9 more)
+Nodes (17): dependencies, clsx@^2.1.1, @fontsource-variable/manrope@^5.3.2, idb@^8.0.4, lucide-react@^1.88.0, radix-ui@^1.8.3, react@^19.3.1, react-router@^8.5.3 (+9 more)
 
 ### Community 198 - "imports_schema.rs"
 Cohesion: 0.57
@@ -965,45 +948,33 @@ Nodes (3): API_PREFIX, ApiDoc, BearerAuth
 Cohesion: 0.54
 Nodes (4): category(), expense(), expenses_flow(), safe_balance()
 
-### Community 202 - "Role"
-Cohesion: 0.23
-Nodes (5): Role, Admin, Staff, Superuser, User
-
 ### Community 204 - "offline_schema.rs"
 Cohesion: 0.52
 Nodes (3): negative_stock_is_storable(), price_change_writes_history(), product()
-
-### Community 205 - "package.json"
-Cohesion: 0.22
-Nodes (8): @fontsource-variable/manrope@^5.3.2, vite@^8.4.0, name, private, type, version, @fontsource-variable/manrope, vite
 
 ### Community 206 - "vite.config.ts"
 Cohesion: 0.29
 Nodes (6): @tailwindcss/vite@^4.3.5, vite-plugin-pwa@^2.0.0, @vitejs/plugin-react@^6.3.0, @tailwindcss/vite, vite-plugin-pwa, @vitejs/plugin-react
 
-### Community 207 - "test-setup.ts"
-Cohesion: 0.40
-Nodes (4): fake-indexeddb@^6.2.9, @testing-library/jest-dom@^8.0.0, fake-indexeddb, @testing-library/jest-dom
-
 ## Knowledge Gaps
 - **176 isolated node(s):** `Incoming`, `Outgoing`, `Mixed`, `Retail`, `Wholesale` (+171 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 990 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **23 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 992 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **24 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `create()` connect `AuthUser` to `AppJson`, `AppResult`, `AuthUser`, `TreasuryPage.tsx`, `treasury_repo.rs`, `sale_repo.rs`, `treasury_service.rs`, `AppQuery`, `sale_return_service.rs`?**
-  _High betweenness centrality (0.424) - this node is a cross-community bridge._
+- **Why does `Fichiers modèles` connect `ErrorBox` to `TreasuryPage.tsx`, `treasury_service.rs`, `API Rust (axum 0.8 · sqlx 0.9 · PostgreSQL · utoipa · rust_decimal)`?**
+  _High betweenness centrality (0.409) - this node is a cross-community bridge._
 - **What connects `Incoming`, `Outgoing`, `Mixed` to the rest of the system?**
   _176 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `money.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.03813700086372999 - nodes in this community are weakly interconnected._
-- **Why does `Fichiers modèles` connect `TreasuryPage.tsx` to `AuthUser`, `ErrorBox`, `API Rust (axum 0.8 · sqlx 0.9 · PostgreSQL · utoipa · rust_decimal)`?**
-  _High betweenness centrality (0.424) - this node is a cross-community bridge._
+  _Cohesion score 0.04361196533407884 - nodes in this community are weakly interconnected._
+- **Why does `create()` connect `treasury_service.rs` to `insert`, `container_service.rs`, `AuthUser`, `ErrorBox`, `AppJson`, `AppResult`, `treasury_repo.rs`, `sale_repo.rs`, `AppQuery`?**
+  _High betweenness centrality (0.409) - this node is a cross-community bridge._
 - **Should `frontend/CLAUDE.md` be split into smaller, more focused modules?**
-  _Cohesion score 0.07407407407407407 - nodes in this community are weakly interconnected._
-- **Why does `AppResult` connect `AppResult` to `purchase_service.rs`, `commission_service.rs`, `handlers/stock.rs`, `AppJson`, `export_service.rs`, `AuthUser`, `handlers/sync.rs`, `handlers/treasury.rs`, `purchase_order_service.rs`, `accounting_export_service.rs`, `report_service.rs`, `sync_pull_service.rs`, `password.rs`, `cash_service.rs`, `AppQuery`, `import/mod.rs`, `sale_return_service.rs`, `Table`, `stock_service.rs`, `accounting_close_service.rs`, `container_service.rs`, `AuthUser`, `user_service.rs`, `sale_service.rs`, `inventory_service.rs`, `template.rs`, `credit_note_service.rs`, `products.rs`, `parties.rs`, `common.rs`, `accounting_service.rs`, `sale_repo.rs`, `treasury_service.rs`, `handlers/purchases.rs`, `import/containers.rs`, `account_service.rs`, `quote_service.rs`, `import_repo.rs`, `sync_service.rs`, `handlers/quotes.rs`, `health.rs`, `handlers/purchase_orders.rs`, `user_repo.rs`, `AppError`, `intoparams`, `import/mod.rs`, `common.rs`, `purchase_order_service.rs`, `auth_service.rs`, `invoice_service.rs`, `settings_service.rs`, `jwt.rs`, `import/stock.rs`, `users.rs`?**
-  _High betweenness centrality (0.245) - this node is a cross-community bridge._
+  _Cohesion score 0.07373417721518988 - nodes in this community are weakly interconnected._
+- **Why does `AppResult` connect `AppResult` to `purchase_service.rs`, `commission_service.rs`, `handlers/stock.rs`, `AppJson`, `export_service.rs`, `handlers/sales.rs`, `handlers/sync.rs`, `handlers/treasury.rs`, `purchase_order_service.rs`, `accounting_export_service.rs`, `report_service.rs`, `sync_pull_service.rs`, `handlers/transfers.rs`, `cash_service.rs`, `AppQuery`, `import/mod.rs`, `sale_return_service.rs`, `Table`, `stock_service.rs`, `accounting_close_service.rs`, `container_service.rs`, `AuthUser`, `sale_service.rs`, `inventory_service.rs`, `template.rs`, `products.rs`, `parties.rs`, `common.rs`, `accounting_service.rs`, `sale_repo.rs`, `treasury_service.rs`, `handlers/purchases.rs`, `import/containers.rs`, `insert`, `quote_service.rs`, `import_repo.rs`, `sync_service.rs`, `handlers/quotes.rs`, `health.rs`, `handlers/purchase_orders.rs`, `user_repo.rs`, `AppError`, `import/mod.rs`, `common.rs`, `purchase_order_service.rs`, `handlers/auth.rs`, `invoice_service.rs`, `settings_service.rs`, `jwt.rs`, `import/stock.rs`?**
+  _High betweenness centrality (0.247) - this node is a cross-community bridge._
 - **Should `queries.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.022484276729559747 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.02519779841761266 - nodes in this community are weakly interconnected._

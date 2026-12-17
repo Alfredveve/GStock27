@@ -1392,9 +1392,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/ui.tsx": {
-    "mtime": 1797156702.1151152,
-    "seen": 1797157476.1530743,
-    "ast_hash": "4b5468fad0173eed5f354b4f7d923424",
+    "mtime": 1797522358.4567707,
+    "seen": 1797523214.9096687,
+    "ast_hash": "e6587f36342418d26da3a7263f32bd95",
     "semantic_hash": ""
   },
   "frontend/src/features/account/PasswordForm.tsx": {
@@ -2334,9 +2334,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/DashboardPage.tsx": {
-    "mtime": 1797152373.3590221,
-    "seen": 1797152504.320088,
-    "ast_hash": "62b9a20cfc801e7a0b0bcc320ed0cd04",
+    "mtime": 1797522368.0006196,
+    "seen": 1797523215.1380773,
+    "ast_hash": "0b27246a9a5823fd66581415811f2d17",
     "semantic_hash": ""
   },
   "frontend/src/pages/ExpensePage.tsx": {
