@@ -508,7 +508,7 @@ pub(crate) async fn create_inner(
         let product = catalog_repo::find_product(&mut tx, product_id)
             .await?
             .ok_or_else(|| AppError::Internal("produit perdu".into()))?;
-        let prices = catalog_repo::retail_prices(&mut tx, product_id).await?;
+        let prices = catalog_repo::applicable_prices(&mut tx, product_id).await?;
         let threshold = margin::effective_threshold(product.margin_threshold, global_margin);
         let below = prices.iter().any(|(units, price)| {
             margin::packaging_below_threshold(

@@ -1,3 +1,4 @@
+use rust_decimal::Decimal;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -201,6 +202,27 @@ pub async fn get_product(state: &AppState, id: Uuid) -> AppResult<ProductRespons
         .ok_or_else(|| AppError::Internal("produit perdu".into()))
 }
 
+/// Règle de prix : le prix Détail s'applique à l'unité de base, le prix Gros aux
+/// conditionnements non-unité (carton, casier, pack). Appliquée aussi par la contrainte
+/// SQL `packagings_price_by_unit` (migration 0028).
+pub(crate) fn check_price_by_unit(
+    is_base: bool,
+    price_retail: Option<Decimal>,
+    price_wholesale: Option<Decimal>,
+) -> AppResult<()> {
+    if is_base && price_wholesale.is_some() {
+        return Err(AppError::BadRequest(
+            "l'unité de base n'a qu'un prix détail (pas de prix gros)".into(),
+        ));
+    }
+    if !is_base && price_retail.is_some() {
+        return Err(AppError::BadRequest(
+            "un conditionnement non-unité n'a qu'un prix gros (pas de prix détail)".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn new_packaging<'a>(
     product_id: Uuid,
     name: &'a str,
@@ -212,14 +234,17 @@ fn new_packaging<'a>(
             "units_per_package doit être ≥ 2 (l'unité de base a déjà le facteur 1)".into(),
         ));
     }
+    let price_retail = money::validate_opt("price_retail", req.price_retail)?;
+    let price_wholesale = money::validate_opt("price_wholesale", req.price_wholesale)?;
+    check_price_by_unit(false, price_retail, price_wholesale)?;
     Ok(NewPackaging {
         product_id,
         name,
         units_per_package: req.units_per_package,
         is_base: false,
         barcode,
-        price_retail: money::validate_opt("price_retail", req.price_retail)?,
-        price_wholesale: money::validate_opt("price_wholesale", req.price_wholesale)?,
+        price_retail,
+        price_wholesale,
         is_sellable: req.is_sellable.unwrap_or(true),
         is_purchasable: req.is_purchasable.unwrap_or(true),
     })
@@ -249,6 +274,7 @@ pub async fn create_product(
     let base_retail = money::validate_opt("base_unit.price_retail", req.base_unit.price_retail)?;
     let base_wholesale =
         money::validate_opt("base_unit.price_wholesale", req.base_unit.price_wholesale)?;
+    check_price_by_unit(true, base_retail, base_wholesale)?;
 
     // Normalise et contrôle les doublons de noms avant d'écrire (message clair plutôt qu'un 409 SQL).
     let mut seen = HashSet::from([base_name.to_lowercase()]);
@@ -457,6 +483,8 @@ pub async fn update_packaging(
         }
         new.is_active = v;
     }
+
+    check_price_by_unit(new.is_base, new.price_retail, new.price_wholesale)?;
 
     // Prix sous le seuil de marge : Admin + motif (audité). CUMP agrégé sur tous les dépôts.
     let price_moved =

@@ -534,7 +534,7 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
             Method::PATCH,
             &url,
             &s.admin,
-            Some(json!({"price_retail": "500"})),
+            Some(json!({"price_wholesale": "500"})),
         )
         .await?;
     assert_eq!(st, StatusCode::BAD_REQUEST, "motif manquant : {v}");
@@ -545,7 +545,7 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
             Method::PATCH,
             &url,
             &sup,
-            Some(json!({"price_retail": "500", "margin_reason": "promo"})),
+            Some(json!({"price_wholesale": "500", "margin_reason": "promo"})),
         )
         .await?;
     assert_eq!(
@@ -559,7 +559,7 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
             Method::PATCH,
             &url,
             &s.admin,
-            Some(json!({"price_retail": "500", "margin_reason": "déstockage"})),
+            Some(json!({"price_wholesale": "500", "margin_reason": "déstockage"})),
         )
         .await?;
     assert_eq!(st, StatusCode::OK, "{v}");
@@ -576,7 +576,7 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
             Method::PATCH,
             &url,
             &s.admin,
-            Some(json!({"price_retail": "20000"})),
+            Some(json!({"price_wholesale": "20000"})),
         )
         .await?;
     assert_eq!(st, StatusCode::OK, "{v}");
@@ -699,7 +699,7 @@ async fn purchase_checks_priced_packaging_when_base_unit_has_no_price(db: PgPool
             Some(json!({
                 "sku": "EAU-1", "name": "Eau 1,5l",
                 "base_unit": {"name": "bouteille"},
-                "packagings": [{"name": "casier", "units_per_package": 24, "price_retail": "20000"}]
+                "packagings": [{"name": "casier", "units_per_package": 24, "price_wholesale": "20000"}]
             })),
         )
         .await?;

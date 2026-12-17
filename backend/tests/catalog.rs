@@ -12,10 +12,10 @@ fn biere() -> Value {
         "sku": "BRA-65",
         "name": "Bière Brasserie 65cl",
         "is_alcoholic": true,
-        "base_unit": {"name": "bouteille", "barcode": "6001", "price_retail": "650", "price_wholesale": "600.5"},
+        "base_unit": {"name": "bouteille", "barcode": "6001", "price_retail": "650"},
         "packagings": [
             {"name": "casier", "units_per_package": 24, "barcode": "6024", "price_wholesale": "14000"},
-            {"name": "pack", "units_per_package": 6, "price_retail": "3800"}
+            {"name": "pack", "units_per_package": 6, "price_wholesale": "3800"}
         ]
     })
 }
@@ -63,7 +63,11 @@ async fn create_product_with_packagings(db: PgPool) -> R {
             ("casier".into(), 24, false)
         ]
     );
-    assert_eq!(pk[0]["price_wholesale"], "600.5");
+    // Règle de prix : détail sur l'unité, gros sur carton/casier/pack.
+    assert_eq!(pk[0]["price_retail"], "650");
+    assert_eq!(pk[0]["price_wholesale"], Value::Null);
+    assert_eq!(pk[1]["price_wholesale"], "3800");
+    assert_eq!(pk[1]["price_retail"], Value::Null);
     assert_eq!(pk[2]["price_wholesale"], "14000");
     assert_eq!(pk[2]["price_retail"], Value::Null);
 
@@ -175,7 +179,7 @@ async fn packaging_rules(db: PgPool) -> R {
             Method::POST,
             &format!("/products/{pid}/packagings"),
             &admin,
-            Some(json!({"name": "carton", "units_per_package": 12, "price_retail": "7500"})),
+            Some(json!({"name": "carton", "units_per_package": 12, "price_wholesale": "7500"})),
         )
         .await?;
     assert_eq!(s, StatusCode::CREATED, "{cart}");
@@ -220,6 +224,65 @@ async fn packaging_rules(db: PgPool) -> R {
             "packaging.price_change"
         ]
     );
+    Ok(())
+}
+
+#[sqlx::test]
+async fn price_by_unit_rule(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+
+    // Création : prix gros interdit sur l'unité, prix détail interdit sur un carton.
+    let (s, e) = c
+        .call(
+            Method::POST,
+            "/products",
+            &admin,
+            Some(json!({"sku": "R1", "name": "R1", "base_unit": {"name": "b", "price_wholesale": "5"}})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+    let (s, e) = c
+        .call(
+            Method::POST,
+            "/products",
+            &admin,
+            Some(json!({
+                "sku": "R2", "name": "R2", "base_unit": {"name": "b", "price_retail": "5"},
+                "packagings": [{"name": "carton", "units_per_package": 12, "price_retail": "60"}]
+            })),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+
+    // Modification : même règle sur PATCH.
+    let (_, p) = c
+        .call(Method::POST, "/products", &admin, Some(biere()))
+        .await?;
+    let pid = id_of(&p)?;
+    let base_id = p["packagings"][0]["id"].as_str().ok_or("base")?.to_string();
+    let casier_id = p["packagings"][2]["id"]
+        .as_str()
+        .ok_or("casier")?
+        .to_string();
+    let (s, e) = c
+        .call(
+            Method::PATCH,
+            &format!("/products/{pid}/packagings/{base_id}"),
+            &admin,
+            Some(json!({"price_wholesale": "600"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+    let (s, e) = c
+        .call(
+            Method::PATCH,
+            &format!("/products/{pid}/packagings/{casier_id}"),
+            &admin,
+            Some(json!({"price_retail": "100"})),
+        )
+        .await?;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
     Ok(())
 }
 
