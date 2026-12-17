@@ -1,6 +1,7 @@
 //! Stock par dépôt. `add_stock` / `remove_stock` sont les primitives transactionnelles
 //! réutilisées par les ventes, réceptions, transferts : toujours appelées dans une
 //! `sqlx::Transaction`, elles verrouillent (dépôt, produit) et journalisent les mouvements.
+use chrono::Utc;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -11,22 +12,26 @@ use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
-            ActivityParams, AdjustmentRequest, MovementListParams, StockListParams, StockView,
-            ThresholdRequest,
+            ActivityParams, AdjustmentRequest, MovementListParams, SoldView, StockListParams,
+            StockView, ThresholdRequest,
         },
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
-        stock::{ActivityMovement, BalanceRow, Movement, MovementType, StockItemRow},
+        stock::{ActivityMovement, BalanceRow, Movement, MovementType, SoldRow, StockItemRow},
         user::Role,
     },
     repositories::{
         audit_repo::{self, AuditEntry},
         idempotency_repo::{self, Claim},
+        report_repo,
         stock_repo::{self as repo, NewMovement, PackagingInfo},
     },
-    services::unpack::{self, Bal, PlanError},
+    services::{
+        report_service,
+        unpack::{self, Bal, PlanError},
+    },
     state::AppState,
 };
 
@@ -400,7 +405,7 @@ async fn remove_inner(
     })
 }
 
-fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
+fn view(item: StockItemRow, balances: Vec<BalanceRow>, sold: Vec<SoldRow>) -> StockView {
     let avg_cost = (item.quantity_base > 0)
         .then(|| {
             item.stock_value
@@ -420,6 +425,15 @@ fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
         name: item.name,
         quantity_base: item.quantity_base,
         balances: balances.into_iter().map(Into::into).collect(),
+        sold: sold
+            .into_iter()
+            .map(|s| SoldView {
+                packaging_id: s.packaging_id,
+                name: s.name,
+                units_per_package: s.units_per_package,
+                quantity: s.quantity,
+            })
+            .collect(),
         stock_value: item.stock_value.normalize(),
         avg_cost,
         min_quantity_base: item.min_quantity_base,
@@ -441,7 +455,7 @@ async fn view_tx(
         .filter(|b| b.quantity != 0)
         .collect();
     balances.reverse(); // du plus grand au plus petit
-    Ok(view(item, balances))
+    Ok(view(item, balances, Vec::new()))
 }
 
 pub async fn ensure_active_depot(conn: &mut PgConnection, depot_id: Uuid) -> AppResult<()> {
@@ -511,15 +525,26 @@ pub async fn list(
     )
     .await?;
     let ids: Vec<Uuid> = items.iter().map(|i| i.product_id).collect();
+    let to = p.to.unwrap_or_else(Utc::now);
+    let from = match p.from {
+        Some(f) => f,
+        None => report_repo::day_start(&state.db, &state.business_tz).await?,
+    };
+    report_service::check_period(from, to)?;
     let mut by_product: HashMap<Uuid, Vec<BalanceRow>> = HashMap::new();
     for b in repo::balances_for(&state.db, depot_id, &ids).await? {
         by_product.entry(b.product_id).or_default().push(b);
+    }
+    let mut sold_by_product: HashMap<Uuid, Vec<SoldRow>> = HashMap::new();
+    for s in repo::sold_for(&state.db, depot_id, &ids, from, to).await? {
+        sold_by_product.entry(s.product_id).or_default().push(s);
     }
     let items = items
         .into_iter()
         .map(|i| {
             let b = by_product.remove(&i.product_id).unwrap_or_default();
-            view(i, b)
+            let s = sold_by_product.remove(&i.product_id).unwrap_or_default();
+            view(i, b, s)
         })
         .collect();
     Ok(Page {

@@ -1,8 +1,42 @@
 import type { AdjustmentInput } from '../../api/queries'
-import type { StockBalance, StockMovementType } from '../../api/types'
+import type { SoldBalance, StockBalance, StockMovementType } from '../../api/types'
 import { formatInt, parseAmountInput } from '../../lib/money'
 
 export const MAX_LINE_QTY = 1_000_000
+
+/** Colonne « Unité » : toutes les unités de base (facteur 1) partagent la même colonne. */
+export const UNIT_GROUP = 'unit'
+
+export interface PackGroup {
+  key: string
+  label: string
+}
+
+type Qty = { name: string; units_per_package: number; quantity: number }
+
+export function groupOf(row: { name: string; units_per_package: number }): PackGroup {
+  return row.units_per_package === 1 ? { key: UNIT_GROUP, label: 'Unité' } : { key: row.name, label: row.name }
+}
+
+/** Colonnes par type de conditionnement : du plus grand au plus petit, l'unité en dernier. */
+export function packGroups(items: { balances: StockBalance[]; sold: SoldBalance[] }[]): PackGroup[] {
+  const found = new Map<string, { label: string; upp: number }>()
+  for (const row of items.flatMap((s) => [...s.balances, ...s.sold])) {
+    const g = groupOf(row)
+    const cur = found.get(g.key)
+    if (!cur || row.units_per_package > cur.upp) found.set(g.key, { label: g.label, upp: row.units_per_package })
+  }
+  return [...found.entries()]
+    .sort((a, b) => b[1].upp - a[1].upp || a[1].label.localeCompare(b[1].label, 'fr'))
+    .map(([key, v]) => ({ key, label: v.label }))
+}
+
+/** Somme d'un groupe ; `null` si le produit n'a aucune ligne dans ce groupe (conditionnement absent). */
+export function groupSum(rows: Qty[], key: string): number | null {
+  let total: number | null = null
+  for (const r of rows) if (groupOf(r).key === key) total = (total ?? 0) + r.quantity
+  return total
+}
 
 export const MOVEMENT_LABEL: Record<StockMovementType, string> = {
   adjustment: 'Ajustement',
@@ -22,6 +56,25 @@ export function breakdown(balances: StockBalance[]): string {
   const qty = (n: number) => (n < 0 ? `\u2212${formatInt(-n)}` : formatInt(n))
   const parts = balances.filter((b) => b.quantity !== 0).map((b) => `${qty(b.quantity)} × ${b.name}`)
   return parts.length ? parts.join(' · ') : 'Rupture'
+}
+
+/** Pluriel simple du nom d'un conditionnement (« carton » → « cartons », « bouteille » → « bouteilles »). */
+export function plural(name: string, n: number): string {
+  return n === 1 || /[sxz]$/.test(name) ? name : `${name}s`
+}
+
+/** « 2 cartons, 1 casier et 9 bouteilles » (soldes non nuls) ; « Rupture » sinon. */
+export function remainingText(balances: StockBalance[]): string {
+  const parts = balances
+    .filter((b) => b.quantity !== 0)
+    .map((b) => {
+      const abs = Math.abs(b.quantity)
+      const label = `${formatInt(abs)} ${plural(b.name, abs)}`
+      return b.quantity < 0 ? `\u2212${label}` : label
+    })
+  if (parts.length === 0) return 'Rupture'
+  if (parts.length === 1) return parts[0]
+  return `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}`
 }
 
 /** Entier ≥ 0 saisi (espaces tolérés) ; `''` = null ; invalide = undefined. */

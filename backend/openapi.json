@@ -2517,6 +2517,26 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "description": "Début de la période des quantités vendues (défaut : début du jour métier).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Fin de la période des quantités vendues (défaut : maintenant).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

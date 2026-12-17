@@ -820,22 +820,30 @@ export function useCustomerPayment(id: string) {
 // ------------------------------------ Stock ------------------------------------
 
 export const stockKeys = {
-  list: (depotId: string, search: string, lowOnly: boolean, negativeOnly = false) =>
-    ['stock', depotId, 'list', search, lowOnly, negativeOnly] as const,
+  list: (depotId: string, search: string, lowOnly: boolean, negativeOnly = false, soldFrom?: string) =>
+    ['stock', depotId, 'list', search, lowOnly, negativeOnly, soldFrom ?? ''] as const,
   movements: (depotId: string, productId?: string) =>
     ['stock-movements', depotId, productId ?? 'all'] as const,
 }
 
 const STOCK_PAGE = 50
 
-export function useStockList(depotId: string | null, search: string, lowOnly: boolean, negativeOnly = false) {
+/** `soldFrom` : début de la période des quantités vendues (ISO) ; la fin est maintenant. */
+export function useStockList(
+  depotId: string | null,
+  search: string,
+  lowOnly: boolean,
+  negativeOnly = false,
+  soldFrom?: string,
+) {
   return useInfiniteQuery({
-    queryKey: stockKeys.list(depotId ?? '', search, lowOnly, negativeOnly),
+    queryKey: stockKeys.list(depotId ?? '', search, lowOnly, negativeOnly, soldFrom),
     queryFn: ({ pageParam }) =>
       api.get<Page<StockView>>(`/depots/${depotId}/stock`, {
         search: search || undefined,
         low_only: lowOnly || undefined,
         negative_only: negativeOnly || undefined,
+        from: soldFrom,
         limit: STOCK_PAGE,
         offset: pageParam,
       }),

@@ -1,8 +1,9 @@
+use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::stock::{ActivityMovement, BalanceRow, Movement, StockItemRow};
+use crate::models::stock::{ActivityMovement, BalanceRow, Movement, SoldRow, StockItemRow};
 
 /// Crée la ligne `stock_items` si besoin puis la verrouille (`FOR UPDATE`) :
 /// toutes les opérations sur (dépôt, produit) sont sérialisées par ce verrou.
@@ -238,6 +239,41 @@ pub async fn list_items(
     .bind(offset)
     .bind(f.like)
     .bind(f.negative_only)
+    .fetch_all(db)
+    .await
+}
+
+/// Quantités vendues nettes des retours par conditionnement, sur `[from, to[`, pour les produits
+/// donnés. Mêmes règles que le tableau de bord : ventes `completed`, retours à leur date.
+pub async fn sold_for(
+    db: &PgPool,
+    depot_id: Uuid,
+    product_ids: &[Uuid],
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<SoldRow>, sqlx::Error> {
+    sqlx::query_as::<_, SoldRow>(
+        "SELECT x.product_id, x.packaging_id, k.name, k.units_per_package, \
+                SUM(x.qty)::bigint AS quantity \
+         FROM ( \
+           SELECT l.product_id, l.packaging_id, l.quantity AS qty \
+           FROM sale_lines l JOIN sales s ON s.id = l.sale_id \
+           WHERE s.depot_id = $1 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4 \
+             AND l.product_id = ANY($2) \
+           UNION ALL \
+           SELECT rl.product_id, rl.packaging_id, -rl.quantity \
+           FROM sale_return_lines rl JOIN sale_returns r ON r.id = rl.return_id \
+           WHERE r.depot_id = $1 AND r.created_at >= $3 AND r.created_at < $4 \
+             AND rl.product_id = ANY($2) \
+         ) x JOIN product_packagings k ON k.id = x.packaging_id \
+         GROUP BY x.product_id, x.packaging_id, k.name, k.units_per_package \
+         HAVING SUM(x.qty) <> 0 \
+         ORDER BY x.product_id, k.units_per_package DESC, k.name",
+    )
+    .bind(depot_id)
+    .bind(product_ids)
+    .bind(from)
+    .bind(to)
     .fetch_all(db)
     .await
 }
