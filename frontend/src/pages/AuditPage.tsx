@@ -1,10 +1,12 @@
 import clsx from 'clsx'
-import { ExternalLink, Globe } from 'lucide-react'
+import { ExternalLink, Globe, Printer } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useAuditLogs, useDepots } from '../api/queries'
 import type { AuditLog } from '../api/types'
 import { DataTable } from '../components/DataTable'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
 import { actionLabel, CATEGORIES, changes, entityLabel, entityLink } from '../features/audit/audit'
@@ -32,88 +34,107 @@ function periodStart(p: Period): string | undefined {
 
 const select = 'min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm outline-brand-500'
 
+/** Tuile d'information (date, utilisateur, dépôt…) dans la fiche de détail. */
+function Tile({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
+      <dt className="text-xs font-semibold tracking-wide text-slate-500">{label}</dt>
+      <dd className="mt-1 min-w-0 truncate text-sm font-medium text-slate-900">{children}</dd>
+    </div>
+  )
+}
+
 /** Détail d'une entrée : contexte, motif, champs modifiés (avant → après), lien vers l'élément. */
 function EntryDetail({ e }: { e: AuditLog }) {
   const diff = changes(e.old_values, e.new_values)
   const link = entityLink(e.entity_type, e.entity_id)
   const modified = diff.filter((c) => c.context === undefined)
   const context = diff.filter((c) => c.context !== undefined)
+  const category = CATEGORIES.find((c) => c.id !== '' && e.action.startsWith(`${c.id}.`))?.label
   return (
-    <div className="space-y-4 text-sm">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        <dt className="text-slate-500">Date</dt>
-        <dd className="tabular-nums">{dateTime(e.created_at)}</dd>
-        <dt className="text-slate-500">Utilisateur</dt>
-        <dd>{e.user_name ?? 'Système'}</dd>
-        <dt className="text-slate-500">Dépôt</dt>
-        <dd>{e.depot_code ?? 'Action globale'}</dd>
-        <dt className="text-slate-500">Élément</dt>
-        <dd className="flex flex-wrap items-center gap-2">
-          {entityLabel(e.entity_type)}
-          {link && (
-            <Link to={link} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
-              Ouvrir <ExternalLink className="size-3.5" aria-hidden />
-            </Link>
+    <div data-audit-entry className="space-y-5 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {category && (
+            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-800">{category}</span>
           )}
-        </dd>
-        {e.ip_address && (
-          <>
-            <dt className="text-slate-500">Adresse IP</dt>
-            <dd className="tabular-nums">{e.ip_address}</dd>
-          </>
-        )}
-        <dt className="text-slate-500">Code</dt>
-        <dd className="font-mono text-xs text-slate-600">{e.action}</dd>
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600">{e.action}</span>
+        </div>
+        <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
+          <Printer className="size-4" aria-hidden /> Imprimer
+        </Button>
+      </div>
+
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <Tile label="Date">
+          <span className="tabular-nums">{dateTime(e.created_at)}</span>
+        </Tile>
+        <Tile label="Utilisateur">{e.user_name ?? 'Système'}</Tile>
+        <Tile label="Dépôt">{e.depot_code ?? 'Action globale'}</Tile>
+        <Tile label="Élément">
+          <span className="flex items-center gap-2">
+            <span className="truncate">{entityLabel(e.entity_type)}</span>
+            {link && (
+              <Link
+                to={link}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+              >
+                Ouvrir <ExternalLink className="size-3.5" aria-hidden />
+              </Link>
+            )}
+          </span>
+        </Tile>
+        {e.ip_address && <Tile label="Adresse IP"><span className="tabular-nums">{e.ip_address}</span></Tile>}
       </dl>
 
       {e.reason && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-          <p className="text-xs font-semibold text-slate-500">Motif</p>
-          <p className="whitespace-pre-wrap">{e.reason}</p>
+        <div className="rounded-xl border-l-4 border-l-brand-600 bg-brand-50/60 p-4">
+          <p className="text-xs font-semibold tracking-wide text-brand-800">Motif</p>
+          <p className="mt-1 whitespace-pre-wrap text-slate-900">{e.reason}</p>
         </div>
       )}
 
       {modified.length > 0 && (
-        <section>
-          <h3 className="mb-2 text-xs font-semibold text-slate-500">Changements</h3>
-          <div className="table-frame">
-            <table className="w-full text-xs">
-              <thead>
-                <tr>
-                  <th className="text-left">Champ</th>
-                  <th className="text-left">Avant</th>
-                  <th className="text-left">Après</th>
-                </tr>
-              </thead>
-              <tbody>
-                {modified.map((c) => (
-                  <tr key={c.key}>
-                    <td className="font-medium text-slate-600">{c.key}</td>
-                    <td className="break-all text-slate-500 tabular-nums">{c.before ?? ''}</td>
-                    <td className="break-all tabular-nums">{c.after ?? ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <section className="space-y-2">
+          <h3 className="text-xs font-semibold tracking-wide text-slate-500">Changements</h3>
+          <ul className="space-y-2">
+            {modified.map((c) => (
+              <li key={c.key} className="rounded-xl border border-slate-200 bg-white p-3">
+                <p className="text-xs font-semibold text-slate-600">{c.key}</p>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums">
+                  {c.before !== undefined && (
+                    <span className="break-all text-slate-400 line-through">{c.before || '—'}</span>
+                  )}
+                  {c.before !== undefined && c.after !== undefined && (
+                    <span aria-hidden className="text-slate-400">→</span>
+                  )}
+                  {c.after !== undefined && (
+                    <span className="break-all font-semibold text-brand-950">{c.after || '—'}</span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
       {context.length > 0 && (
-        <section>
-          <h3 className="mb-2 text-xs font-semibold text-slate-500">État de l'élément avant l'action</h3>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border border-slate-200 p-3 text-xs">
+        <section className="space-y-2">
+          <h3 className="text-xs font-semibold tracking-wide text-slate-500">État de l'élément avant l'action</h3>
+          <dl className="grid gap-x-4 gap-y-2 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
             {context.map((c) => (
-              <div key={c.key} className="contents">
-                <dt className="font-medium text-slate-600">{c.key}</dt>
-                <dd className="min-w-0 break-all tabular-nums">{c.context}</dd>
+              <div key={c.key} className="min-w-0">
+                <dt className="text-xs font-medium text-slate-500">{c.key}</dt>
+                <dd className="break-all tabular-nums text-slate-900">{c.context}</dd>
               </div>
             ))}
           </dl>
         </section>
       )}
 
-      {diff.length === 0 && !e.reason && <p className="text-slate-500">Aucun détail enregistré.</p>}
+      {diff.length === 0 && !e.reason && (
+        <p className="rounded-xl bg-slate-50 p-4 text-center text-slate-500">Aucun détail enregistré.</p>
+      )}
     </div>
   )
 }
@@ -126,10 +147,19 @@ export function AuditPage() {
   const [all, setAll] = useState(false)
   const [category, setCategory] = useState('')
   const [period, setPeriod] = useState<Period>('7d')
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
   const [open, setOpen] = useState<AuditLog | null>(null)
   const scope = admin && all ? null : depotId
+  // Dates saisies : elles remplacent les raccourcis de période.
+  const custom = dates.from !== '' || dates.to !== ''
+  const bounds = rangeBounds(dates)
   const q = useAuditLogs(
-    { depotId: scope, category: category || undefined, from: periodStart(period) },
+    {
+      depotId: scope,
+      category: category || undefined,
+      from: custom ? bounds.from : periodStart(period),
+      to: bounds.to,
+    },
     scope !== null || admin,
   )
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
@@ -146,7 +176,16 @@ export function AuditPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Chips label="Période" value={period} options={PERIODS} onChange={setPeriod} />
+        <Chips
+          label="Période"
+          value={period}
+          options={PERIODS}
+          onChange={(p) => {
+            setPeriod(p)
+            setDates(NO_RANGE)
+          }}
+        />
+        <DateRange value={dates} onChange={setDates} label="Dates" />
         <select
           aria-label="Catégorie"
           value={category}

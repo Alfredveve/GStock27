@@ -95,6 +95,23 @@
     color: var(--color-brand-950);
   }
 
+  /* Fiche d'audit ouverte : seule la fiche est imprimée (sans fond, fermeture ni overlay). */
+  @media print {
+    body:has([data-audit-entry]) > :not([role="dialog"]) {
+      display: none !important;
+    }
+    body:has([data-audit-entry]) [role="dialog"] {
+      position: static !important;
+      transform: none !important;
+      width: auto !important;
+      max-height: none !important;
+      box-shadow: none !important;
+    }
+    body:has([data-audit-entry]) [role="dialog"] button[aria-label="Fermer"] {
+      display: none !important;
+    }
+  }
+
   /* Reçu de caisse ouvert : seul le ticket est imprimé (imprimante 80 mm ou A4). */
   @media print {
     body:has([data-receipt-dialog]) #root,

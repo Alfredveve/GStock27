@@ -6,6 +6,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { useExpenses, useExpenseSummary, useTreasuryAccounts, useTreasuryMovements } from '../api/queries'
 import type { TreasuryAccount } from '../api/types'
 import { Sheet } from '../components/Sheet'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Button, Card, ErrorBox, KpiCard, Spinner, Tabs } from '../components/ui'
 import { EntryForm } from '../features/treasury/EntryForm'
 import { ExpenseForm } from '../features/treasury/ExpenseForm'
@@ -77,8 +79,9 @@ function Balances({ accounts, onAction, admin }: { accounts: TreasuryAccount[]; 
 function Expenses({ onNew }: { onNew: () => void }) {
   const depotId = useAuth((s) => s.depotId)
   const [status, setStatus] = useState<'' | 'active' | 'cancelled'>('')
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
   const summary = useExpenseSummary(depotId)
-  const list = useExpenses(depotId, { status: status || undefined })
+  const list = useExpenses(depotId, { status: status || undefined, ...rangeBounds(dates) })
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <div className="space-y-3">
@@ -102,11 +105,14 @@ function Expenses({ onNew }: { onNew: () => void }) {
           <p className="text-sm text-slate-500">Aucune dépense ce mois-ci.</p>
         )}
       </Card>
-      <select aria-label="Statut" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={clsx(input, 'max-w-xs')}>
-        <option value="">Toutes</option>
-        <option value="active">Validées</option>
-        <option value="cancelled">Annulées</option>
-      </select>
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Statut" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={clsx(input, 'max-w-xs')}>
+          <option value="">Toutes</option>
+          <option value="active">Validées</option>
+          <option value="cancelled">Annulées</option>
+        </select>
+        <DateRange value={dates} onChange={setDates} label="Dates des dépenses" />
+      </div>
       {list.isPending ? (
         <Spinner />
       ) : list.isError ? (

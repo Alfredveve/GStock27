@@ -4,6 +4,8 @@ import { ArrowRight, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useTransfers, type TransferDirection } from '../api/queries'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Button, ErrorBox, Spinner } from '../components/ui'
 import { useDepotLabel } from '../features/transfers/depots'
 import { errorMessage } from '../lib/api'
@@ -20,7 +22,8 @@ const TABS: { id: TransferDirection | undefined; label: string }[] = [
 export function TransfersPage() {
   const depotId = useAuth((s) => s.depotId)
   const [direction, setDirection] = useState<TransferDirection | undefined>()
-  const list = useTransfers(depotId, direction)
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
+  const list = useTransfers(depotId, direction, rangeBounds(dates))
   const label = useDepotLabel()
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
@@ -48,6 +51,7 @@ export function TransfersPage() {
           </button>
         ))}
       </div>
+      <DateRange value={dates} onChange={setDates} />
       {list.isPending ? (
         <Spinner />
       ) : list.isError ? (
