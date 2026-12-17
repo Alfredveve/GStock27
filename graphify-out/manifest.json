@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "backend/openapi.json": {
-    "mtime": 1797518305.279008,
-    "seen": 1797518730.9750097,
-    "ast_hash": "3c18ef43fd7de986ab95deecaead8ddb",
+    "mtime": 1797528087.1206133,
+    "seen": 1797528238.467273,
+    "ast_hash": "d7eb32185ad452e924b33a98c250506f",
     "semantic_hash": ""
   },
   "backend/scripts/backup.ps1": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "backend/src/handlers/catalog.rs": {
-    "mtime": 1796970599.5966263,
-    "seen": 1797136094.3729024,
-    "ast_hash": "8fbb0f150eb08ee085bbaefdbbd5dff0",
+    "mtime": 1797527991.8065498,
+    "seen": 1797528238.5077934,
+    "ast_hash": "ce73602644e707f5a53a768d7bdd07a6",
     "semantic_hash": ""
   },
   "backend/src/handlers/commissions.rs": {
@@ -594,9 +594,9 @@
     "semantic_hash": ""
   },
   "backend/src/openapi.rs": {
-    "mtime": 1797424398.5932724,
-    "seen": 1797425294.1506808,
-    "ast_hash": "1d9a9f8c78881d6a2ed5a362613659dd",
+    "mtime": 1797527991.8085628,
+    "seen": 1797528238.5715117,
+    "ast_hash": "821aa8b7d4a7fa067175cfde10ecb6f0",
     "semantic_hash": ""
   },
   "backend/src/repositories/accounting_repo.rs": {
@@ -618,9 +618,9 @@
     "semantic_hash": ""
   },
   "backend/src/repositories/catalog_repo.rs": {
-    "mtime": 1797454238.6308675,
-    "seen": 1797454827.2268958,
-    "ast_hash": "9a9f42261faadf5270fcb6b31564b223",
+    "mtime": 1797527991.8003578,
+    "seen": 1797528238.5770235,
+    "ast_hash": "6f711aec6048e6413eb678ad3ad062eb",
     "semantic_hash": ""
   },
   "backend/src/repositories/commission_repo.rs": {
@@ -768,9 +768,9 @@
     "semantic_hash": ""
   },
   "backend/src/routes/mod.rs": {
-    "mtime": 1797424402.024313,
-    "seen": 1797425294.2038057,
-    "ast_hash": "e0cd60ce314f8226f8fb0728995f39bc",
+    "mtime": 1797527991.8085628,
+    "seen": 1797528238.621431,
+    "ast_hash": "2b2b0e31e58c2a64629639dcae66e0c7",
     "semantic_hash": ""
   },
   "backend/src/services/account_service.rs": {
@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "backend/src/services/catalog_service.rs": {
-    "mtime": 1797452836.7469327,
-    "seen": 1797454827.2599785,
-    "ast_hash": "df20cc4c79ae7e13b85b702a8ff082ba",
+    "mtime": 1797528000.9234793,
+    "seen": 1797528238.631485,
+    "ast_hash": "8c6817d252b5742fb42698168a0ca958",
     "semantic_hash": ""
   },
   "backend/src/services/commission_service.rs": {
@@ -1104,9 +1104,9 @@
     "semantic_hash": ""
   },
   "backend/tests/catalog.rs": {
-    "mtime": 1797455344.487152,
-    "seen": 1797456031.8275585,
-    "ast_hash": "4d38707f0076896113b87a19b25ecbfa",
+    "mtime": 1797528001.6709504,
+    "seen": 1797528238.6867118,
+    "ast_hash": "90f3540741b3a6bfacee0b5c6bcf9aae",
     "semantic_hash": ""
   },
   "backend/tests/commissions.rs": {
@@ -1344,9 +1344,9 @@
     "semantic_hash": ""
   },
   "frontend/src/api/queries.ts": {
-    "mtime": 1797517824.5099616,
-    "seen": 1797518731.2287316,
-    "ast_hash": "f99514cbe3c548e227952e43deeaa77e",
+    "mtime": 1797528020.7899325,
+    "seen": 1797528238.7300165,
+    "ast_hash": "c2ce44d46a6f1fd72d25cb872674edd7",
     "semantic_hash": ""
   },
   "frontend/src/api/types.ts": {
@@ -1608,9 +1608,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/catalog/CategoriesForm.tsx": {
-    "mtime": 1797147398.1282592,
-    "seen": 1797147792.9170735,
-    "ast_hash": "20ced9ffe2a21f6ca199351d954d2b40",
+    "mtime": 1797528027.0435412,
+    "seen": 1797528238.7696888,
+    "ast_hash": "f1d9a99eec701ca6cb10182ea3dcf083",
     "semantic_hash": ""
   },
   "frontend/src/features/catalog/NewProductForm.tsx": {
@@ -2298,9 +2298,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/CatalogPage.tsx": {
-    "mtime": 1797454502.1886332,
-    "seen": 1797454827.566394,
-    "ast_hash": "e11079456a6b09692cd00c3e7f2adba4",
+    "mtime": 1797527665.7358363,
+    "seen": 1797528238.9073892,
+    "ast_hash": "1dd1673c457f2251104fea7f4377253a",
     "semantic_hash": ""
   },
   "frontend/src/pages/CommissionStatementPage.tsx": {
