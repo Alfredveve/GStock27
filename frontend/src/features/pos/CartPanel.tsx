@@ -8,7 +8,7 @@ import { isManager, useAuth } from '../../stores/auth'
 import { usePosStock } from '../offline/posData'
 import { useOffline } from '../offline/useOffline'
 import { packagingCap } from './availability'
-import { type CartLine, unitPrice, useCart } from './cart'
+import { PRICE_TYPE_LABEL, type CartLine, priceTypeOf, unitPrice, useCart } from './cart'
 import { CustomerPicker } from './CustomerPicker'
 import { discountValid, isZero, lineGross, lineNet } from './totals'
 import { useCartSummary } from './useCartSummary'
@@ -100,9 +100,10 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
       )}
       <div className="flex items-center justify-between gap-2">
         <div role="group" aria-label="Type de prix" className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-          {(['retail', 'wholesale'] as const).map((t) => {
+          {(['retail', 'wholesale', 'mixed'] as const).map((t) => {
             // Impossible de passer à ce type si une ligne n'a pas de prix dans ce type.
-            const blocked = priceType !== t && lines.some((l) => l.prices[t] === null)
+            const blocked =
+              priceType !== t && lines.some((l) => l.prices[priceTypeOf(l.unitsPerPackage, t)] === null)
             return (
             <button
               key={t}
@@ -116,7 +117,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
                 priceType === t ? 'bg-brand-600 text-white' : 'text-slate-600',
               )}
             >
-              {t === 'retail' ? 'Détail' : 'Gros'}
+              {t === 'retail' ? 'Détail' : t === 'wholesale' ? 'Gros' : 'Mixte'}
             </button>
             )
           })}
@@ -148,7 +149,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
                     {l.packagingName}
                     {l.unitsPerPackage > 1 && ` ×${l.unitsPerPackage}`} ·{' '}
                     {price === null ? (
-                      <span className="text-red-600">pas de prix {priceType === 'retail' ? 'détail' : 'gros'}</span>
+                      <span className="text-red-600">pas de prix {PRICE_TYPE_LABEL[priceTypeOf(l.unitsPerPackage, priceType)]}</span>
                     ) : (
                       formatMoney(price)
                     )}

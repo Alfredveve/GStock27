@@ -39,6 +39,7 @@ pub struct SellablePackaging {
     pub product_id: Uuid,
     pub name: String,
     pub units_per_package: i32,
+    pub is_base: bool,
     pub price_retail: Option<Decimal>,
     pub price_wholesale: Option<Decimal>,
     pub is_sellable: bool,
@@ -54,7 +55,7 @@ pub async fn sellable_packagings(
     ids: &[Uuid],
 ) -> Result<Vec<SellablePackaging>, sqlx::Error> {
     sqlx::query_as::<_, SellablePackaging>(
-        "SELECT pk.id AS packaging_id, pk.product_id, pk.name, pk.units_per_package, \
+        "SELECT pk.id AS packaging_id, pk.product_id, pk.name, pk.units_per_package, pk.is_base, \
                 pk.price_retail, pk.price_wholesale, pk.is_sellable, \
                 pk.is_active AS packaging_active, p.is_active AS product_active, p.track_stock, \
                 p.margin_threshold \

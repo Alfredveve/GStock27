@@ -302,10 +302,10 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
             ),
             (
                 "Tarif",
-                if i.price_type == "wholesale" {
-                    "Gros"
-                } else {
-                    "Détail"
+                match i.price_type.as_str() {
+                    "wholesale" => "Gros",
+                    "mixed" => "Mixte",
+                    _ => "Détail",
                 }
                 .to_string(),
             ),
