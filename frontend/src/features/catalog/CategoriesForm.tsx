@@ -1,7 +1,7 @@
 import { Check as CheckIcon, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import { useCategories, useDeleteCategory, useSaveCategory } from '../../api/queries'
+import { useCategoriesPaged, useDeleteCategory, useSaveCategory } from '../../api/queries'
 import type { Category } from '../../api/types'
 import { Button, ErrorBox, Spinner } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
@@ -69,7 +69,7 @@ function CategoryRow({ c }: { c: Category }) {
 }
 
 export function CategoriesForm() {
-  const q = useCategories()
+  const q = useCategoriesPaged()
   const create = useSaveCategory()
   const [name, setName] = useState('')
   return (
@@ -106,6 +106,11 @@ export function CategoriesForm() {
             <CategoryRow key={c.id} c={c} />
           ))}
         </ul>
+      )}
+      {q.hasNextPage && (
+        <Button variant="secondary" className="w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+          Charger plus
+        </Button>
       )}
     </div>
   )

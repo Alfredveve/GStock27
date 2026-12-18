@@ -304,13 +304,19 @@ export function useCashSessionById(id: string | undefined) {
   })
 }
 
-/** Sessions ouvertes du dépôt (Admin/Superuser). */
+/** Sessions ouvertes du dépôt (Admin/Superuser), par pages (« Charger plus »). */
 export function useOpenSessions(depotId: string | null, enabled: boolean) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: cashKeys.open(depotId ?? ''),
-    queryFn: () =>
-      api.get<Page<CashSessionRow>>(`/depots/${depotId}/cash-sessions`, { status: 'open', limit: 200 }),
-    select: (p) => p.items,
+    queryFn: ({ pageParam }) =>
+      api.get<Page<CashSessionRow>>(`/depots/${depotId}/cash-sessions`, {
+        status: 'open',
+        limit: LIST_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
     enabled: !!depotId && enabled,
     refetchInterval: 60_000,
   })
@@ -602,6 +608,17 @@ export function useCategories() {
     queryFn: () => api.get<Page<Category>>('/categories', { limit: 200 }),
     select: (p) => p.items,
     staleTime: 5 * 60_000,
+  })
+}
+
+/** Catégories en gestion, par pages (« Charger plus »). Les listes de choix gardent `useCategories`. */
+export function useCategoriesPaged() {
+  return useInfiniteQuery({
+    queryKey: [...catalogKeys.categories, 'paged'],
+    queryFn: ({ pageParam }) => api.get<Page<Category>>('/categories', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
   })
 }
 
@@ -976,6 +993,9 @@ export const supplierKeys = {
 
 const nextOffset = (last: Page<unknown>) =>
   last.items.length < last.limit ? undefined : last.offset + last.items.length
+
+/** Taille de page des listes de gestion chargées par « Charger plus ». */
+const LIST_PAGE = 50
 
 export function useSupplierList(search: string, withBalance: boolean) {
   return useInfiniteQuery({
@@ -1395,6 +1415,17 @@ export function useUsers(enabled = true) {
   })
 }
 
+/** Tous les utilisateurs, par pages (« Charger plus ») : liste de gestion uniquement. */
+export function useUsersPaged() {
+  return useInfiniteQuery({
+    queryKey: ['users', 'paged'],
+    queryFn: ({ pageParam }) => api.get<Page<AdminUser>>('/users', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
+  })
+}
+
 export function useSaveUser(id?: string) {
   const qc = useQueryClient()
   return useMutation({
@@ -1472,12 +1503,14 @@ export function useRejectRegistration() {
   })
 }
 
-/** Tous les dépôts, inactifs compris (gestion) ; `useDepots` = actifs autorisés. */
+/** Tous les dépôts, inactifs compris (gestion), par pages ; `useDepots` = actifs autorisés. */
 export function useAllDepots() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [...keys.depots, 'all'],
-    queryFn: () => api.get<Page<DepotDetail>>('/depots', { limit: 200 }),
-    select: (p) => p.items,
+    queryFn: ({ pageParam }) => api.get<Page<DepotDetail>>('/depots', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
   })
 }
 
@@ -1923,10 +1956,15 @@ export function useImportApply() {
   })
 }
 
+/** Historique des reprises (Admin), par pages. La réponse est un tableau nu : fin = page incomplète. */
 export function useImports(kind?: ImportKind) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: importKeys.list(kind),
-    queryFn: () => api.get<DataImport[]>('/imports', { kind, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.get<DataImport[]>('/imports', { kind, limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) => (last.length < LIST_PAGE ? undefined : all.flat().length),
+    select: (d) => d.pages.flat(),
   })
 }
 
