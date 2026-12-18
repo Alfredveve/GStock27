@@ -2678,6 +2678,49 @@
         }
       }
     },
+    "/api/v1/stock/totals": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/stock/totals?search&limit&offset — total par produit sur les dépôts accessibles.",
+        "operationId": "totals",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Nom ou SKU (contient, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Totaux par produit, avec détail par dépôt"
+          }
+        }
+      }
+    },
     "/api/v1/depots/{depot_id}/stock/adjustments": {
       "post": {
         "tags": [
@@ -6193,7 +6236,8 @@
           "suspense_entries",
           "offline_shortages",
           "party_mismatches",
-          "opening_balance"
+          "opening_balance",
+          "stock_reconciliation"
         ],
         "properties": {
           "period": {
@@ -6228,6 +6272,10 @@
           "opening_balance": {
             "type": "string",
             "description": "Solde (débit − crédit) du compte de reprise des soldes d'ouverture cumulé jusqu'à la fin\nde la période : à solder par le comptable tant qu'il n'est pas nul."
+          },
+          "stock_reconciliation": {
+            "$ref": "#/components/schemas/StockReconciliationView",
+            "description": "Concordance stock / compta : le compte de stock doit égaler la somme des mouvements de\nstock jusqu'à la fin de la période, et les soldes de stock actuels doivent égaler la\nsomme de tous les mouvements."
           }
         }
       },
@@ -8920,6 +8968,39 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "StockReconciliationView": {
+        "type": "object",
+        "description": "Résultat du contrôle stock / compta (tous les montants sont en valeur, débit − crédit).",
+        "required": [
+          "accounting_balance",
+          "movements_value",
+          "stock_value",
+          "movements_total",
+          "balanced"
+        ],
+        "properties": {
+          "accounting_balance": {
+            "type": "string",
+            "description": "Solde du compte de stock (débit − crédit) cumulé jusqu'à la fin de la période."
+          },
+          "movements_value": {
+            "type": "string",
+            "description": "Σ `value_delta` des mouvements de stock créés jusqu'à la fin de la période."
+          },
+          "stock_value": {
+            "type": "string",
+            "description": "Σ `stock_value` des soldes de stock actuels."
+          },
+          "movements_total": {
+            "type": "string",
+            "description": "Σ `value_delta` de tous les mouvements de stock, à ce jour."
+          },
+          "balanced": {
+            "type": "boolean",
+            "description": "`true` si les deux écarts sont nuls."
           }
         }
       },

@@ -392,3 +392,82 @@ pub async fn depot_is_active(
         .fetch_optional(conn)
         .await
 }
+
+/// Total d'un produit sur les dépôts visibles (lignes agrégées, sans détail par dépôt).
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProductTotalRow {
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub quantity_base: i64,
+    pub stock_value: Decimal,
+}
+
+/// Solde d'un produit dans un dépôt visible.
+#[derive(Debug, sqlx::FromRow)]
+pub struct DepotTotalRow {
+    pub product_id: Uuid,
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub depot_name: String,
+    pub quantity_base: i64,
+    pub stock_value: Decimal,
+}
+
+/// Totaux par produit (page), sur les dépôts visibles : actifs, et pour les non-Admin ceux de
+/// `user_depots`.
+pub async fn product_totals(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+    like: Option<&str>,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<ProductTotalRow>, sqlx::Error> {
+    sqlx::query_as::<_, ProductTotalRow>(
+        "WITH visible AS (SELECT d.id FROM depots d WHERE d.is_active \
+             AND ($1 OR d.id IN (SELECT depot_id FROM user_depots WHERE user_id = $2))) \
+         SELECT p.id AS product_id, p.sku, p.name, \
+                SUM(si.quantity_base)::BIGINT AS quantity_base, \
+                SUM(si.stock_value) AS stock_value \
+         FROM stock_items si \
+         JOIN visible v ON v.id = si.depot_id \
+         JOIN products p ON p.id = si.product_id \
+         WHERE ($3::text IS NULL OR p.name ILIKE $3 ESCAPE '\\' OR p.sku ILIKE $3 ESCAPE '\\') \
+         GROUP BY p.id, p.sku, p.name \
+         ORDER BY p.name, p.id \
+         LIMIT $4 OFFSET $5",
+    )
+    .bind(all_depots)
+    .bind(user_id)
+    .bind(like)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(db)
+    .await
+}
+
+/// Détail par dépôt visible des produits donnés (mêmes règles de visibilité).
+pub async fn depot_totals(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+    product_ids: &[Uuid],
+) -> Result<Vec<DepotTotalRow>, sqlx::Error> {
+    sqlx::query_as::<_, DepotTotalRow>(
+        "WITH visible AS (SELECT d.id FROM depots d WHERE d.is_active \
+             AND ($1 OR d.id IN (SELECT depot_id FROM user_depots WHERE user_id = $2))) \
+         SELECT si.product_id, d.id AS depot_id, d.code AS depot_code, d.name AS depot_name, \
+                si.quantity_base, si.stock_value \
+         FROM stock_items si \
+         JOIN visible v ON v.id = si.depot_id \
+         JOIN depots d ON d.id = si.depot_id \
+         WHERE si.product_id = ANY($3) \
+         ORDER BY d.code",
+    )
+    .bind(all_depots)
+    .bind(user_id)
+    .bind(product_ids)
+    .fetch_all(db)
+    .await
+}

@@ -88,6 +88,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::stock::list,
         handlers::stock::movements,
         handlers::stock::activity,
+        handlers::stock::totals,
         handlers::stock::adjust,
         handlers::stock::set_threshold,
         handlers::cash::open,
