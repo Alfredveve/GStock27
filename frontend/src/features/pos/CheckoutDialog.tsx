@@ -209,7 +209,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
           <X className="size-5" aria-hidden />
         </Dialog.Close>
       </div>
-      <Dialog.Description className="mb-4 text-3xl font-bold tabular-nums">{formatMoney(due)}</Dialog.Description>
+      <Dialog.Description className="mb-4 text-2xl font-bold tabular-nums">{formatMoney(due)}</Dialog.Description>
 
       <ul className="mb-3 space-y-2" aria-label="Paiements">
         {rows.map((r) => {

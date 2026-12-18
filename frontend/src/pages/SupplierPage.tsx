@@ -124,7 +124,7 @@ function SupplierView({ supplier }: { supplier: Supplier }) {
       </header>
       <Card>
         <p className="text-[0.8125rem] font-semibold text-slate-500">{sign < 0 ? 'Avance versée' : 'Dû au fournisseur'}</p>
-        <p className={sign > 0 ? 'text-2xl font-bold tabular-nums text-red-700' : 'text-2xl font-bold tabular-nums'}>
+        <p className={sign > 0 ? 'text-lg font-bold tabular-nums text-red-700' : 'text-lg font-bold tabular-nums'}>
           {formatMoney(sign < 0 ? subtractDecimal('0', supplier.balance) : supplier.balance)}
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">

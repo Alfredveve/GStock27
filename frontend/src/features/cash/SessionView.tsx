@@ -61,17 +61,17 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
         {open ? (
           <Card className="sm:col-span-3">
             <p className="text-[0.8125rem] font-semibold text-slate-500">Espèces attendues</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums">{formatMoney(session.current_cash)}</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">{formatMoney(session.current_cash)}</p>
           </Card>
         ) : (
           <>
             <Card>
               <p className="text-[0.8125rem] font-semibold text-slate-500">Attendu</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.expected_cash)}</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums">{formatMoney(session.expected_cash)}</p>
             </Card>
             <Card>
               <p className="text-[0.8125rem] font-semibold text-slate-500">Compté</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.counted_cash)}</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums">{formatMoney(session.counted_cash)}</p>
             </Card>
             <Card>
               <p className="text-[0.8125rem] font-semibold text-slate-500">Écart</p>
