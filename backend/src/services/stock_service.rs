@@ -12,8 +12,8 @@ use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
-            ActivityParams, AdjustmentRequest, MovementListParams, SoldView, StockListParams,
-            StockView, ThresholdRequest,
+            ActivityParams, AdjustmentRequest, DepotTotalView, MovementListParams,
+            ProductTotalView, SoldView, StockListParams, StockView, ThresholdRequest, TotalsParams,
         },
     },
     errors::{AppError, AppResult},
@@ -382,7 +382,11 @@ async fn remove_inner(
     // La valeur restante est arrondie une seule fois (stock_value) ; la valeur sortie est
     // ensuite déduite de ce solde stocké, pour que Σ value_delta reste égal à stock_value.
     let new_v = v
-        .checked_sub(covered_value.checked_add(shortage_value).ok_or_else(overflow)?)
+        .checked_sub(
+            covered_value
+                .checked_add(shortage_value)
+                .ok_or_else(overflow)?,
+        )
         .ok_or_else(overflow)?;
     let value_out = v.checked_sub(new_v).ok_or_else(overflow)?;
     movements.push(
@@ -577,6 +581,59 @@ pub async fn movements(
     let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = p.offset.unwrap_or(0).max(0);
     let items = repo::list_movements(&state.db, depot_id, p.product_id, limit, offset).await?;
+    Ok(Page {
+        items,
+        limit,
+        offset,
+    })
+}
+
+/// Totaux de stock par produit sur tous les dépôts accessibles (Admin : dépôts actifs, sinon
+/// `user_depots` actifs), avec le détail par dépôt. Lecture seule, tout utilisateur connecté.
+pub async fn totals(
+    state: &AppState,
+    auth: &AuthUser,
+    p: TotalsParams,
+) -> AppResult<Page<ProductTotalView>> {
+    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0).max(0);
+    let like = p
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| like_pattern(&s.chars().take(100).collect::<String>()));
+    let all = auth.role == Role::Admin;
+    let rows =
+        repo::product_totals(&state.db, auth.id(), all, like.as_deref(), limit, offset).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
+    let mut by_product: std::collections::HashMap<Uuid, Vec<DepotTotalView>> =
+        std::collections::HashMap::new();
+    if !ids.is_empty() {
+        for d in repo::depot_totals(&state.db, auth.id(), all, &ids).await? {
+            by_product
+                .entry(d.product_id)
+                .or_default()
+                .push(DepotTotalView {
+                    depot_id: d.depot_id,
+                    depot_code: d.depot_code,
+                    depot_name: d.depot_name,
+                    quantity_base: d.quantity_base,
+                    stock_value: d.stock_value,
+                });
+        }
+    }
+    let items = rows
+        .into_iter()
+        .map(|r| ProductTotalView {
+            depots: by_product.remove(&r.product_id).unwrap_or_default(),
+            product_id: r.product_id,
+            sku: r.sku,
+            name: r.name,
+            quantity_base: r.quantity_base,
+            stock_value: r.stock_value,
+        })
+        .collect();
     Ok(Page {
         items,
         limit,

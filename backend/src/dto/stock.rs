@@ -124,3 +124,37 @@ pub struct StockView {
     pub to_regularize: bool,
     pub updated_at: DateTime<Utc>,
 }
+
+/// Totaux de stock par produit, tous les dépôts accessibles.
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct TotalsParams {
+    /// Nom ou SKU (contient, casse ignorée).
+    pub search: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+/// Total d'un produit : somme des dépôts accessibles, détail par dépôt.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProductTotalView {
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    /// Quantité en unité de base, somme de tous les dépôts listés.
+    pub quantity_base: i64,
+    /// Valeur de stock (somme des `stock_value`), exacte.
+    pub stock_value: Decimal,
+    pub depots: Vec<DepotTotalView>,
+}
+
+/// Part d'un produit dans un dépôt.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DepotTotalView {
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub depot_name: String,
+    pub quantity_base: i64,
+    pub stock_value: Decimal,
+}
