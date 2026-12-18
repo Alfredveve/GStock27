@@ -203,7 +203,7 @@ function StockKpis() {
       {cards.map((c) => (
         <div key={c.label} className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-sm text-slate-500">{c.label}</p>
-          <p className={clsx('mt-1 text-2xl font-extrabold tabular-nums', c.tone)}>{c.value}</p>
+          <p className={clsx('mt-1 text-xl font-extrabold tabular-nums', c.tone)}>{c.value}</p>
         </div>
       ))}
     </div>

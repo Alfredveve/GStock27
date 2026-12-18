@@ -239,7 +239,7 @@ export function InventoryPage() {
           {q.data.status === 'validated' && manager && q.data.value_delta != null && (
             <Card>
               <p className="text-[0.8125rem] font-semibold text-slate-500">Écart de valeur</p>
-              <p className="text-2xl font-bold tabular-nums">{formatMoney(q.data.value_delta)}</p>
+              <p className="text-lg font-bold tabular-nums">{formatMoney(q.data.value_delta)}</p>
             </Card>
           )}
           {q.data.status === 'open' && <CountSheet inv={q.data} />}

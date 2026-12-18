@@ -94,13 +94,13 @@ function PeriodSummary({ d, prev, label, against }: { d: Dashboard; prev?: Dashb
   return (
     <section
       aria-labelledby="period-title"
-      className="grid gap-6 rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs md:p-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-10"
+      className="grid gap-4 rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs md:p-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-8"
     >
       <div>
         <h2 id="period-title" className="text-sm font-bold text-slate-500">
           Chiffre d'affaires net, {label}
         </h2>
-        <p className="mt-2 text-4xl leading-none font-extrabold tracking-tighter text-brand-950 tabular-nums sm:text-5xl">
+        <p className="mt-2 text-2xl leading-none font-extrabold tracking-tighter text-brand-950 tabular-nums sm:text-3xl">
           {formatMoney(s.revenue)}
         </p>
         <p className="mt-2 text-xs text-slate-500">
@@ -140,7 +140,7 @@ function PeriodSummary({ d, prev, label, against }: { d: Dashboard; prev?: Dashb
           </div>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-slate-100 pt-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-10">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-t border-slate-100 pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
         <Stat
           label="Ventes"
           value={formatInt(s.sales_count)}
@@ -168,7 +168,7 @@ function Situation({ d }: { d: Dashboard }) {
       <h2 id="situation-title" className="text-[0.9375rem] font-bold text-slate-900">
         Situation actuelle
       </h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard
           icon={Boxes}
           label="Valeur du stock"
@@ -473,7 +473,7 @@ export function DashboardPage() {
 
   if (!depotId) return <Spinner label="Sélection du dépôt…" />
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">Tableau de bord</h1>
@@ -509,7 +509,7 @@ export function DashboardPage() {
         <>
           <PeriodSummary d={q.data} prev={prev.isPlaceholderData || q.isPlaceholderData ? undefined : prev.data} label={PERIOD_TEXT[preset]} against={PREVIOUS_TEXT[preset]} />
           <Situation d={q.data} />
-          <div className="grid gap-6 xl:grid-cols-3">
+          <div className="grid gap-4 xl:grid-cols-3">
             <div className="min-w-0 xl:col-span-2">
               <SalesChart depotId={depotId} preset={preset} />
             </div>
