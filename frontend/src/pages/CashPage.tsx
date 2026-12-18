@@ -2,7 +2,7 @@ import { ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router'
 import { useCashSession, useOpenSessions, useUserNames } from '../api/queries'
 import { DataTable } from '../components/DataTable'
-import { Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { SessionView } from '../features/cash/SessionView'
 import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
@@ -38,6 +38,11 @@ function DepotSessions({ excludeId }: { excludeId?: string }) {
             { key: 'float', header: 'Fond de caisse', align: 'right', cell: (s) => formatMoney(s.opening_float) },
           ]}
         />
+      )}
+      {sessions.hasNextPage && (
+        <Button variant="secondary" className="mt-3 w-full" loading={sessions.isFetchingNextPage} onClick={() => sessions.fetchNextPage()}>
+          Charger plus
+        </Button>
       )}
     </Card>
   )
