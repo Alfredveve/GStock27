@@ -71,7 +71,13 @@ async fn stock_value_matches_movements_exactly(db: PgPool) -> R {
     let url = format!("/depots/{d}/stock/adjustments");
 
     // Coûts non entiers : le CUMP n'est jamais exact, les valeurs partielles non plus.
-    let costs = ["12345.6789", "9876.5432", "7777.1234", "3333.3333", "10001.0001"];
+    let costs = [
+        "12345.6789",
+        "9876.5432",
+        "7777.1234",
+        "3333.3333",
+        "10001.0001",
+    ];
 
     for step in 0..40usize {
         let key = format!("repro-op-{step:03}");
