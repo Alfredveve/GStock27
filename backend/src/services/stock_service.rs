@@ -378,9 +378,13 @@ async fn remove_inner(
     } else {
         Decimal::ZERO
     };
-    let value_out = covered_value
-        .checked_add(shortage_value)
+    let new_q = q.checked_sub(qb).ok_or_else(overflow)?;
+    // La valeur restante est arrondie une seule fois (stock_value) ; la valeur sortie est
+    // ensuite déduite de ce solde stocké, pour que Σ value_delta reste égal à stock_value.
+    let new_v = v
+        .checked_sub(covered_value.checked_add(shortage_value).ok_or_else(overflow)?)
         .ok_or_else(overflow)?;
+    let value_out = v.checked_sub(new_v).ok_or_else(overflow)?;
     movements.push(
         ctx.record(
             conn,
@@ -395,8 +399,6 @@ async fn remove_inner(
         )
         .await?,
     );
-    let new_q = q.checked_sub(qb).ok_or_else(overflow)?;
-    let new_v = v.checked_sub(value_out).ok_or_else(overflow)?;
     repo::set_item_totals(conn, ctx.depot_id, pk.product_id, new_q, new_v).await?;
     Ok(Removal {
         movements,
