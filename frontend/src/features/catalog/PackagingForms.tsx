@@ -11,7 +11,7 @@ import { Button, ErrorBox, FormActions, Spinner } from '../../components/ui'
 import { ApiError, errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { Check, Field } from './fields'
-import { type PackagingForm, packagingForm, packagingPatch, parsePrice } from './forms'
+import { type PackagingForm, grosPriceError, packReference, packagingForm, packagingPatch, parsePrice } from './forms'
 
 /** Un seul prix par conditionnement : détail pour l'unité de base, gros pour les autres. */
 function PackagingFields({
@@ -69,12 +69,23 @@ export function EditPackagingForm({ product, pack, onDone }: { product: Product;
   const motif = marginReason.trim()
   const r = packagingPatch(pack, f)
   const dirty = !r.ok || Object.keys(r.value).length > 0
+  // Gros ≥ unité (vente et achat), contrôlé contre l'unité de base du produit.
+  const base = product.packagings.find((k) => k.is_base)
+  const grosErrs: Record<string, string> = {}
+  if (!pack.is_base) {
+    const units = String(pack.units_per_package)
+    const sale = grosPriceError(f.priceWholesale, base?.price_retail ?? '', units)
+    const purchase = grosPriceError(f.purchasePrice, base?.purchase_price ?? '', units)
+    if (sale) grosErrs.priceWholesale = sale
+    if (purchase) grosErrs.purchasePrice = purchase
+  }
   return (
     <form
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (!r.ok) return setErrors(r.errors)
+        if (Object.keys(grosErrs).length) return
         if (marginBlocked && !motif) return
         setErrors({})
         update.mutate(motif ? { ...r.value, margin_reason: motif } : r.value, { onSuccess: onDone })
@@ -84,7 +95,7 @@ export function EditPackagingForm({ product, pack, onDone }: { product: Product;
       <p className="text-sm text-slate-600">
         Facteur : {pack.is_base ? 'unité de base (1)' : `${pack.units_per_package} unités de base`} — non modifiable.
       </p>
-      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={pack.is_base} showActive={!pack.is_base} />
+      <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={{ ...errors, ...grosErrs }} base={pack.is_base} showActive={!pack.is_base} />
       {marginBlocked && (
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-slate-700">Motif (prix sous le seuil de marge)</span>
@@ -140,6 +151,10 @@ export function AddPackagingForm({ product, onDone }: { product: Product; onDone
         if (!wholesale.ok) errs.priceWholesale = 'Montant invalide'
         const purchase = parsePrice(f.purchasePrice)
         if (!purchase.ok) errs.purchasePrice = 'Montant invalide'
+        const sale = grosPriceError(f.priceWholesale, base?.price_retail ?? '', units)
+        const buy = grosPriceError(f.purchasePrice, base?.purchase_price ?? '', units)
+        if (sale) errs.priceWholesale = sale
+        if (buy) errs.purchasePrice = buy
         setErrors(errs)
         if (Object.keys(errs).length || !wholesale.ok || !purchase.ok) return
         add.mutate(
@@ -158,7 +173,17 @@ export function AddPackagingForm({ product, onDone }: { product: Product; onDone
     >
       <div className="grid grid-cols-[1fr_7rem] gap-3">
         <Field label="Nom" placeholder="casier, carton…" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} autoFocus />
-        <Field label={`× ${base?.name ?? 'unités'}`} inputMode="numeric" value={units} onChange={(e) => setUnits(e.target.value)} error={errors.units} />
+        <Field
+          label={`× ${base?.name ?? 'unités'}`}
+          inputMode="numeric"
+          value={units}
+          onChange={(e) => {
+            setUnits(e.target.value)
+            // Achat du colis prérempli (unité × unités) tant qu'il est vide.
+            if (f.purchasePrice === '') setF({ ...f, purchasePrice: packReference(base?.purchase_price ?? '', e.target.value) ?? '' })
+          }}
+          error={errors.units}
+        />
       </div>
       <p className="text-xs text-slate-500">Le facteur ne pourra plus être modifié.</p>
       <PackagingFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} base={false} showActive={false} />

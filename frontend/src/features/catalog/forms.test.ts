@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Packaging, Product } from '../../api/types'
 import {
   type NewProductForm,
+  grosPriceError,
+  marginOf,
   newProductPayload,
+  packReference,
   packagingForm,
   packagingPatch,
   parsePrice,
@@ -15,7 +18,7 @@ describe('presetPack', () => {
   it('pré-remplit carton 12, casier 24 et pack 10, prix gros à saisir', () => {
     expect(presetPack('carton')).toEqual({ name: 'carton', units: '12', barcode: '', priceWholesale: '', purchasePrice: '' })
     expect(presetPack('casier')).toMatchObject({ name: 'casier', units: '24' })
-    expect(presetPack('pack')).toMatchObject({ name: 'pack', units: '10' })
+    expect(presetPack('pack')).toMatchObject({ name: 'pack', units: '12' })
   })
 })
 
@@ -139,5 +142,25 @@ describe('seuil de marge du produit', () => {
       const r = productPatch(p, { ...productForm(p), marginThreshold: bad })
       expect(r.ok).toBe(false)
     }
+  })
+})
+
+describe('prix gros (règles GestionSTOCK_VEVE)', () => {
+  it('référence du colis = prix unitaire × unités, vide ou invalide → aucune', () => {
+    expect(packReference('400', '12')).toBe('4800')
+    expect(packReference('', '12')).toBeNull()
+    expect(packReference('400', '1')).toBeNull()
+    expect(packReference('400', '2.5')).toBeNull()
+  })
+  it('colis inférieur à l’unité refusé, avec la référence ; cohérent ou incomplet accepté', () => {
+    expect(grosPriceError('300', '400', '12')).toContain('400 × 12 = 4800')
+    expect(grosPriceError('400', '400', '12')).toBeNull()
+    expect(grosPriceError('', '400', '12')).toBeNull()
+    expect(grosPriceError('300', '', '12')).toBeNull()
+  })
+  it('marge exacte (vente − achat), absente si un montant manque', () => {
+    expect(marginOf('650', '400')).toBe('250')
+    expect(marginOf('1 500,5', '1 000')).toBe('500.5')
+    expect(marginOf('', '400')).toBeNull()
   })
 })

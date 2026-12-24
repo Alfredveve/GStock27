@@ -1,6 +1,6 @@
 import type { Packaging, Product } from '../../api/types'
 import type { ProductInput } from '../../api/queries'
-import { compareDecimal, parseAmountInput } from '../../lib/money'
+import { compareDecimal, mulDecimalInt, parseAmountInput, subtractDecimal } from '../../lib/money'
 
 /** Prix optionnel saisi : vide → `null` (non vendu à ce tarif), sinon décimal normalisé. */
 export type Price = { ok: true; value: string | null } | { ok: false }
@@ -118,17 +118,48 @@ export interface PackRow {
   purchasePrice: string
 }
 
-/** Conditionnements courants du dépôt, proposés en un clic à la création (facteur modifiable avant envoi). */
+/** Conditionnements gros standards (alignés sur GestionSTOCK_VEVE) : le facteur est fixé par le type. */
 export const PACKAGING_PRESETS = [
-  { key: 'carton', label: 'Carton', units: '12' },
-  { key: 'casier', label: 'Casier', units: '24' },
-  { key: 'pack', label: 'Pack', units: '10' },
+  { key: 'carton', name: 'carton', label: 'Carton (12 bouteilles)', units: '12' },
+  { key: 'casier', name: 'casier', label: 'Casier (24 bouteilles)', units: '24' },
+  { key: 'pack', name: 'pack', label: 'Pack (12 canettes)', units: '12' },
 ] as const
+
+/** Référence d'un colis : prix d'une unité × unités. `null` si un montant manque ou est invalide. */
+export function packReference(unitPrice: string, units: string): string | null {
+  const n = Number(units.trim())
+  if (unitPrice.trim() === '' || !/^\d+$/.test(units.trim()) || n < 2) return null
+  const u = parseAmountInput(unitPrice)
+  return u === null ? null : mulDecimalInt(u, n)
+}
+
+/**
+ * Un colis ne peut pas coûter (ou se vendre) moins qu'une unité du même type. Message avec la
+ * référence « prix unitaire × unités » ; `null` si cohérent ou si la saisie est incomplète.
+ */
+export function grosPriceError(gros: string, unit: string, units: string): string | null {
+  if (gros.trim() === '' || unit.trim() === '') return null
+  const g = parseAmountInput(gros)
+  const u = parseAmountInput(unit)
+  const ref = packReference(unit, units)
+  if (g === null || u === null || ref === null) return null
+  if (compareDecimal(g, u) < 0) {
+    return `Prix d'un colis de ${units.trim()} unités : il ne peut pas être inférieur au prix d'une unité (référence ${u} × ${units.trim()} = ${ref}).`
+  }
+  return null
+}
+
+/** Marge par unité ou par colis (vente − achat), exacte ; `null` si un montant manque ou est invalide. */
+export function marginOf(sale: string, purchase: string): string | null {
+  const s = parseAmountInput(sale)
+  const p = parseAmountInput(purchase)
+  return s === null || p === null ? null : subtractDecimal(s, p)
+}
 
 /** Ligne de conditionnement pré-remplie (nom, facteur) ; le prix gros reste à saisir. */
 export const presetPack = (key: (typeof PACKAGING_PRESETS)[number]['key']): PackRow => {
   const p = PACKAGING_PRESETS.find((x) => x.key === key)
-  return { name: p?.label.toLowerCase() ?? '', units: p?.units ?? '', barcode: '', priceWholesale: '', purchasePrice: '' }
+  return { name: p?.name ?? '', units: p?.units ?? '', barcode: '', priceWholesale: '', purchasePrice: '' }
 }
 
 export interface NewProductForm {

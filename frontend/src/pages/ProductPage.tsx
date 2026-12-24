@@ -118,7 +118,7 @@ function ProductView({ product }: { product: Product }) {
       <Card
         title={service ? 'Tarif' : 'Conditionnements et prix'}
         action={
-          !service && (
+          !service && !product.packagings.some((p) => !p.is_base && p.is_active) && (
             <Button variant="secondary" onClick={() => setAdding(true)}>
               <Plus className="size-4" aria-hidden /> Ajouter
             </Button>
