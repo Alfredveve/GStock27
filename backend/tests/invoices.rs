@@ -683,8 +683,12 @@ async fn invoice_pdf_keeps_issue_currency(db: PgPool) -> R {
     let t1 = pdf_text(format!("/invoices/{}/pdf", id_of(&f1)?)).await?;
     assert!(t1.contains("Montants en FCFA."), "facture 1");
     assert!(!t1.contains("Montants en GNF."), "facture 1");
+    for h in ["Prix unitaire (FCFA)", "Montant (FCFA)"] {
+        assert!(t1.contains(h), "en-tête {h} complet : {t1}");
+    }
     let t2 = pdf_text(format!("/invoices/{}/pdf", id_of(&f2)?)).await?;
     assert!(t2.contains("Montants en GNF."), "facture 2");
+    assert!(t2.contains("Prix unitaire (GNF)"), "{t2}");
 
     let (st, r) = c
         .call(
@@ -701,6 +705,9 @@ async fn invoice_pdf_keeps_issue_currency(db: PgPool) -> R {
     let av = r["credit_note_id"].as_str().ok_or("avoir")?;
     let t3 = pdf_text(format!("/credit-notes/{av}/pdf")).await?;
     assert!(t3.contains("Montants en GNF."), "avoir");
+    for h in ["Prix unitaire (GNF)", "Montant (GNF)"] {
+        assert!(t3.contains(h), "en-tête {h} complet : {t3}");
+    }
     Ok(())
 }
 

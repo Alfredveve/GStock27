@@ -9,13 +9,14 @@ use crate::{
     dto::{
         common::Page,
         stock::{
-            AdjustmentRequest, MovementListParams, StockListParams, StockView, ThresholdRequest,
+            ActivityParams, AdjustmentRequest, MovementListParams, ProductTotalView,
+            StockListParams, StockView, ThresholdRequest, TotalsParams,
         },
     },
     errors::AppResult,
     extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    models::stock::Movement,
+    models::stock::{ActivityMovement, Movement},
     services::stock_service as svc,
     state::AppState,
 };
@@ -46,6 +47,32 @@ pub async fn movements(
     AppQuery(p): AppQuery<MovementListParams>,
 ) -> AppResult<Json<Page<Movement>>> {
     svc::movements(&state, &auth, depot_id, p).await.map(Json)
+}
+
+/// GET /api/v1/stock/activity?limit — derniers mouvements de tous les dépôts accessibles.
+#[utoipa::path(
+    get, path = "/stock/activity", tag = "stock", params(ActivityParams),
+    responses((status = 200, description = "Mouvements récents, avec code et nom du dépôt"))
+)]
+pub async fn activity(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(p): AppQuery<ActivityParams>,
+) -> AppResult<Json<Page<ActivityMovement>>> {
+    svc::activity(&state, &auth, p).await.map(Json)
+}
+
+/// GET /api/v1/stock/totals?search&limit&offset — total par produit sur les dépôts accessibles.
+#[utoipa::path(
+    get, path = "/stock/totals", tag = "stock", params(TotalsParams),
+    responses((status = 200, description = "Totaux par produit, avec détail par dépôt"))
+)]
+pub async fn totals(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    AppQuery(p): AppQuery<TotalsParams>,
+) -> AppResult<Json<Page<ProductTotalView>>> {
+    svc::totals(&state, &auth, p).await.map(Json)
 }
 
 /// POST /api/v1/depots/{depot_id}/stock/adjustments — Admin/Superuser, idempotent.

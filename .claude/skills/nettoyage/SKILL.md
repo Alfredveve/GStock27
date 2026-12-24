@@ -13,6 +13,8 @@ Les dossiers ci-dessous ne contiennent que des fichiers produits par les outils 
 | `frontend\node_modules` | `npm install` (~0,3 Go) | `npm install` | `-NodeModules` |
 | `frontend\dist` | `npm run build` | `npm run build` (requis par le paquet de production) | `-Dist` |
 
+Un dossier `target` temporaire (`CARGO_TARGET_DIR` hors du projet, utilisé quand `backend\target` est verrouillé par le serveur de dev) grossit de la même façon : le supprimer en fin de session si on l'a créé.
+
 Ne jamais supprimer autre chose : `backend\.env*`, `migrations/`, sauvegardes, bases PostgreSQL (les données sont dans PostgreSQL, pas dans le projet).
 
 ## Procédure

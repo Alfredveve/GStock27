@@ -1,8 +1,8 @@
 import { DataTable } from '../components/DataTable'
 import { ArrowLeft } from 'lucide-react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { useContainers, usePurchase } from '../api/queries'
-import type { PurchaseDetail } from '../api/types'
+import type { MarginWarning, PurchaseDetail } from '../api/types'
 import { Card, ErrorBox, Spinner } from '../components/ui'
 import { isZero } from '../features/pos/totals'
 import { errorMessage } from '../lib/api'
@@ -109,11 +109,18 @@ function Detail({ p }: { p: PurchaseDetail }) {
 export function PurchaseDetailPage() {
   const { id } = useParams()
   const q = usePurchase(id)
+  // Avertissements de marge remis par la création (navigation `state`, non persistés).
+  const warnings = (useLocation().state as { marginWarnings?: MarginWarning[] } | null)?.marginWarnings ?? []
   return (
     <div className="space-y-3">
       <Link to="/purchases" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-brand-700">
         <ArrowLeft className="size-4" aria-hidden /> Achats
       </Link>
+      {warnings.length > 0 && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          Sous le seuil de marge après cet achat (CUMP) : {warnings.map((w) => w.name).join(', ')}.
+        </p>
+      )}
       {q.isPending ? <Spinner /> : q.isError ? <ErrorBox message={errorMessage(q.error)} /> : <Detail p={q.data} />}
     </div>
   )

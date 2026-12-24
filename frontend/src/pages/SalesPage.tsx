@@ -5,6 +5,8 @@ import { Link } from 'react-router'
 import { type SalesFilter, useSalesHistory } from '../api/queries'
 import type { SaleStatus } from '../api/types'
 import { DataTable } from '../components/DataTable'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Button, ErrorBox, Spinner } from '../components/ui'
 import { StatusBadge } from '../features/sales/StatusBadge'
 import { errorMessage } from '../lib/api'
@@ -72,12 +74,16 @@ export function SalesPage() {
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<SaleStatus | 'all'>('all')
   const [period, setPeriod] = useState<Period>('today')
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
   const q = useDeferredValue(search.trim())
-  // Recherche par numéro : sur toute la période.
+  // Dates saisies : elles remplacent les raccourcis de période. Recherche par numéro : toute la période.
+  const custom = dates.from !== '' || dates.to !== ''
+  const bounds = rangeBounds(dates)
   const filter: SalesFilter = {
     status: status === 'all' ? undefined : status,
     q: q || undefined,
-    from: q ? undefined : periodStart(period),
+    from: q ? undefined : custom ? bounds.from : periodStart(period),
+    to: q ? undefined : bounds.to,
   }
   const list = useSalesHistory(depotId, filter)
   const sales = list.data?.pages.flatMap((p) => p.items) ?? []
@@ -103,7 +109,18 @@ export function SalesPage() {
           />
         </label>
         <div className="flex flex-wrap gap-2">
-          {!q && <Chips label="Période" value={period} options={PERIODS} onChange={setPeriod} />}
+          {!q && (
+            <Chips
+              label="Période"
+              value={period}
+              options={PERIODS}
+              onChange={(p) => {
+                setPeriod(p)
+                setDates(NO_RANGE)
+              }}
+            />
+          )}
+          {!q && <DateRange value={dates} onChange={setDates} />}
           <Chips label="Statut" value={status} options={STATUSES} onChange={setStatus} />
         </div>
       </div>

@@ -25,6 +25,26 @@ describe('repriceLines', () => {
   })
 })
 
+describe('règle de prix par type', () => {
+  it('refuse une ligne sans prix au type courant (carton en Détail)', () => {
+    const carton = { ...line('k2', '0'), prices: { retail: null, wholesale: '14000' } }
+    useCart.getState().add(carton)
+    expect(useCart.getState().lines).toHaveLength(0)
+    useCart.getState().add(line('k1', '650'))
+    expect(useCart.getState().lines.map((l) => l.packagingId)).toEqual(['k1'])
+  })
+
+  it('refuse de changer de type si une ligne n\'a pas de prix dans le nouveau type', () => {
+    useCart.getState().add(line('k1', '650'))
+    useCart.getState().setPriceType('wholesale')
+    expect(useCart.getState().priceType).toBe('retail')
+    useCart.getState().clear()
+    useCart.getState().setPriceType('wholesale')
+    expect(useCart.getState().priceType).toBe('wholesale')
+    useCart.getState().setPriceType('retail')
+  })
+})
+
 describe('cart.reprice', () => {
   it('renews the idempotency key only when a price changed', () => {
     useCart.getState().add(line('k1', '650'))

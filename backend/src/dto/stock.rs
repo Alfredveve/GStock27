@@ -20,6 +20,12 @@ pub struct StockListParams {
     /// Uniquement les produits en stock négatif (vendus hors ligne sans stock : à régulariser).
     #[serde(default)]
     pub negative_only: bool,
+    /// Début de la période des quantités vendues (défaut : début du jour métier).
+    pub from: Option<DateTime<Utc>>,
+    /// Fin de la période des quantités vendues (défaut : maintenant).
+    pub to: Option<DateTime<Utc>>,
+    /// Tri : `name` (défaut), `updated_desc` (mise à jour la plus récente d'abord), `updated_asc`.
+    pub sort: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -31,6 +37,15 @@ pub struct MovementListParams {
     pub product_id: Option<Uuid>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+}
+
+/// Activité récente de stock, tous dépôts accessibles (cloche de notifications).
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ActivityParams {
+    /// Nombre de lignes de mouvement (1 à 200, défaut 100).
+    pub limit: Option<i64>,
 }
 
 /// Ajustement de stock (casse, perte, stock initial, correction). Idempotent par `idempotency_key`.
@@ -79,6 +94,15 @@ impl From<BalanceRow> for BalanceView {
     }
 }
 
+/// Quantité vendue nette des retours sur la période, par conditionnement (en conditionnements).
+#[derive(Debug, Serialize)]
+pub struct SoldView {
+    pub packaging_id: Uuid,
+    pub name: String,
+    pub units_per_package: i32,
+    pub quantity: i64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct StockView {
     pub depot_id: Uuid,
@@ -89,6 +113,8 @@ pub struct StockView {
     pub quantity_base: i64,
     /// Stock physique par conditionnement (non nuls, négatifs compris, du plus grand au plus petit).
     pub balances: Vec<BalanceView>,
+    /// Ventes nettes des retours sur la période (liste seulement ; vide ailleurs).
+    pub sold: Vec<SoldView>,
     pub stock_value: Decimal,
     /// CUMP par unité de base = stock_value / quantity_base (None si stock nul ou négatif).
     pub avg_cost: Option<Decimal>,
@@ -97,4 +123,38 @@ pub struct StockView {
     /// Stock négatif (vente hors ligne sans stock) : à régulariser par le gérant.
     pub to_regularize: bool,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Totaux de stock par produit, tous les dépôts accessibles.
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct TotalsParams {
+    /// Nom ou SKU (contient, casse ignorée).
+    pub search: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+/// Total d'un produit : somme des dépôts accessibles, détail par dépôt.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ProductTotalView {
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    /// Quantité en unité de base, somme de tous les dépôts listés.
+    pub quantity_base: i64,
+    /// Valeur de stock (somme des `stock_value`), exacte.
+    pub stock_value: Decimal,
+    pub depots: Vec<DepotTotalView>,
+}
+
+/// Part d'un produit dans un dépôt.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DepotTotalView {
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub depot_name: String,
+    pub quantity_base: i64,
+    pub stock_value: Decimal,
 }

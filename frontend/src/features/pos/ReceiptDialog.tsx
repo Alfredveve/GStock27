@@ -50,6 +50,16 @@ export function ReceiptDialog({
                   </Dialog.Description>
                 </div>
               )}
+              {fresh && ((sale.loss_overrides?.length ?? 0) > 0 || (sale.margin_warnings?.length ?? 0) > 0) && (
+                <div data-print-hide className="space-y-1 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+                  {(sale.loss_overrides?.length ?? 0) > 0 && (
+                    <p>Vente à perte autorisée par un Admin : {sale.loss_overrides?.map((w) => w.name).join(', ')}.</p>
+                  )}
+                  {(sale.margin_warnings?.length ?? 0) > 0 && (
+                    <p>Sous le seuil de marge : {sale.margin_warnings?.map((w) => w.name).join(', ')}.</p>
+                  )}
+                </div>
+              )}
               <div className="overflow-y-auto p-4">
                 <div className="rounded-lg shadow-sm ring-1 ring-slate-200">
                   <Receipt sale={sale} duplicate={!fresh} />

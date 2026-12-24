@@ -57,7 +57,8 @@ export function useCreateExpense(depotId: string | null) {
 
 ## Montants
 
-- Chaînes de bout en bout ; `formatMoney` pour afficher, `parseAmountInput(v, décimales)` pour saisir, `addDecimal` / `subtractDecimal` / `compareDecimal` / `prorata4` (BigInt) pour calculer.
+- Chaînes de bout en bout ; `formatMoney` pour afficher (nombre + libellé de la devise du store, « 1 234 FCFA », espaces insécables), `formatAmount` pour le nombre seul, `formatInt` pour les quantités ; `parseAmountInput(v, décimales)` pour saisir, `addDecimal` / `subtractDecimal` / `compareDecimal` / `prorata4` (BigInt) pour calculer.
+- Champ de saisie d'un montant : `MoneyInput` (devise dans le champ, à droite ; les marges `m*-` de `className` passent au conteneur).
 - `number` uniquement pour les quantités entières et `chartNumber` dans les graphiques.
 - Le serveur reste l'autorité : un total affiché côté client est une estimation qui suit les mêmes règles.
 
@@ -68,6 +69,9 @@ export function useCreateExpense(depotId: string | null) {
 - Filtre ou onglet qui doit survivre à un rechargement ou être partagé → paramètre d'URL (`?tab=`, `?filter=`).
 - Affichage différent selon la largeur avec deux arbres : `useMediaQuery` et rendre **un seul** des deux (pas `hidden md:block` sur deux copies, qui double le texte dans les tests et l'accessibilité).
 - Rôles : `ManagerOnly` / `AdminOnly` sur les routes, `isManager(user)` / `isAdmin(user)` dans l'écran ; le serveur refuse de toute façon.
+- Valeur persistée sur l'appareil lue par plusieurs composants (dernier passage, préférences) : `useSyncExternalStore` sur `localStorage` + événement maison, écriture dans un gestionnaire ou un `useEffect`, jamais pendant le rendu.
+- Données « vivantes » (activité, notifications) : `refetchInterval` pour les autres postes + clé sous un préfixe déjà invalidé par les mutations (`['stock-movements', …]`) pour ce poste.
+- Liste filtrée : filtres courts en `Chips` (période, statut), longs en `<select>` compact ; détail d'une ligne dans une `Sheet` (`onRowClick`) plutôt qu'une liste dépliable.
 
 ## Accessibilité
 
@@ -79,3 +83,5 @@ export function useCreateExpense(depotId: string | null) {
 
 - Toute fonction pure de `features/*/*.ts` a son `*.test.ts` : cas valide, chaque message d'erreur, limites (0, décimales en trop, champ vide).
 - Écran à logique sensible (caisse, clôture, reprise) : test de rendu avec Testing Library, requêtes par rôle et texte accessible.
+- Texte formaté : écrire les caractères invisibles dans l'attendu (`'1\u202f234\u00a0FCFA'`) ; un test qui échoue sur « attendu = reçu » à l'œil nu = espace insécable.
+- Logique dépendant de l'heure ou du fuseau : la rendre pure (`now` en paramètre) et la tester sous `TZ=America/New_York` et `Asia/Tokyo`.

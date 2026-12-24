@@ -382,7 +382,7 @@ export function Layout() {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-3 pb-24 md:px-8 md:py-7">
-          <div className="mx-auto w-full max-w-7xl">
+          <div className="mx-auto w-full max-w-6xl">
             <div className="md:hidden print:hidden">
               <OfflineStatus className="mb-3 justify-end" />
             </div>

@@ -1,4 +1,6 @@
 import { DataTable } from '../components/DataTable'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange';
 import { ArrowLeft, Download, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -97,11 +99,14 @@ export function InvoicesPage() {
     params.get("tab") === "credit-notes" ? "credit-notes" : "invoices";
   const [search, setSearch] = useState("");
   const q = useDeferredValue(search.trim());
-  const invoices = useInvoices(depotId, tab === "invoices" ? q : "");
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE);
+  const bounds = rangeBounds(dates);
+  const invoices = useInvoices(depotId, tab === "invoices" ? q : "", bounds);
   const notes = useCreditNotes(
     depotId,
     tab === "credit-notes" ? q : "",
     tab === "credit-notes",
+    bounds,
   );
 
   const invoiceRows: Row[] = (
@@ -177,6 +182,7 @@ export function InvoicesPage() {
           className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 outline-brand-500"
         />
       </label>
+      <DateRange value={dates} onChange={setDates} />
       {tab === "invoices" ? (
         <DocumentList
           query={invoices}

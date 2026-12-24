@@ -294,6 +294,25 @@ pub struct ChecksView {
     /// Solde (débit − crédit) du compte de reprise des soldes d'ouverture cumulé jusqu'à la fin
     /// de la période : à solder par le comptable tant qu'il n'est pas nul.
     pub opening_balance: Decimal,
+    /// Concordance stock / compta : le compte de stock doit égaler la somme des mouvements de
+    /// stock jusqu'à la fin de la période, et les soldes de stock actuels doivent égaler la
+    /// somme de tous les mouvements.
+    pub stock_reconciliation: StockReconciliationView,
+}
+
+/// Résultat du contrôle stock / compta (tous les montants sont en valeur, débit − crédit).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct StockReconciliationView {
+    /// Solde du compte de stock (débit − crédit) cumulé jusqu'à la fin de la période.
+    pub accounting_balance: Decimal,
+    /// Σ `value_delta` des mouvements de stock créés jusqu'à la fin de la période.
+    pub movements_value: Decimal,
+    /// Σ `stock_value` des soldes de stock actuels.
+    pub stock_value: Decimal,
+    /// Σ `value_delta` de tous les mouvements de stock, à ce jour.
+    pub movements_total: Decimal,
+    /// `true` si les deux écarts sont nuls.
+    pub balanced: bool,
 }
 
 /// Format d'export du journal.

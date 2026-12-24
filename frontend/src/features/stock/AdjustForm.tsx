@@ -6,6 +6,7 @@ import { Button, ErrorBox, FormActions } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { useAuth } from '../../stores/auth'
 import { adjustPayload, type AdjustLineForm } from './stock'
+import { MoneyInput } from '../../components/MoneyInput'
 
 type Line = AdjustLineForm & { packagings: Packaging[] }
 
@@ -164,7 +165,7 @@ export function AdjustForm({ onDone }: { onDone: () => void }) {
           {l.direction === 'in' && (
             <label className="block text-sm font-medium">
               Coût d'achat par conditionnement (facultatif)
-              <input
+              <MoneyInput
                 inputMode="decimal"
                 value={l.unitCost}
                 placeholder="CUMP actuel"

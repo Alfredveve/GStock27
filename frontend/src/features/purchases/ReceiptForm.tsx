@@ -10,6 +10,7 @@ import { parseCount } from '../stock/stock'
 import { receiptForm, receiptPayload, type ReceiptForm as Form } from './order'
 import { INPUT, NotesField, PaymentsCard, ReturnsCard } from './PurchaseFields'
 import { cashOutOf } from './purchase'
+import { MoneyInput } from '../../components/MoneyInput'
 
 const newKey = () => `reception-${crypto.randomUUID()}`
 
@@ -76,7 +77,7 @@ export function ReceiptForm({ order }: { order: PurchaseOrderDetail }) {
                   </label>
                   <label className="block text-sm font-medium">
                     Coût unitaire réel
-                    <input
+                    <MoneyInput
                       inputMode="decimal"
                       value={l.unitCost}
                       onChange={(e) => updateLine(i, { unitCost: e.target.value })}

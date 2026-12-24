@@ -9,6 +9,9 @@ use uuid::Uuid;
 pub enum PriceType {
     Retail,
     Wholesale,
+    /// Vente mixte : chaque ligne au prix de son conditionnement (détail pour l'unité de base,
+    /// gros pour les autres). Porté par la vente, jamais par une ligne.
+    Mixed,
 }
 
 impl PriceType {
@@ -16,6 +19,16 @@ impl PriceType {
         match self {
             Self::Retail => "retail",
             Self::Wholesale => "wholesale",
+            Self::Mixed => "mixed",
+        }
+    }
+
+    /// Type de prix effectivement appliqué à une ligne de conditionnement `is_base`.
+    pub fn for_line(self, is_base: bool) -> PriceType {
+        match self {
+            Self::Mixed if is_base => Self::Retail,
+            Self::Mixed => Self::Wholesale,
+            other => other,
         }
     }
 }

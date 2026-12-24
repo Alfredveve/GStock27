@@ -4,6 +4,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use crate::repositories::catalog_repo::product_columns;
 use crate::{
     dto::import::DataImportView,
     models::catalog::{Packaging, Product},
@@ -65,10 +66,11 @@ pub async fn product_by_sku_for_update(
     conn: &mut PgConnection,
     sku: &str,
 ) -> Result<Option<Product>, sqlx::Error> {
-    sqlx::query_as::<_, Product>(
-        "SELECT id, sku, name, category_id, kind, is_alcoholic, track_stock, is_active, \
-                created_at, updated_at FROM products WHERE lower(sku) = lower($1) FOR UPDATE",
-    )
+    sqlx::query_as::<_, Product>(concat!(
+        "SELECT ",
+        product_columns!(),
+        " FROM products WHERE lower(sku) = lower($1) FOR UPDATE"
+    ))
     .bind(sku)
     .fetch_optional(conn)
     .await
@@ -80,7 +82,7 @@ pub async fn packagings_for_update(
 ) -> Result<Vec<Packaging>, sqlx::Error> {
     sqlx::query_as::<_, Packaging>(
         "SELECT id, product_id, name, units_per_package, is_base, barcode, price_retail, \
-                price_wholesale, is_sellable, is_purchasable, is_active, created_at, updated_at \
+                price_wholesale, purchase_price, is_sellable, is_purchasable, is_active, created_at, updated_at \
          FROM product_packagings WHERE product_id = $1 ORDER BY units_per_package, name \
          FOR UPDATE",
     )

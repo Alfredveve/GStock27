@@ -1,4 +1,4 @@
-import type { AdjustmentInput } from '../../api/queries'
+import type { AdjustmentInput, StockSort } from '../../api/queries'
 import type { StockBalance, StockMovementType } from '../../api/types'
 import { formatInt, parseAmountInput } from '../../lib/money'
 
@@ -22,6 +22,30 @@ export function breakdown(balances: StockBalance[]): string {
   const qty = (n: number) => (n < 0 ? `\u2212${formatInt(-n)}` : formatInt(n))
   const parts = balances.filter((b) => b.quantity !== 0).map((b) => `${qty(b.quantity)} × ${b.name}`)
   return parts.length ? parts.join(' · ') : 'Rupture'
+}
+
+/** Clic sur l'en-tête de date : récent d'abord, puis ancien d'abord, puis retour au tri par nom. */
+export function nextSort(s: StockSort): StockSort {
+  return s === 'name' ? 'updated_desc' : s === 'updated_desc' ? 'updated_asc' : 'name'
+}
+
+/** Pluriel simple du nom d'un conditionnement (« carton » → « cartons », « bouteille » → « bouteilles »). */
+export function plural(name: string, n: number): string {
+  return n === 1 || /[sxz]$/.test(name) ? name : `${name}s`
+}
+
+/** « 2 cartons, 1 casier et 9 bouteilles » (quantités non nulles) ; `empty` sinon. */
+export function quantityText(rows: StockBalance[], empty = 'Rupture'): string {
+  const parts = rows
+    .filter((b) => b.quantity !== 0)
+    .map((b) => {
+      const abs = Math.abs(b.quantity)
+      const label = `${formatInt(abs)} ${plural(b.name, abs)}`
+      return b.quantity < 0 ? `\u2212${label}` : label
+    })
+  if (parts.length === 0) return empty
+  if (parts.length === 1) return parts[0]
+  return `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}`
 }
 
 /** Entier ≥ 0 saisi (espaces tolérés) ; `''` = null ; invalide = undefined. */

@@ -207,6 +207,7 @@ pub async fn journal(
         ]),
         summary: Vec::new(),
         notes: vec![amounts_note(&view.currency_label)],
+        currency: Some(view.currency_label.clone()),
         portrait: false,
         header: None,
     };
@@ -266,6 +267,7 @@ pub async fn ledger(
     if let Some(a) = &view.auxiliary {
         subtitle.push(format!("Auxiliaire {a}"));
     }
+    let currency = currency_label(state).await?;
     let table = Table {
         title: titled(
             format!("Grand livre {} {}", view.account, view.account_label),
@@ -296,7 +298,8 @@ pub async fn ledger(
             Cell::Money(view.closing),
         ]),
         summary: Vec::new(),
-        notes: vec![amounts_note(&currency_label(state).await?)],
+        notes: vec![amounts_note(&currency)],
+        currency: Some(currency),
         portrait: false,
         header: None,
     };
@@ -348,6 +351,7 @@ pub async fn balance(
         })
         .collect();
     let t = &view.totals;
+    let currency = currency_label(state).await?;
     let table = Table {
         title: titled("Balance générale".into(), provisional),
         subtitle: vec![format!("Période {}", range_label(from, to))],
@@ -371,7 +375,8 @@ pub async fn balance(
             Cell::Money(t.closing),
         ]),
         summary: Vec::new(),
-        notes: vec![amounts_note(&currency_label(state).await?)],
+        notes: vec![amounts_note(&currency)],
+        currency: Some(currency),
         portrait: false,
         header: None,
     };

@@ -39,6 +39,8 @@ pub struct Product {
     pub is_alcoholic: bool,
     pub track_stock: bool,
     pub is_active: bool,
+    /// Seuil de marge propre au produit (%) ; `None` = seuil global.
+    pub margin_threshold: Option<Decimal>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -54,6 +56,8 @@ pub struct Packaging {
     pub barcode: Option<String>,
     pub price_retail: Option<Decimal>,
     pub price_wholesale: Option<Decimal>,
+    /// Prix d'achat de référence (unité pour le détail, colis pour le gros). NULL = non saisi.
+    pub purchase_price: Option<Decimal>,
     pub is_sellable: bool,
     pub is_purchasable: bool,
     pub is_active: bool,

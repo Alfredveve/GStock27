@@ -6,6 +6,7 @@ import { errorMessage } from '../../lib/api'
 import { formatMoney } from '../../lib/money'
 import { Field, input } from './fields'
 import { transferPayload, type TransferForm as Form } from './treasury'
+import { MoneyInput } from '../../components/MoneyInput'
 
 const newKey = () => `versement-${crypto.randomUUID()}`
 const label = (a: TreasuryAccount) => `${a.name} (${formatMoney(a.balance)})`
@@ -58,7 +59,7 @@ export function TransferForm({
         </select>
       </Field>
       <Field label="Montant">
-        <input value={f.amount} inputMode="decimal" onChange={(e) => set({ amount: e.target.value })} className={input} />
+        <MoneyInput value={f.amount} inputMode="decimal" onChange={(e) => set({ amount: e.target.value })} className={input} />
       </Field>
       <Field label="Référence du bordereau (facultatif)">
         <input value={f.reference} maxLength={100} onChange={(e) => set({ reference: e.target.value })} className={input} />

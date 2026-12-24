@@ -75,13 +75,13 @@ pub const COLUMNS: &[Column] = &[
         key: "price_retail",
         label: "Prix détail",
         required: false,
-        help: "Montant ≥ 0, 4 décimales au plus (« 1 234,50 » ou 1234.5). Vide : inchangé.",
+        help: "Unité de base (facteur 1) uniquement. Montant ≥ 0, 4 décimales au plus (« 1 234,50 » ou 1234.5). Vide : inchangé.",
     },
     Column {
         key: "price_wholesale",
         label: "Prix gros",
         required: false,
-        help: "Comme le prix détail.",
+        help: "Conditionnements non-unité (carton, casier, pack) uniquement. Même format que le prix détail.",
     },
     Column {
         key: "sellable",
@@ -113,7 +113,7 @@ pub const EXAMPLE: &[&str] = &[
     "1",
     "",
     "650",
-    "600",
+    "",
     "oui",
     "oui",
     "",
@@ -250,6 +250,23 @@ fn read_line(row: &Row) -> Result<Line, Vec<RowError>> {
     let sellable = c.parse("sellable", sheet::boolean);
     let purchasable = c.parse("purchasable", sheet::boolean);
     let containers = c.parse("containers", composition);
+    // Règle de prix : détail sur l'unité de base (units = 1), gros sur les autres conditionnements.
+    if let Some(u) = units {
+        if u == 1 && wholesale.is_some() {
+            c.err(
+                "price_wholesale",
+                "PRICE_BY_UNIT",
+                "l'unité de base n'a qu'un prix détail (pas de prix gros)",
+            );
+        }
+        if u != 1 && retail.is_some() {
+            c.err(
+                "price_retail",
+                "PRICE_BY_UNIT",
+                "un conditionnement non-unité n'a qu'un prix gros (pas de prix détail)",
+            );
+        }
+    }
     match (sku, name, packaging, units) {
         (Some(sku), Some(name), Some(packaging), Some(units)) if c.errors.is_empty() => Ok(Line {
             line: row.line,
@@ -591,6 +608,8 @@ async fn write_group(
                         barcode: l.barcode.as_deref(),
                         price_retail: l.retail,
                         price_wholesale: l.wholesale,
+                        // Prix d'achat hors import catalogue : saisi dans l'écran produit.
+                        purchase_price: None,
                         is_sellable: l.sellable.unwrap_or(true),
                         is_purchasable: l.purchasable.unwrap_or(true),
                     },

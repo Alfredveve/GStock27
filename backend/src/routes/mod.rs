@@ -179,6 +179,10 @@ fn api_v1() -> Router<AppState> {
             get(handlers::settings::currency).put(handlers::settings::set_currency),
         )
         .route(
+            "/settings/margin",
+            get(handlers::settings::margin).put(handlers::settings::set_margin),
+        )
+        .route(
             "/depots/{depot_id}/commissions",
             get(handlers::commissions::list),
         )
@@ -234,7 +238,7 @@ fn api_v1() -> Router<AppState> {
         )
         .route(
             "/categories/{category_id}",
-            patch(handlers::catalog::update_category),
+            patch(handlers::catalog::update_category).delete(handlers::catalog::delete_category),
         )
         .route(
             "/products",
@@ -257,6 +261,8 @@ fn api_v1() -> Router<AppState> {
             "/depots/{depot_id}/stock/movements",
             get(handlers::stock::movements),
         )
+        .route("/stock/activity", get(handlers::stock::activity))
+        .route("/stock/totals", get(handlers::stock::totals))
         .route(
             "/depots/{depot_id}/stock/adjustments",
             post(handlers::stock::adjust),
@@ -274,6 +280,7 @@ fn api_v1() -> Router<AppState> {
             "/depots/{depot_id}/sync/snapshot",
             get(handlers::sync::snapshot),
         )
+        .route("/depots/{depot_id}/sync/pull", get(handlers::sync::pull))
         .route(
             "/depots/{depot_id}/quotes",
             get(handlers::quotes::list).post(handlers::quotes::create),

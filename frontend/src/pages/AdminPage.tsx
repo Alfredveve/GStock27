@@ -2,10 +2,11 @@ import { DataTable } from '../components/DataTable'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { useAllDepots, useUsers } from '../api/queries'
+import { useAllDepots, useUsers, useUsersPaged } from '../api/queries'
 import type { AdminUser, DepotDetail } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner, Tabs } from '../components/ui'
+import { MarginForm } from '../features/admin/MarginForm'
 import { AccountRequests } from '../features/admin/AccountRequests'
 import { CurrencyForm } from '../features/admin/CurrencyForm'
 import { ROLE_LABEL } from '../features/admin/admin'
@@ -22,6 +23,7 @@ const Temporary = () => (
 
 function Users() {
   const users = useUsers()
+  const paged = useUsersPaged()
   const depots = useAllDepots()
   const code = new Map((depots.data ?? []).map((d) => [d.id, d.code]))
   const [edit, setEdit] = useState<AdminUser | 'new' | null>(null)
@@ -39,7 +41,7 @@ function Users() {
         <AccountRequests users={users.data} />
         <DataTable
           label="Utilisateurs"
-          rows={users.data.filter((u) => !u.pending_approval)}
+          rows={(paged.data ?? []).filter((u) => !u.pending_approval)}
           rowKey={(u) => u.id}
           onRowClick={setEdit}
           rowClassName={(u) => (u.is_active ? undefined : 'text-slate-500')}
@@ -72,6 +74,11 @@ function Users() {
             },
           ]}
         />
+        {paged.hasNextPage && (
+          <Button variant="secondary" className="mt-3 w-full" loading={paged.isFetchingNextPage} onClick={() => paged.fetchNextPage()}>
+            Charger plus
+          </Button>
+        )}
         </>
       )}
       <Sheet open={edit !== null} onOpenChange={(o) => !o && setEdit(null)} title={edit === 'new' ? 'Nouvel utilisateur' : "Modifier l'utilisateur"}>
@@ -118,6 +125,11 @@ function Depots() {
           ]}
         />
       )}
+      {depots.hasNextPage && (
+        <Button variant="secondary" className="mt-3 w-full" loading={depots.isFetchingNextPage} onClick={() => depots.fetchNextPage()}>
+          Charger plus
+        </Button>
+      )}
       <Sheet open={edit !== null} onOpenChange={(o) => !o && setEdit(null)} title={edit === 'new' ? 'Nouveau dépôt' : 'Modifier le dépôt'}>
         {edit !== null && <DepotForm depot={edit === 'new' ? undefined : edit} onDone={() => setEdit(null)} />}
       </Sheet>
@@ -129,6 +141,7 @@ const TABS = [
   { id: 'users', label: 'Utilisateurs' },
   { id: 'depots', label: 'Dépôts' },
   { id: 'currency', label: 'Devise' },
+  { id: 'margin', label: 'Marge' },
 ] as const
 
 export function AdminPage() {
@@ -143,7 +156,7 @@ export function AdminPage() {
         value={tab}
         onChange={(id) => setParams(id === 'users' ? {} : { tab: id }, { replace: true })}
       />
-      {tab === 'users' ? <Users /> : tab === 'depots' ? <Depots /> : <CurrencyForm />}
+      {tab === 'users' ? <Users /> : tab === 'depots' ? <Depots /> : tab === 'currency' ? <CurrencyForm /> : <MarginForm />}
     </div>
   )
 }

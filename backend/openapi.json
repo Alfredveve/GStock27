@@ -1556,6 +1556,48 @@
         }
       }
     },
+    "/api/v1/settings/margin": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "GET /api/v1/settings/margin — tout utilisateur connecté.",
+        "operationId": "margin",
+        "responses": {
+          "200": {
+            "description": "Seuil de marge minimale global"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "PUT /api/v1/settings/margin — Admin. Seuil global en pourcentage, audité.",
+        "operationId": "set_margin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMarginSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Seuil modifié"
+          },
+          "400": {
+            "description": "Seuil hors de 0 à 100 % ou plus de 4 décimales"
+          },
+          "403": {
+            "description": "Admin uniquement"
+          }
+        }
+      }
+    },
     "/api/v1/treasury/accounts": {
       "get": {
         "tags": [
@@ -2144,6 +2186,35 @@
       }
     },
     "/api/v1/categories/{category_id}": {
+      "delete": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "DELETE /api/v1/categories/{category_id} — Admin/Superuser, si aucun produit ne l'utilise.",
+        "operationId": "delete_category",
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Catégorie supprimée"
+          },
+          "404": {
+            "description": "Introuvable"
+          },
+          "409": {
+            "description": "Catégorie utilisée par des produits"
+          }
+        }
+      },
       "patch": {
         "tags": [
           "catalog"
@@ -2475,6 +2546,35 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "description": "Début de la période des quantités vendues (défaut : début du jour métier).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Fin de la période des quantités vendues (défaut : maintenant).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Tri : `name` (défaut), `updated_desc` (mise à jour la plus récente d'abord), `updated_asc`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -2548,6 +2648,75 @@
         "responses": {
           "200": {
             "description": "Mouvements de stock"
+          }
+        }
+      }
+    },
+    "/api/v1/stock/activity": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/stock/activity?limit — derniers mouvements de tous les dépôts accessibles.",
+        "operationId": "activity",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Nombre de lignes de mouvement (1 à 200, défaut 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mouvements récents, avec code et nom du dépôt"
+          }
+        }
+      }
+    },
+    "/api/v1/stock/totals": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/stock/totals?search&limit&offset — total par produit sur les dépôts accessibles.",
+        "operationId": "totals",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Nom ou SKU (contient, casse ignorée).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Totaux par produit, avec détail par dépôt"
           }
         }
       }
@@ -3356,6 +3525,63 @@
           },
           "304": {
             "description": "Inchangé depuis l'ETag fourni"
+          },
+          "403": {
+            "description": "Pas d'accès au dépôt"
+          }
+        }
+      }
+    },
+    "/api/v1/depots/{depot_id}/sync/pull": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "GET /api/v1/depots/{depot_id}/sync/pull — modifications depuis un curseur (pierres tombales\ncomprises). Appels successifs tant que `has_more` vaut vrai, puis le dernier curseur reçu.",
+        "operationId": "pull",
+        "parameters": [
+          {
+            "name": "depot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Curseur renvoyé par l'appel précédent ; absent = premier appel (tout l'historique).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Lignes par entité et par page : 1 à 2000, défaut 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page de modifications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPullPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Curseur ou limite invalide"
           },
           "403": {
             "description": "Pas d'accès au dépôt"
@@ -5897,6 +6123,13 @@
               "string",
               "null"
             ]
+          },
+          "purchase_price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Prix d'achat d'une unité. Optionnel."
           }
         },
         "additionalProperties": false
@@ -6010,7 +6243,8 @@
           "suspense_entries",
           "offline_shortages",
           "party_mismatches",
-          "opening_balance"
+          "opening_balance",
+          "stock_reconciliation"
         ],
         "properties": {
           "period": {
@@ -6045,6 +6279,10 @@
           "opening_balance": {
             "type": "string",
             "description": "Solde (débit − crédit) du compte de reprise des soldes d'ouverture cumulé jusqu'à la fin\nde la période : à solder par le comptable tant qu'il n'est pas nul."
+          },
+          "stock_reconciliation": {
+            "$ref": "#/components/schemas/StockReconciliationView",
+            "description": "Concordance stock / compta : le compte de stock doit égaler la somme des mouvements de\nstock jusqu'à la fin de la période, et les soldes de stock actuels doivent égaler la\nsomme de tous les mouvements."
           }
         }
       },
@@ -6095,6 +6333,35 @@
           }
         },
         "additionalProperties": false
+      },
+      "ContainerChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deposit_price",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "deposit_price": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "ContainerMovementType": {
         "type": "string",
@@ -6224,6 +6491,13 @@
               "string",
               "null"
             ]
+          },
+          "loss_override_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motif de dérogation à la vente à perte (Admin uniquement, audité `sale.loss_override`)."
           }
         },
         "additionalProperties": false
@@ -6490,6 +6764,13 @@
               "string",
               "null"
             ]
+          },
+          "purchase_price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Prix d'achat du colis. Optionnel : par défaut, prix d'achat unitaire × unités."
           },
           "is_sellable": {
             "type": [
@@ -6807,6 +7088,13 @@
               "$ref": "#/components/schemas/ContainerOpLine"
             },
             "description": "Vides rendus en échange (emballage ou conditionnement). Client identifié : déduits de son\nsolde ; vente anonyme : déduits de la consigne facturée (≤ emballages vendus)."
+          },
+          "loss_override_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motif de dérogation à la vente à perte (Admin uniquement, audité `sale.loss_override`)."
           }
         },
         "additionalProperties": false
@@ -7043,6 +7331,41 @@
           }
         }
       },
+      "CustomerChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CustomerPayment": {
         "type": "object",
         "description": "Règlement client (réduit la créance, plafonné au solde dû). Idempotent.",
@@ -7217,6 +7540,33 @@
           "xlsx",
           "pdf"
         ]
+      },
+      "HoldingChange": {
+        "type": "object",
+        "required": [
+          "customer_id",
+          "container_id",
+          "quantity",
+          "updated_at"
+        ],
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "container_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "ImportKind": {
         "type": "string",
@@ -7775,6 +8125,68 @@
           "cancelled"
         ]
       },
+      "PackagingChange": {
+        "type": "object",
+        "required": [
+          "id",
+          "product_id",
+          "name",
+          "units_per_package",
+          "is_base",
+          "is_sellable",
+          "containers",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "units_per_package": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_base": {
+            "type": "boolean"
+          },
+          "is_sellable": {
+            "type": "boolean"
+          },
+          "price_retail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_wholesale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotQty"
+            }
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PartyMismatchView": {
         "type": "object",
         "description": "Tiers dont le solde comptable (auxiliaire 411 / 401, toutes périodes à ce jour) diffère du\nsolde métier : code renommé ou réutilisé après une clôture, données antérieures… `kind` =\n`customer` | `supplier` ; `name` / `operational_balance` nuls si aucun tiers ne porte le code.\nSoldes au sens du tiers : dû par le client, dû au fournisseur.",
@@ -7933,8 +8345,43 @@
         "type": "string",
         "enum": [
           "retail",
-          "wholesale"
+          "wholesale",
+          "mixed"
         ]
+      },
+      "ProductChange": {
+        "type": "object",
+        "description": "`is_active: false` = retiré : le client supprime l'élément de son cache.",
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "track_stock",
+          "is_active",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "track_stock": {
+            "type": "boolean"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "ProductKind": {
         "type": "string",
@@ -8245,6 +8692,19 @@
         },
         "additionalProperties": false
       },
+      "SetMarginSettings": {
+        "type": "object",
+        "description": "Nouveau seuil global (Admin). Chaîne JSON obligatoire (`\"20\"`).",
+        "required": [
+          "min_margin_percent"
+        ],
+        "properties": {
+          "min_margin_percent": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Shortage": {
         "type": "object",
         "required": [
@@ -8495,6 +8955,69 @@
           }
         }
       },
+      "StockChange": {
+        "type": "object",
+        "description": "État du stock d'un produit dans le dépôt (quantité de base et soldes par conditionnement).",
+        "required": [
+          "product_id",
+          "quantity_base",
+          "balances",
+          "updated_at"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity_base": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotBalance"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StockReconciliationView": {
+        "type": "object",
+        "description": "Résultat du contrôle stock / compta (tous les montants sont en valeur, débit − crédit).",
+        "required": [
+          "accounting_balance",
+          "movements_value",
+          "stock_value",
+          "movements_total",
+          "balanced"
+        ],
+        "properties": {
+          "accounting_balance": {
+            "type": "string",
+            "description": "Solde du compte de stock (débit − crédit) cumulé jusqu'à la fin de la période."
+          },
+          "movements_value": {
+            "type": "string",
+            "description": "Σ `value_delta` des mouvements de stock créés jusqu'à la fin de la période."
+          },
+          "stock_value": {
+            "type": "string",
+            "description": "Σ `stock_value` des soldes de stock actuels."
+          },
+          "movements_total": {
+            "type": "string",
+            "description": "Σ `value_delta` de tous les mouvements de stock, à ce jour."
+          },
+          "balanced": {
+            "type": "boolean",
+            "description": "`true` si les deux écarts sont nuls."
+          }
+        }
+      },
       "SupplierPayment": {
         "type": "object",
         "description": "Règlement fournisseur ultérieur (≤ solde dû). Idempotent.",
@@ -8526,6 +9049,55 @@
           }
         },
         "additionalProperties": false
+      },
+      "SyncChanges": {
+        "type": "object",
+        "required": [
+          "products",
+          "packagings",
+          "containers",
+          "stock",
+          "customers",
+          "customer_holdings"
+        ],
+        "properties": {
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductChange"
+            }
+          },
+          "packagings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackagingChange"
+            }
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContainerChange"
+            }
+          },
+          "stock": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockChange"
+            }
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerChange"
+            }
+          },
+          "customer_holdings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoldingChange"
+            }
+          }
+        }
       },
       "SyncError": {
         "type": "object",
@@ -8585,6 +9157,32 @@
           }
         },
         "additionalProperties": false
+      },
+      "SyncPullPage": {
+        "type": "object",
+        "required": [
+          "generated_at",
+          "has_more",
+          "cursor",
+          "changes"
+        ],
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "has_more": {
+            "type": "boolean",
+            "description": "Vrai : rappeler l'endpoint avec `cursor` avant de considérer la synchro à jour."
+          },
+          "cursor": {
+            "type": "string",
+            "description": "Curseur opaque à renvoyer tel quel au prochain appel."
+          },
+          "changes": {
+            "$ref": "#/components/schemas/SyncChanges"
+          }
+        }
       },
       "SyncPush": {
         "type": "object",
@@ -8967,6 +9565,19 @@
               "null"
             ]
           },
+          "purchase_price": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "margin_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motif exigé (Admin) quand le nouveau prix est sous le seuil de marge ; audité."
+          },
           "is_sellable": {
             "type": [
               "boolean",
@@ -9028,6 +9639,13 @@
               "boolean",
               "null"
             ]
+          },
+          "margin_threshold": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Seuil de marge du produit (%, Admin). Absent = inchangé, `null` = revenir au seuil global."
           }
         },
         "additionalProperties": false

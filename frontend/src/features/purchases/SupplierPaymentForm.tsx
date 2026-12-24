@@ -9,6 +9,7 @@ import { useAuth } from '../../stores/auth'
 import { CashOutAlert } from '../cash/CashOutAlert'
 import { useCashOut } from '../cash/useCashOut'
 import { checkPayment } from '../customers/credit'
+import { MoneyInput } from '../../components/MoneyInput'
 
 const METHODS: NonCreditMethod[] = ['cash', 'mobile_money', 'card', 'bank_transfer']
 const newKey = () => `reglement-fournisseur-${crypto.randomUUID()}`
@@ -50,7 +51,7 @@ export function SupplierPaymentForm({ supplier, onDone }: { supplier: Supplier; 
       </p>
       <label className="block text-sm font-medium">
         Montant
-        <input
+        <MoneyInput
           inputMode="decimal"
           value={amount}
           onChange={(e) => change(setAmount)(e.target.value)}

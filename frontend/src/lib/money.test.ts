@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addDecimal,
   compareDecimal,
+  formatAmount,
   formatMoney,
   isValidAmount,
   mulDecimalInt,
@@ -9,12 +10,36 @@ import {
   subtractDecimal,
 } from './money'
 
+describe('formatMoney (montants : 2 décimales, libellé collé)', () => {
+  it('au moins 2 décimales, libellé collé, arrondi à 2 décimales', () => {
+    expect(formatMoney('5000', 'GNF')).toBe('5\u202f000,00GNF')
+    expect(formatMoney('5000.0000', 'GNF')).toBe('5\u202f000,00GNF')
+    expect(formatMoney('5000.5', 'GNF')).toBe('5\u202f000,50GNF')
+    expect(formatMoney('12.345', 'GNF')).toBe('12,35GNF')
+    expect(formatMoney('12.344', 'GNF')).toBe('12,34GNF')
+    expect(formatMoney('999.999', 'GNF')).toBe('1\u202f000,00GNF')
+    expect(formatMoney('43257292.81767955801104972375', 'GNF')).toBe('43\u202f257\u202f292,82GNF')
+    expect(formatMoney('-2500', 'GNF')).toBe('-2\u202f500,00GNF')
+    expect(formatMoney('-0.001', 'GNF')).toBe('0,00GNF')
+  })
+  it('valeur absente ou sans libellé : repli sur formatMoney', () => {
+    expect(formatMoney(null, 'GNF')).toBe('—')
+    expect(formatMoney('5000', '')).toBe('5\u202f000,00')
+  })
+})
+
 describe('formatMoney', () => {
+  it('ajoute le libellé de la devise', () => {
+    expect(formatMoney('1234.5', 'GNF')).toBe('1\u202f234,50GNF')
+    expect(formatMoney(null, 'GNF')).toBe('—')
+    expect(formatAmount('1234.5')).toBe('1\u202f234,5')
+  })
+
   it('groupe les milliers et garde les décimales exactes', () => {
-    expect(formatMoney('1234567.50')).toBe('1 234 567,5')
-    expect(formatMoney('-1300')).toBe('-1 300')
-    expect(formatMoney('0.0001')).toBe('0,0001')
-    expect(formatMoney('999.000')).toBe('999')
+    expect(formatAmount('1234567.50')).toBe('1 234 567,5')
+    expect(formatAmount('-1300')).toBe('-1 300')
+    expect(formatAmount('0.0001')).toBe('0,0001')
+    expect(formatAmount('999.000')).toBe('999')
   })
   it('gère les valeurs absentes ou inattendues', () => {
     expect(formatMoney(null)).toBe('—')

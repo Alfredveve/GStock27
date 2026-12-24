@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use uuid::Uuid;
 
+use crate::services::margin;
 use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
@@ -27,6 +28,7 @@ use crate::{
         idempotency_repo::{self, Claim},
         quote_repo,
         sale_repo::{self as repo, NewLine, NewSale, SaleFilter, SellablePackaging},
+        settings_repo,
         stock_repo::PackagingInfo,
     },
     services::{
@@ -316,9 +318,10 @@ pub(crate) async fn create_inner(
                 .copied()
                 .ok_or_else(|| AppError::Internal("ligne de devis manquante".into()))?,
             None => (
-                match req.price_type {
+                match req.price_type.for_line(pk.is_base) {
                     PriceType::Retail => pk.price_retail,
                     PriceType::Wholesale => pk.price_wholesale,
+                    PriceType::Mixed => None,
                 }
                 .ok_or_else(|| {
                     AppError::BadRequest(format!("prix non défini pour : {}", pk.name))
@@ -337,7 +340,7 @@ pub(crate) async fn create_inner(
                     && catalog_repo::price_seen_since(
                         &mut tx,
                         pk.packaging_id,
-                        req.price_type,
+                        req.price_type.for_line(pk.is_base),
                         sent,
                         Utc::now() - chrono::Duration::hours(OFFLINE_PRICE_WINDOW_HOURS),
                     )
@@ -458,6 +461,11 @@ pub(crate) async fn create_inner(
     order.sort_by_key(|p| (p.pk.product_id, p.line_no));
     let mut cost_total = Decimal::ZERO;
     let mut shortages = Vec::new();
+    // Marge : contrôle à chaque vente. Hors ligne, la vente est déjà conclue : pas de refus,
+    // la perte et les avertissements sont tracés dans l'audit `sale.offline_sync`.
+    let global_margin = settings_repo::margin(&mut tx).await?;
+    let mut losses = Vec::new();
+    let mut margin_warnings = Vec::new();
     for p in order {
         let factor = i64::from(p.pk.units_per_package);
         let mut shortage_base = 0;
@@ -490,6 +498,29 @@ pub(crate) async fn create_inner(
         } else {
             Decimal::ZERO // service : pas de stock, pas de coût
         };
+        if p.pk.track_stock {
+            let global = global_margin;
+            // Comparaison au niveau de la ligne (prix catalogue × quantité contre coût de ligne) :
+            // aucune division, donc aucun arrondi.
+            let list_total = p
+                .unit_price
+                .checked_mul(Decimal::from(p.quantity))
+                .ok_or_else(overflow)?;
+            let line = json!({
+                "packaging_id": p.pk.packaging_id,
+                "name": p.pk.name,
+                "unit_price": p.unit_price,
+                "line_cost": cost_amount,
+            });
+            if margin::is_loss(list_total, cost_amount) {
+                losses.push(line);
+            } else {
+                let threshold = margin::effective_threshold(p.pk.margin_threshold, global);
+                if margin::is_below_threshold(list_total, cost_amount, threshold) {
+                    margin_warnings.push(line);
+                }
+            }
+        }
         cost_total = cost_total.checked_add(cost_amount).ok_or_else(overflow)?;
         repo::insert_line(
             &mut tx,
@@ -506,6 +537,35 @@ pub(crate) async fn create_inner(
                 cost_amount,
                 shortage_base,
                 price_mismatch: p.price_mismatch,
+            },
+        )
+        .await?;
+    }
+    if !losses.is_empty() && offline.is_none() {
+        auth.require_role(&[Role::Admin])?;
+        let reason = req
+            .loss_override_reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+            .ok_or_else(|| {
+                AppError::SaleAtLoss(
+                    "vente à perte : prix inférieur au coût moyen, motif de dérogation requis"
+                        .into(),
+                )
+            })?;
+        audit_repo::insert(
+            &mut tx,
+            AuditEntry {
+                user_id: Some(auth.id()),
+                depot_id: Some(depot_id),
+                action: "sale.loss_override",
+                entity_type: "sale",
+                entity_id: Some(sale_ref.clone()),
+                old_values: None,
+                new_values: Some(json!({ "number": number, "lines": losses })),
+                reason: Some(reason),
+                ip_address: None,
             },
         )
         .await?;
@@ -599,6 +659,8 @@ pub(crate) async fn create_inner(
                     "client_created_at": o.client_created_at,
                     "shortages": shortages,
                     "price_mismatches": mismatches,
+                    "losses": losses,
+                    "margin_warnings": margin_warnings,
                 })),
                 reason: None,
                 ip_address: None,
@@ -607,8 +669,18 @@ pub(crate) async fn create_inner(
         .await?;
     }
 
-    let response = serde_json::to_value(load(&mut tx, sale_id).await?)
+    let mut response = serde_json::to_value(load(&mut tx, sale_id).await?)
         .map_err(|e| AppError::Internal(format!("sérialisation vente : {e}")))?;
+    if let Value::Object(map) = &mut response {
+        map.insert("margin_warnings".into(), json!(margin_warnings));
+        // Hors ligne : aucune dérogation appliquée, la perte est seulement tracée (audit).
+        let overrides = if offline.is_none() {
+            losses.clone()
+        } else {
+            Vec::new()
+        };
+        map.insert("loss_overrides".into(), json!(overrides));
+    }
     idempotency_repo::store_response(&mut tx, auth.id(), key, &response).await?;
     tx.commit().await?;
     Ok((true, response))

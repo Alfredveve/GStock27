@@ -1,7 +1,7 @@
 import { compareDecimal } from '../../lib/money'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { Customer, PriceType, QuoteResponse } from '../../api/types'
+import type { Customer, PriceType, QuoteResponse, UnitPriceType } from '../../api/types'
 
 export interface CartLine {
   productId: string
@@ -9,15 +9,17 @@ export interface CartLine {
   productName: string
   packagingName: string
   unitsPerPackage: number
+  /** Produit suivi en stock (absent sur les lignes de devis : figées, sans plafond). */
+  trackStock?: boolean
   /** Prix catalogue (chaînes décimales) ; `null` = non vendu à ce type de prix. */
-  prices: Record<PriceType, string | null>
+  prices: Record<UnitPriceType, string | null>
   quantity: number
   /** Remise en montant sur la ligne (Admin/Superuser), chaîne décimale ; « 0 » = aucune. */
   discount: string
 }
 
 /** Prix catalogue courants par conditionnement (instantané ou API). */
-export type CatalogPrices = Map<string, Record<PriceType, string | null>>
+export type CatalogPrices = Map<string, Record<UnitPriceType, string | null>>
 
 const samePrice = (a: string | null, b: string | null) =>
   a === null || b === null ? a === b : compareDecimal(a, b) === 0
@@ -37,9 +39,24 @@ export function repriceLines(lines: CartLine[], catalog: CatalogPrices): CartLin
   return changed ? next : null
 }
 
+/**
+ * Type de prix réellement appliqué à une ligne : en mode mixte, l'unité de base (facteur 1) se vend
+ * au détail et les autres conditionnements en gros.
+ */
+export function priceTypeOf(unitsPerPackage: number, priceType: PriceType): 'retail' | 'wholesale' {
+  if (priceType !== 'mixed') return priceType
+  return unitsPerPackage === 1 ? 'retail' : 'wholesale'
+}
+
+export const PRICE_TYPE_LABEL: Record<PriceType, string> = {
+  retail: 'détail',
+  wholesale: 'gros',
+  mixed: 'mixte',
+}
+
 /** Prix unitaire au type de prix courant (`null` si indisponible : vente bloquée). */
 export function unitPrice(line: CartLine, priceType: PriceType): string | null {
-  return line.prices[priceType]
+  return line.prices[priceTypeOf(line.unitsPerPackage, priceType)]
 }
 
 /** Devis en cours de transformation : lignes, prix et remises figés. */
@@ -103,6 +120,8 @@ export const useCart = create<CartState>()(
       add: (line, quantity = 1) =>
         set((s) => {
           if (s.quote) return s
+          // Règle de prix : pas de prix au type courant (ex. carton en Détail) = pas de vente.
+          if (line.prices[priceTypeOf(line.unitsPerPackage, s.priceType)] === null) return s
           const existing = s.lines.find((l) => l.packagingId === line.packagingId)
           const lines = existing
             ? s.lines.map((l) =>
@@ -135,7 +154,13 @@ export const useCart = create<CartState>()(
           lines: s.lines.filter((l) => l.packagingId !== packagingId),
           idempotencyKey: newKey(),
         })),
-      setPriceType: (priceType) => set((s) => (s.quote ? s : { priceType, idempotencyKey: newKey() })),
+      setPriceType: (priceType) =>
+        set((s) => {
+          if (s.quote || s.priceType === priceType) return s
+          // Changer de type ne doit pas laisser de ligne sans prix : vider le panier d'abord.
+          if (s.lines.some((l) => l.prices[priceTypeOf(l.unitsPerPackage, priceType)] === null)) return s
+          return { priceType, idempotencyKey: newKey() }
+        }),
       setCustomer: (customer) =>
         set((s) => (s.quote?.customerLocked ? s : { customer, idempotencyKey: newKey() })),
       setReturned: (containerId, quantity) =>

@@ -22,6 +22,7 @@ pub mod sale_return;
 pub mod settings;
 pub mod stock;
 pub mod sync;
+pub mod sync_pull;
 pub mod transfer;
 pub mod treasury;
 pub mod user;

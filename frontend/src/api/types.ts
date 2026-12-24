@@ -97,7 +97,11 @@ export interface SalesReport {
 }
 
 export type PaymentMethod = 'cash' | 'mobile_money' | 'card' | 'bank_transfer' | 'credit'
-export type PriceType = 'retail' | 'wholesale'
+/** Type de prix d'une vente ou d'un devis ; `mixed` = chaque ligne à son prix (détail unité, gros sinon). */
+export type PriceType = 'retail' | 'wholesale' | 'mixed'
+
+/** Prix stockés par conditionnement (le mode mixte n'a pas de prix propre). */
+export type UnitPriceType = 'retail' | 'wholesale'
 
 export interface Packaging {
   id: string
@@ -108,6 +112,8 @@ export interface Packaging {
   barcode: string | null
   price_retail: string | null
   price_wholesale: string | null
+  /** Prix d'achat de référence : unité (détail) ou colis (gros). NULL = non saisi. */
+  purchase_price: string | null
   is_sellable: boolean
   is_purchasable: boolean
   is_active: boolean
@@ -128,11 +134,21 @@ export interface Product {
   is_alcoholic: boolean
   track_stock: boolean
   is_active: boolean
+  /** Seuil de marge propre au produit (%) ; `null` = seuil global. */
+  margin_threshold: string | null
   /** Triés par facteur croissant (unité de base en premier). */
   packagings: Packaging[]
 }
 
 export interface StockBalance {
+  packaging_id: string
+  name: string
+  units_per_package: number
+  quantity: number
+}
+
+/** Quantité vendue nette des retours sur la période, en conditionnements. */
+export interface SoldBalance {
   packaging_id: string
   name: string
   units_per_package: number
@@ -148,6 +164,8 @@ export interface StockView {
   quantity_base: number
   /** Stock physique par conditionnement (non nuls, du plus grand au plus petit). */
   balances: StockBalance[]
+  /** Ventes nettes des retours sur la période demandée (liste seulement). */
+  sold: SoldBalance[]
   stock_value: string
   /** CUMP par unité de base (null si stock nul). */
   avg_cost: string | null
@@ -187,6 +205,13 @@ export interface StockMovement {
   product_name: string
   packaging_name: string
   user_name: string | null
+}
+
+/** Mouvement de l'activité multi-dépôts (`GET /stock/activity`). */
+export interface ActivityMovement extends StockMovement {
+  depot_id: string
+  depot_code: string
+  depot_name: string
 }
 
 export interface Customer {
@@ -310,6 +335,10 @@ export interface SaleResponse {
   paid_total: string
   change_due: string
   created_at: string
+  /** Avertissements de marge (prix catalogue sous le seuil), sans blocage. */
+  margin_warnings?: MarginWarning[]
+  /** Ventes à perte dérogées par un Admin (ligne, coût et prix). */
+  loss_overrides?: MarginWarning[]
   /** Vente encaissée hors ligne puis synchronisée. */
   is_offline?: boolean
   offline_ref?: string | null
@@ -445,6 +474,22 @@ export interface CreateSale {
   lines: { packaging_id: string; quantity: number; discount?: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
+  /** Motif de dérogation à la vente à perte (Admin). */
+  loss_override_reason?: string
+}
+
+/** Avertissement de marge renvoyé par le serveur (sans blocage). */
+export interface MarginWarning {
+  name: string
+  product_id?: string
+  packaging_id?: string
+  unit_price?: string
+  line_cost?: string
+  threshold_percent?: string
+}
+
+export interface MarginSettings {
+  min_margin_percent: string
 }
 
 export type LedgerEntryType = 'sale_credit' | 'payment' | 'sale_cancel' | 'sale_return'
@@ -528,6 +573,8 @@ export interface PurchaseLine {
 }
 
 export interface PurchaseDetail extends PurchaseSummary {
+  /** Renvoyés à la création seulement : CUMP sous le seuil de marge après achat. */
+  margin_warnings?: MarginWarning[]
   lines: PurchaseLine[]
   ledger: SupplierLedgerEntry[]
   containers: { id: number; container_id: string; movement_type: string; empty_delta: number; party_delta: number }[]
