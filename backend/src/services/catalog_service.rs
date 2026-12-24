@@ -22,7 +22,7 @@ use crate::{
         catalog_repo::{self as repo, NewPackaging, NewProduct, ProductFilter},
         settings_repo,
     },
-    services::margin,
+    services::{margin, packaging_price},
     state::AppState,
 };
 
@@ -253,11 +253,61 @@ pub(crate) fn check_price_by_unit(
     Ok(())
 }
 
+/// Prix de référence de l'unité de base (détail et achat), pour les règles des deux niveaux.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct BaseRef {
+    pub price_retail: Option<Decimal>,
+    pub purchase_price: Option<Decimal>,
+}
+
+fn base_ref(rows: &[Packaging]) -> AppResult<BaseRef> {
+    rows.iter()
+        .find(|p| p.is_base)
+        .map(|b| BaseRef {
+            price_retail: b.price_retail,
+            purchase_price: b.purchase_price,
+        })
+        .ok_or_else(|| AppError::Internal("unité de base absente".into()))
+}
+
+/// Un produit a au plus deux conditionnements actifs : le détail (base) et un gros.
+/// Refuse d'ajouter ou d'activer un second gros.
+fn ensure_gros_slot_free(rows: &[Packaging], except: Option<Uuid>) -> AppResult<()> {
+    let taken = rows
+        .iter()
+        .any(|p| !p.is_base && p.is_active && Some(p.id) != except);
+    if taken {
+        return Err(AppError::BadRequest(
+            "un produit n'a qu'un conditionnement gros actif : désactiver l'autre d'abord".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Gros non saisi = référence de l'unité × unités, puis contrôle gros ≥ unité (vente et achat).
+fn gros_prices(
+    base: BaseRef,
+    units: i32,
+    sale: Option<Decimal>,
+    purchase: Option<Decimal>,
+) -> AppResult<(Option<Decimal>, Option<Decimal>)> {
+    let sale = packaging_price::default_wholesale(base.price_retail, sale, units)?;
+    let purchase = packaging_price::default_wholesale(base.purchase_price, purchase, units)?;
+    if let (Some(w), Some(u)) = (sale, base.price_retail) {
+        packaging_price::check_not_below_unit("prix de vente", w, u, units)?;
+    }
+    if let (Some(w), Some(u)) = (purchase, base.purchase_price) {
+        packaging_price::check_not_below_unit("prix d'achat", w, u, units)?;
+    }
+    Ok((sale, purchase))
+}
+
 fn new_packaging<'a>(
     product_id: Uuid,
     name: &'a str,
     barcode: Option<&'a str>,
     req: &CreatePackaging,
+    base: BaseRef,
 ) -> AppResult<NewPackaging<'a>> {
     if req.units_per_package < 2 {
         return Err(AppError::BadRequest(
@@ -266,7 +316,10 @@ fn new_packaging<'a>(
     }
     let price_retail = money::validate_opt("price_retail", req.price_retail)?;
     let price_wholesale = money::validate_opt("price_wholesale", req.price_wholesale)?;
+    let purchase = money::validate_opt("purchase_price", req.purchase_price)?;
     check_price_by_unit(false, price_retail, price_wholesale)?;
+    let (price_wholesale, purchase_price) =
+        gros_prices(base, req.units_per_package, price_wholesale, purchase)?;
     Ok(NewPackaging {
         product_id,
         name,
@@ -275,6 +328,7 @@ fn new_packaging<'a>(
         barcode,
         price_retail,
         price_wholesale,
+        purchase_price,
         is_sellable: req.is_sellable.unwrap_or(true),
         is_purchasable: req.is_purchasable.unwrap_or(true),
     })
@@ -304,7 +358,13 @@ pub async fn create_product(
     let base_retail = money::validate_opt("base_unit.price_retail", req.base_unit.price_retail)?;
     let base_wholesale =
         money::validate_opt("base_unit.price_wholesale", req.base_unit.price_wholesale)?;
+    let base_purchase =
+        money::validate_opt("base_unit.purchase_price", req.base_unit.purchase_price)?;
     check_price_by_unit(true, base_retail, base_wholesale)?;
+    let base = BaseRef {
+        price_retail: base_retail,
+        purchase_price: base_purchase,
+    };
 
     // Normalise et contrôle les doublons de noms avant d'écrire (message clair plutôt qu'un 409 SQL).
     let mut seen = HashSet::from([base_name.to_lowercase()]);
@@ -343,6 +403,7 @@ pub async fn create_product(
                 barcode: base_barcode.as_deref(),
                 price_retail: base_retail,
                 price_wholesale: base_wholesale,
+                purchase_price: base_purchase,
                 is_sellable: true,
                 is_purchasable: true,
             },
@@ -350,7 +411,7 @@ pub async fn create_product(
         .await?,
     ];
     for (n, bc, pk) in &extra {
-        let np = new_packaging(product.id, n, bc.as_deref(), pk)?;
+        let np = new_packaging(product.id, n, bc.as_deref(), pk, base)?;
         packagings.push(repo::insert_packaging(&mut tx, np).await?);
     }
     packagings.sort_by_key(|p| p.units_per_package);
@@ -449,12 +510,14 @@ pub async fn add_packaging(
     auth.require_role(CATALOG_WRITERS)?;
     let name = required_text("name", &req.name, NAME_MAX)?;
     let bc = barcode(req.barcode.as_deref())?;
-    let np = new_packaging(product_id, &name, bc.as_deref(), &req)?;
 
     let mut tx = state.db.begin().await?;
     repo::find_product_for_update(&mut tx, product_id)
         .await?
         .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
+    let existing = repo::packagings_of_product_for_update(&mut tx, product_id).await?;
+    ensure_gros_slot_free(&existing, None)?;
+    let np = new_packaging(product_id, &name, bc.as_deref(), &req, base_ref(&existing)?)?;
     let pk = repo::insert_packaging(&mut tx, np).await?;
     repo::touch_product(&mut tx, product_id).await?;
     audit_repo::insert(
@@ -482,8 +545,12 @@ pub async fn update_packaging(
 ) -> AppResult<Packaging> {
     auth.require_role(CATALOG_WRITERS)?;
     let mut tx = state.db.begin().await?;
-    let old = repo::find_packaging_for_update(&mut tx, product_id, id)
-        .await?
+    // Tous les conditionnements du produit, verrouillés dans un ordre fixe (évite les interblocages).
+    let all = repo::packagings_of_product_for_update(&mut tx, product_id).await?;
+    let old = all
+        .iter()
+        .find(|p| p.id == id)
+        .cloned()
         .ok_or_else(|| AppError::NotFound("conditionnement introuvable".into()))?;
 
     let mut new = old.clone();
@@ -499,6 +566,9 @@ pub async fn update_packaging(
     if let Some(v) = req.price_wholesale {
         new.price_wholesale = money::validate_opt("price_wholesale", v)?;
     }
+    if let Some(v) = req.purchase_price {
+        new.purchase_price = money::validate_opt("purchase_price", v)?;
+    }
     if let Some(v) = req.is_sellable {
         new.is_sellable = v;
     }
@@ -511,10 +581,37 @@ pub async fn update_packaging(
                 "l'unité de base ne peut pas être désactivée (désactiver le produit)".into(),
             ));
         }
+        if v && !old.is_base && !old.is_active {
+            ensure_gros_slot_free(&all, Some(id))?;
+        }
         new.is_active = v;
     }
 
     check_price_by_unit(new.is_base, new.price_retail, new.price_wholesale)?;
+    // Règle gros ≥ unité : vérifiée contre l'unité enregistrée (gros modifié) ou contre le
+    // nouveau prix de l'unité (unité modifiée, tous les gros du produit).
+    if new.is_base {
+        let base = BaseRef {
+            price_retail: new.price_retail,
+            purchase_price: new.purchase_price,
+        };
+        for g in all.iter().filter(|p| !p.is_base) {
+            if let (Some(w), Some(u)) = (g.price_wholesale, base.price_retail) {
+                packaging_price::check_not_below_unit("prix de vente", w, u, g.units_per_package)?;
+            }
+            if let (Some(w), Some(u)) = (g.purchase_price, base.purchase_price) {
+                packaging_price::check_not_below_unit("prix d'achat", w, u, g.units_per_package)?;
+            }
+        }
+    } else {
+        let base = base_ref(&all)?;
+        if let (Some(w), Some(u)) = (new.price_wholesale, base.price_retail) {
+            packaging_price::check_not_below_unit("prix de vente", w, u, new.units_per_package)?;
+        }
+        if let (Some(w), Some(u)) = (new.purchase_price, base.purchase_price) {
+            packaging_price::check_not_below_unit("prix d'achat", w, u, new.units_per_package)?;
+        }
+    }
 
     // Prix sous le seuil de marge : Admin + motif (audité). CUMP agrégé sur tous les dépôts.
     let price_moved =

@@ -6123,6 +6123,13 @@
               "string",
               "null"
             ]
+          },
+          "purchase_price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Prix d'achat d'une unité. Optionnel."
           }
         },
         "additionalProperties": false
@@ -6757,6 +6764,13 @@
               "string",
               "null"
             ]
+          },
+          "purchase_price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Prix d'achat du colis. Optionnel : par défaut, prix d'achat unitaire × unités."
           },
           "is_sellable": {
             "type": [
@@ -9546,6 +9560,12 @@
             ]
           },
           "price_wholesale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purchase_price": {
             "type": [
               "string",
               "null"

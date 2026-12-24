@@ -82,7 +82,7 @@ pub async fn packagings_for_update(
 ) -> Result<Vec<Packaging>, sqlx::Error> {
     sqlx::query_as::<_, Packaging>(
         "SELECT id, product_id, name, units_per_package, is_base, barcode, price_retail, \
-                price_wholesale, is_sellable, is_purchasable, is_active, created_at, updated_at \
+                price_wholesale, purchase_price, is_sellable, is_purchasable, is_active, created_at, updated_at \
          FROM product_packagings WHERE product_id = $1 ORDER BY units_per_package, name \
          FOR UPDATE",
     )

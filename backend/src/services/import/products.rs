@@ -608,6 +608,8 @@ async fn write_group(
                         barcode: l.barcode.as_deref(),
                         price_retail: l.retail,
                         price_wholesale: l.wholesale,
+                        // Prix d'achat hors import catalogue : saisi dans l'écran produit.
+                        purchase_price: None,
                         is_sellable: l.sellable.unwrap_or(true),
                         is_purchasable: l.purchasable.unwrap_or(true),
                     },

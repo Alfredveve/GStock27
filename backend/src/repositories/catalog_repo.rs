@@ -257,12 +257,29 @@ pub async fn packagings_for(
 ) -> Result<Vec<Packaging>, sqlx::Error> {
     sqlx::query_as::<_, Packaging>(
         "SELECT id, product_id, name, units_per_package, is_base, barcode, price_retail, \
-                price_wholesale, is_sellable, is_purchasable, is_active, created_at, updated_at \
+                price_wholesale, purchase_price, is_sellable, is_purchasable, is_active, created_at, updated_at \
          FROM product_packagings WHERE product_id = ANY($1) \
          ORDER BY product_id, units_per_package, name",
     )
     .bind(product_ids)
     .fetch_all(db)
+    .await
+}
+
+/// Tous les conditionnements d'un produit, verrouillés (ordre : taille puis nom).
+pub async fn packagings_of_product_for_update(
+    conn: &mut PgConnection,
+    product_id: Uuid,
+) -> Result<Vec<Packaging>, sqlx::Error> {
+    sqlx::query_as::<_, Packaging>(
+        "SELECT id, product_id, name, units_per_package, is_base, barcode, price_retail, \
+                price_wholesale, purchase_price, is_sellable, is_purchasable, is_active, \
+                created_at, updated_at \
+         FROM product_packagings WHERE product_id = $1 ORDER BY units_per_package, name \
+         FOR UPDATE",
+    )
+    .bind(product_id)
+    .fetch_all(conn)
     .await
 }
 
@@ -273,7 +290,7 @@ pub async fn find_packaging_for_update(
 ) -> Result<Option<Packaging>, sqlx::Error> {
     sqlx::query_as::<_, Packaging>(
         "SELECT id, product_id, name, units_per_package, is_base, barcode, price_retail, \
-                price_wholesale, is_sellable, is_purchasable, is_active, created_at, updated_at \
+                price_wholesale, purchase_price, is_sellable, is_purchasable, is_active, created_at, updated_at \
          FROM product_packagings WHERE id = $1 AND product_id = $2 FOR UPDATE",
     )
     .bind(id)
@@ -290,6 +307,7 @@ pub struct NewPackaging<'a> {
     pub barcode: Option<&'a str>,
     pub price_retail: Option<Decimal>,
     pub price_wholesale: Option<Decimal>,
+    pub purchase_price: Option<Decimal>,
     pub is_sellable: bool,
     pub is_purchasable: bool,
 }
@@ -300,10 +318,10 @@ pub async fn insert_packaging(
 ) -> Result<Packaging, sqlx::Error> {
     sqlx::query_as::<_, Packaging>(
         "INSERT INTO product_packagings (product_id, name, units_per_package, is_base, barcode, \
-                price_retail, price_wholesale, is_sellable, is_purchasable) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+                price_retail, price_wholesale, purchase_price, is_sellable, is_purchasable) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
          RETURNING id, product_id, name, units_per_package, is_base, barcode, price_retail, \
-                   price_wholesale, is_sellable, is_purchasable, is_active, created_at, updated_at",
+                   price_wholesale, purchase_price, is_sellable, is_purchasable, is_active, created_at, updated_at",
     )
     .bind(p.product_id)
     .bind(p.name)
@@ -312,6 +330,7 @@ pub async fn insert_packaging(
     .bind(p.barcode)
     .bind(p.price_retail)
     .bind(p.price_wholesale)
+    .bind(p.purchase_price)
     .bind(p.is_sellable)
     .bind(p.is_purchasable)
     .fetch_one(conn)
@@ -324,10 +343,11 @@ pub async fn update_packaging(
 ) -> Result<Packaging, sqlx::Error> {
     sqlx::query_as::<_, Packaging>(
         "UPDATE product_packagings SET name = $2, barcode = $3, price_retail = $4, \
-                price_wholesale = $5, is_sellable = $6, is_purchasable = $7, is_active = $8 \
+                price_wholesale = $5, purchase_price = $9, is_sellable = $6, is_purchasable = $7, \
+                is_active = $8 \
          WHERE id = $1 \
          RETURNING id, product_id, name, units_per_package, is_base, barcode, price_retail, \
-                   price_wholesale, is_sellable, is_purchasable, is_active, created_at, updated_at",
+                   price_wholesale, purchase_price, is_sellable, is_purchasable, is_active, created_at, updated_at",
     )
     .bind(p.id)
     .bind(&p.name)
@@ -337,6 +357,7 @@ pub async fn update_packaging(
     .bind(p.is_sellable)
     .bind(p.is_purchasable)
     .bind(p.is_active)
+    .bind(p.purchase_price)
     .fetch_one(conn)
     .await
 }

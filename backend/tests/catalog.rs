@@ -211,6 +211,7 @@ async fn packaging_rules(db: PgPool) -> R {
             "{body} → {s}"
         );
     }
+    // Un produit a au plus un conditionnement gros actif : le casier est déjà actif, le carton est refusé.
     let (s, cart) = c
         .call(
             Method::POST,
@@ -219,7 +220,7 @@ async fn packaging_rules(db: PgPool) -> R {
             Some(json!({"name": "carton", "units_per_package": 12, "price_wholesale": "7500"})),
         )
         .await?;
-    assert_eq!(s, StatusCode::CREATED, "{cart}");
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{cart}");
 
     // Changement de prix (audité comme tel), effacement d'un prix avec null.
     let (s, k) = c
@@ -255,11 +256,7 @@ async fn packaging_rules(db: PgPool) -> R {
 
     assert_eq!(
         c.audit_actions().await?,
-        [
-            "product.create",
-            "packaging.create",
-            "packaging.price_change"
-        ]
+        ["product.create", "packaging.price_change"]
     );
     Ok(())
 }

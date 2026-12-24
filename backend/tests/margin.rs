@@ -528,13 +528,13 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
     let (_, sup) = c.user("chef", Role::Superuser).await?;
     let url = format!("/products/{}/packagings/{}", s.biere_id, s.biere_casier);
 
-    // Casier à 500 : coût de revient 12 000 : sous le seuil.
+    // Casier à 650 (≥ prix de la bouteille) : coût de revient 12 000 : sous le seuil.
     let (st, v) = c
         .call(
             Method::PATCH,
             &url,
             &s.admin,
-            Some(json!({"price_wholesale": "500"})),
+            Some(json!({"price_wholesale": "650"})),
         )
         .await?;
     assert_eq!(st, StatusCode::BAD_REQUEST, "motif manquant : {v}");
@@ -545,7 +545,7 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
             Method::PATCH,
             &url,
             &sup,
-            Some(json!({"price_wholesale": "500", "margin_reason": "promo"})),
+            Some(json!({"price_wholesale": "650", "margin_reason": "promo"})),
         )
         .await?;
     assert_eq!(
@@ -559,7 +559,7 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
             Method::PATCH,
             &url,
             &s.admin,
-            Some(json!({"price_wholesale": "500", "margin_reason": "déstockage"})),
+            Some(json!({"price_wholesale": "650", "margin_reason": "déstockage"})),
         )
         .await?;
     assert_eq!(st, StatusCode::OK, "{v}");

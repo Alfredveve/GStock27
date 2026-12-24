@@ -19,6 +19,7 @@ pub mod inventory_service;
 pub mod invoice_service;
 pub mod jwt;
 pub mod margin;
+pub mod packaging_price;
 pub mod password;
 pub mod purchase_order_service;
 pub mod purchase_service;
