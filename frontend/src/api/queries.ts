@@ -665,13 +665,14 @@ export interface ProductInput {
   category_id?: string
   kind: 'product' | 'service'
   is_alcoholic: boolean
-  base_unit: { name: string; barcode?: string; price_retail?: string; price_wholesale?: string }
+  base_unit: { name: string; barcode?: string; price_retail?: string; price_wholesale?: string; purchase_price?: string }
   packagings: {
     name: string
     units_per_package: number
     barcode?: string
     price_retail?: string
     price_wholesale?: string
+    purchase_price?: string
   }[]
 }
 

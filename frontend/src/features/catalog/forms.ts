@@ -19,6 +19,7 @@ export interface PackagingForm {
   barcode: string
   priceRetail: string
   priceWholesale: string
+  purchasePrice: string
   isSellable: boolean
   isPurchasable: boolean
   isActive: boolean
@@ -29,6 +30,7 @@ export const packagingForm = (p: Packaging): PackagingForm => ({
   barcode: p.barcode ?? '',
   priceRetail: p.price_retail ?? '',
   priceWholesale: p.price_wholesale ?? '',
+  purchasePrice: p.purchase_price ?? '',
   isSellable: p.is_sellable,
   isPurchasable: p.is_purchasable,
   isActive: p.is_active,
@@ -43,10 +45,12 @@ export function packagingPatch(orig: Packaging, f: PackagingForm): FormResult<Re
   const errors: Record<string, string> = {}
   const retail = parsePrice(f.priceRetail)
   const wholesale = parsePrice(f.priceWholesale)
+  const purchase = parsePrice(f.purchasePrice)
   if (!retail.ok) errors.priceRetail = PRICE_ERROR
   if (!wholesale.ok) errors.priceWholesale = PRICE_ERROR
+  if (!purchase.ok) errors.purchasePrice = PRICE_ERROR
   if (f.name.trim() === '') errors.name = 'Nom requis'
-  if (!retail.ok || !wholesale.ok || errors.name) return { ok: false, errors }
+  if (!retail.ok || !wholesale.ok || !purchase.ok || errors.name) return { ok: false, errors }
 
   const patch: Record<string, unknown> = {}
   if (f.name.trim() !== orig.name) patch.name = f.name.trim()
@@ -54,6 +58,7 @@ export function packagingPatch(orig: Packaging, f: PackagingForm): FormResult<Re
   if (barcode !== orig.barcode) patch.barcode = barcode
   if (!samePrice(retail.value, orig.price_retail)) patch.price_retail = retail.value
   if (!samePrice(wholesale.value, orig.price_wholesale)) patch.price_wholesale = wholesale.value
+  if (!samePrice(purchase.value, orig.purchase_price)) patch.purchase_price = purchase.value
   if (f.isSellable !== orig.is_sellable) patch.is_sellable = f.isSellable
   if (f.isPurchasable !== orig.is_purchasable) patch.is_purchasable = f.isPurchasable
   if (f.isActive !== orig.is_active) patch.is_active = f.isActive
@@ -110,6 +115,7 @@ export interface PackRow {
   units: string
   barcode: string
   priceWholesale: string
+  purchasePrice: string
 }
 
 /** Conditionnements courants du dépôt, proposés en un clic à la création (facteur modifiable avant envoi). */
@@ -122,7 +128,7 @@ export const PACKAGING_PRESETS = [
 /** Ligne de conditionnement pré-remplie (nom, facteur) ; le prix gros reste à saisir. */
 export const presetPack = (key: (typeof PACKAGING_PRESETS)[number]['key']): PackRow => {
   const p = PACKAGING_PRESETS.find((x) => x.key === key)
-  return { name: p?.label.toLowerCase() ?? '', units: p?.units ?? '', barcode: '', priceWholesale: '' }
+  return { name: p?.label.toLowerCase() ?? '', units: p?.units ?? '', barcode: '', priceWholesale: '', purchasePrice: '' }
 }
 
 export interface NewProductForm {
@@ -131,7 +137,7 @@ export interface NewProductForm {
   categoryId: string
   kind: 'product' | 'service'
   isAlcoholic: boolean
-  base: { name: string; barcode: string; priceRetail: string }
+  base: { name: string; barcode: string; priceRetail: string; purchasePrice: string }
   packs: PackRow[]
 }
 
@@ -150,6 +156,7 @@ export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
     name: f.base.name.trim(),
     barcode: f.base.barcode.trim() || undefined,
     price_retail: price('base.priceRetail', f.base.priceRetail),
+    purchase_price: price('base.purchasePrice', f.base.purchasePrice),
   }
   const names = new Set([base.name.toLowerCase()])
   const packagings = f.packs.map((r, i) => {
@@ -166,6 +173,7 @@ export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
       units_per_package: units,
       barcode: r.barcode.trim() || undefined,
       price_wholesale: price(`packs.${i}.priceWholesale`, r.priceWholesale),
+      purchase_price: price(`packs.${i}.purchasePrice`, r.purchasePrice),
     }
   })
   if (Object.keys(errors).length) return { ok: false, errors }

@@ -34,6 +34,13 @@ function PackagingFields({
       ) : (
         <Field label="Prix gros" inputMode="decimal" value={f.priceWholesale} onChange={(e) => set({ priceWholesale: e.target.value })} error={errors.priceWholesale} />
       )}
+      <Field
+        label={base ? "Prix d'achat (unité)" : "Prix d'achat (colis)"}
+        inputMode="decimal"
+        value={f.purchasePrice}
+        onChange={(e) => set({ purchasePrice: e.target.value })}
+        error={errors.purchasePrice}
+      />
       <p className="-mt-1 text-xs text-slate-500">
         {base ? 'Unité de base : prix détail uniquement.' : 'Carton, casier, pack : prix gros uniquement.'} Laisser vide : non vendu à ce tarif.
       </p>
@@ -112,6 +119,7 @@ export function AddPackagingForm({ product, onDone }: { product: Product; onDone
     barcode: '',
     priceRetail: '',
     priceWholesale: '',
+    purchasePrice: '',
     isSellable: true,
     isPurchasable: true,
     isActive: true,
@@ -130,14 +138,17 @@ export function AddPackagingForm({ product, onDone }: { product: Product; onDone
         if (!/^\d+$/.test(units.trim()) || Number(units) < 2) errs.units = 'Entier ≥ 2'
         const wholesale = parsePrice(f.priceWholesale)
         if (!wholesale.ok) errs.priceWholesale = 'Montant invalide'
+        const purchase = parsePrice(f.purchasePrice)
+        if (!purchase.ok) errs.purchasePrice = 'Montant invalide'
         setErrors(errs)
-        if (Object.keys(errs).length || !wholesale.ok) return
+        if (Object.keys(errs).length || !wholesale.ok || !purchase.ok) return
         add.mutate(
           {
             name,
             units_per_package: Number(units),
             barcode: f.barcode.trim() || undefined,
             price_wholesale: wholesale.value ?? undefined,
+            purchase_price: purchase.value ?? undefined,
             is_sellable: f.isSellable,
             is_purchasable: f.isPurchasable,
           },

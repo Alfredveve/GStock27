@@ -112,6 +112,8 @@ export interface Packaging {
   barcode: string | null
   price_retail: string | null
   price_wholesale: string | null
+  /** Prix d'achat de référence : unité (détail) ou colis (gros). NULL = non saisi. */
+  purchase_price: string | null
   is_sellable: boolean
   is_purchasable: boolean
   is_active: boolean

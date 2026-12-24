@@ -31,6 +31,7 @@ export function snapshotProducts(snap: SyncSnapshot, search: string): Product[] 
         barcode: null,
         price_retail: k.price_retail,
         price_wholesale: k.price_wholesale,
+        purchase_price: null,
         is_sellable: k.is_sellable,
         is_purchasable: true,
         is_active: true,

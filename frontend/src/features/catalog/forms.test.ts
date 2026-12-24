@@ -13,7 +13,7 @@ import {
 
 describe('presetPack', () => {
   it('pré-remplit carton 12, casier 24 et pack 10, prix gros à saisir', () => {
-    expect(presetPack('carton')).toEqual({ name: 'carton', units: '12', barcode: '', priceWholesale: '' })
+    expect(presetPack('carton')).toEqual({ name: 'carton', units: '12', barcode: '', priceWholesale: '', purchasePrice: '' })
     expect(presetPack('casier')).toMatchObject({ name: 'casier', units: '24' })
     expect(presetPack('pack')).toMatchObject({ name: 'pack', units: '10' })
   })
@@ -28,6 +28,7 @@ const pack: Packaging = {
   barcode: null,
   price_retail: null,
   price_wholesale: '13800.50',
+  purchase_price: null,
   is_sellable: true,
   is_purchasable: true,
   is_active: true,
@@ -55,6 +56,16 @@ describe('packagingPatch', () => {
       value: { price_wholesale: null, barcode: '123', is_sellable: false },
     })
   })
+  it("prix d'achat : seul le champ changé part, vide → null", () => {
+    expect(packagingPatch(pack, { ...packagingForm(pack), purchasePrice: '9 600' })).toEqual({
+      ok: true,
+      value: { purchase_price: '9600' },
+    })
+    expect(packagingPatch({ ...pack, purchase_price: '9600' }, { ...packagingForm(pack), purchasePrice: '' })).toEqual({
+      ok: true,
+      value: { purchase_price: null },
+    })
+  })
   it('refuse un prix invalide ou un nom vide', () => {
     const r = packagingPatch(pack, { ...packagingForm(pack), name: ' ', priceRetail: 'abc' })
     expect(r.ok === false && Object.keys(r.errors).sort()).toEqual(['name', 'priceRetail'])
@@ -77,16 +88,16 @@ describe('productPatch', () => {
 describe('newProductPayload', () => {
   const base: NewProductForm = {
     sku: ' BRA-65 ', name: 'Bière 65cl', categoryId: '', kind: 'product', isAlcoholic: true,
-    base: { name: 'bouteille', barcode: '', priceRetail: '650' },
-    packs: [{ name: 'casier', units: '24', barcode: '', priceWholesale: '13800' }],
+    base: { name: 'bouteille', barcode: '', priceRetail: '650', purchasePrice: '400' },
+    packs: [{ name: 'casier', units: '24', barcode: '', priceWholesale: '13800', purchasePrice: '' }],
   }
   it('construit la charge utile', () => {
     expect(newProductPayload(base)).toEqual({
       ok: true,
       value: {
         sku: 'BRA-65', name: 'Bière 65cl', category_id: undefined, kind: 'product', is_alcoholic: true,
-        base_unit: { name: 'bouteille', barcode: undefined, price_retail: '650' },
-        packagings: [{ name: 'casier', units_per_package: 24, barcode: undefined, price_wholesale: '13800' }],
+        base_unit: { name: 'bouteille', barcode: undefined, price_retail: '650', purchase_price: '400' },
+        packagings: [{ name: 'casier', units_per_package: 24, barcode: undefined, price_wholesale: '13800', purchase_price: undefined }],
       },
     })
   })

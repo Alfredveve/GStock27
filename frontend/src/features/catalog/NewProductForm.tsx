@@ -7,7 +7,7 @@ import { errorMessage } from '../../lib/api'
 import { CategorySelect, Check, Field } from './fields'
 import { PACKAGING_PRESETS, type NewProductForm as Form, type PackRow, newProductPayload, presetPack } from './forms'
 
-const emptyPack = (): PackRow => ({ name: '', units: '', barcode: '', priceWholesale: '' })
+const emptyPack = (): PackRow => ({ name: '', units: '', barcode: '', priceWholesale: '', purchasePrice: '' })
 
 export function NewProductForm({ onCreated }: { onCreated: (p: Product) => void }) {
   const create = useCreateProduct()
@@ -17,7 +17,7 @@ export function NewProductForm({ onCreated }: { onCreated: (p: Product) => void 
     categoryId: '',
     kind: 'product',
     isAlcoholic: false,
-    base: { name: '', barcode: '', priceRetail: '' },
+    base: { name: '', barcode: '', priceRetail: '', purchasePrice: '' },
     packs: [],
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -73,7 +73,8 @@ export function NewProductForm({ onCreated }: { onCreated: (p: Product) => void 
           error={errors['base.name']}
         />
         <Field label="Prix détail" inputMode="decimal" value={f.base.priceRetail} onChange={(e) => setBase({ priceRetail: e.target.value })} error={errors['base.priceRetail']} />
-        <p className="-mt-1 text-xs text-slate-500">Unité de base : prix détail uniquement.</p>
+        <Field label="Prix d'achat (unité)" inputMode="decimal" value={f.base.purchasePrice} onChange={(e) => setBase({ purchasePrice: e.target.value })} error={errors['base.purchasePrice']} />
+        <p className="-mt-1 text-xs text-slate-500">Unité de base : prix détail uniquement. Le prix d'achat sert de référence au gros (unité × unités).</p>
         {!service && <Field label="Code-barres" value={f.base.barcode} onChange={(e) => setBase({ barcode: e.target.value })} />}
       </fieldset>
 
@@ -97,6 +98,7 @@ export function NewProductForm({ onCreated }: { onCreated: (p: Product) => void 
                 <Field label={`× ${f.base.name || 'unités'}`} inputMode="numeric" value={p.units} onChange={(e) => setPack(i, { units: e.target.value })} error={errors[`packs.${i}.units`]} />
               </div>
               <Field label="Prix gros" inputMode="decimal" value={p.priceWholesale} onChange={(e) => setPack(i, { priceWholesale: e.target.value })} error={errors[`packs.${i}.priceWholesale`]} />
+              <Field label="Prix d'achat (colis)" inputMode="decimal" value={p.purchasePrice} onChange={(e) => setPack(i, { purchasePrice: e.target.value })} error={errors[`packs.${i}.purchasePrice`]} />
               <p className="-mt-1 text-xs text-slate-500">Carton, casier, pack : prix gros uniquement.</p>
               <Field label="Code-barres" value={p.barcode} onChange={(e) => setPack(i, { barcode: e.target.value })} />
             </fieldset>
