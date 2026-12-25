@@ -5,11 +5,32 @@ import { Button } from './ui'
  * Application installable : propose la nouvelle version (jamais de rechargement imposé en
  * pleine vente) et signale qu'un accès non sécurisé (HTTP hors localhost) prive du hors ligne.
  */
+const UPDATE_CHECK_MS = 30 * 60 * 1000
+
+/**
+ * Sans cette vérification, un onglet laissé ouvert (caisse) ne voit jamais la nouvelle version :
+ * le navigateur ne cherche de mise à jour qu'au chargement. On la cherche toutes les 30 min et
+ * au retour sur l'onglet. `registration` n'est présent qu'une fois le service worker enregistré.
+ */
+let updateCheckInstalled = false
+
 export function AppUpdate() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW()
+  } = useRegisterSW({
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration || updateCheckInstalled) return
+      updateCheckInstalled = true
+      const check = () => {
+        if (navigator.onLine) void registration.update()
+      }
+      window.setInterval(check, UPDATE_CHECK_MS)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') check()
+      })
+    },
+  })
   const insecure = typeof window !== 'undefined' && !window.isSecureContext
   if (!needRefresh && !insecure) return null
   return (
