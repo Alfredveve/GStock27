@@ -1181,3 +1181,23 @@ export interface DataImport {
   summary: ImportReport['summary']
   created_at: string
 }
+
+/** Notification persistée (`GET /notifications`), propre à l'utilisateur connecté. */
+export interface AppNotification {
+  id: string
+  depot_id: string | null
+  kind: 'low_stock' | 'overdue_receivable'
+  title: string
+  message: string
+  /** Chemin interne (ex. `/stock`, `/customers/{id}`), ou `null`. */
+  link: string | null
+  read_at: string | null
+  created_at: string
+}
+
+export interface NotificationPage {
+  unread_count: number
+  items: AppNotification[]
+  limit: number
+  offset: number
+}

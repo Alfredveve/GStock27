@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ActivityMovement } from '../api/types'
+import type { ActivityMovement, AppNotification } from '../api/types'
 import { NotificationBell } from './Notifications'
 
 // Données des hooks et de l'état utilisateur, réglées par test.
@@ -10,17 +10,23 @@ const data = vi.hoisted(() => ({
   users: [] as { pending_approval: boolean }[],
   resets: [] as unknown[],
   dashboard: undefined as undefined | { stock: { to_regularize: number; low_stock_count: number } },
+  persisted: { unread_count: 0, items: [] as unknown[], limit: 50, offset: 0 },
   pending: 0,
   rejected: 0,
   role: 'Admin' as 'Admin' | 'Staff',
 }))
 
+const markRead = vi.hoisted(() => vi.fn())
+const markAllRead = vi.hoisted(() => vi.fn())
+
 vi.mock('../api/queries', () => ({
   useStockActivity: () => ({ data: { items: data.activity }, isSuccess: true }),
-  // Comme les vrais hooks : désactivés (donnée absente) quand le rôle ne les concerne pas.
   useUsers: (enabled = true) => ({ data: enabled ? data.users : undefined }),
   useResetRequests: (enabled = true) => ({ data: enabled ? data.resets : undefined }),
   useDashboard: (depotId: string | null) => ({ data: depotId ? data.dashboard : undefined }),
+  useNotifications: () => ({ data: data.persisted }),
+  useMarkNotificationRead: () => ({ mutate: markRead }),
+  useMarkAllNotificationsRead: () => ({ mutate: markAllRead }),
 }))
 
 vi.mock('../features/offline/useOffline', () => ({
@@ -61,11 +67,24 @@ function movement(i: number, at: string): ActivityMovement {
   }
 }
 
-/** `n` opérations distinctes, la plus récente en premier ; minute i = 2026-12-25T10:(60-i)… */
+/** `n` opérations distinctes, la plus récente en premier. */
 function operations(n: number): ActivityMovement[] {
   return Array.from({ length: n }, (_, i) =>
     movement(i + 1, new Date(Date.UTC(2026, 11, 25, 12, 0, 0) - i * 60_000).toISOString()),
   )
+}
+
+function alert(over: Partial<AppNotification> & { id: string }): AppNotification {
+  return {
+    depot_id: 'd1',
+    kind: 'low_stock',
+    title: 'Stock faible',
+    message: '« Bière » : 2 unité(s) de base restante(s), seuil d’alerte 5.',
+    link: '/stock',
+    read_at: null,
+    created_at: new Date(Date.UTC(2026, 11, 25, 11, 0, 0)).toISOString(),
+    ...over,
+  }
 }
 
 const show = () =>
@@ -77,10 +96,13 @@ const show = () =>
 
 beforeEach(() => {
   localStorage.clear()
+  markRead.mockClear()
+  markAllRead.mockClear()
   data.activity = []
   data.users = []
   data.resets = []
   data.dashboard = undefined
+  data.persisted = { unread_count: 0, items: [], limit: 50, offset: 0 }
   data.pending = 0
   data.rejected = 0
   data.role = 'Admin'
@@ -155,5 +177,57 @@ describe('NotificationBell', () => {
     data.dashboard = { stock: { to_regularize: 2, low_stock_count: 0 } }
     show()
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
+  })
+
+  it('adds unread persisted alerts to the badge and lists them', () => {
+    data.persisted = {
+      unread_count: 2,
+      items: [
+        alert({ id: 'a1', title: 'Stock faible' }),
+        alert({ id: 'a2', kind: 'overdue_receivable', title: 'Relance client', link: '/customers/c1', read_at: '2026-12-24T08:00:00.000Z' }),
+      ],
+      limit: 50,
+      offset: 0,
+    }
+    show()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications (2 nouveautés)' }))
+    const alerts = screen.getByRole('region', { name: 'Alertes' })
+    expect(within(alerts).getByText('Stock faible')).toBeInTheDocument()
+    expect(within(alerts).getByText('Relance client')).toBeInTheDocument()
+    expect(within(alerts).getByRole('button', { name: 'Tout marquer comme lu' })).toBeInTheDocument()
+  })
+
+  it('marks an unread alert as read when it is opened', () => {
+    data.persisted = { unread_count: 1, items: [alert({ id: 'a1' })], limit: 50, offset: 0 }
+    show()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications (1 nouveauté)' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Alertes' })).getByText('Stock faible'))
+    expect(markRead).toHaveBeenCalledWith('a1')
+  })
+
+  it('does not mark an already read alert again', () => {
+    data.persisted = {
+      unread_count: 0,
+      items: [alert({ id: 'a1', read_at: '2026-12-24T08:00:00.000Z', link: null })],
+      limit: 50,
+      offset: 0,
+    }
+    show()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Alertes' })).getByText('Stock faible'))
+    expect(markRead).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Tout marquer comme lu' })).toBeNull()
+  })
+
+  it('marks all alerts as read from the section header', () => {
+    data.persisted = { unread_count: 1, items: [alert({ id: 'a1' })], limit: 50, offset: 0 }
+    show()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications (1 nouveauté)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tout marquer comme lu' }))
+    expect(markAllRead).toHaveBeenCalledTimes(1)
   })
 })

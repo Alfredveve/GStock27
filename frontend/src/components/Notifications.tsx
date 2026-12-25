@@ -3,8 +3,16 @@ import { AlertTriangle, ArrowRightLeft, Bell, ClipboardList, CloudOff, KeyRound,
 import { Popover } from 'radix-ui'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
-import { useDashboard, useResetRequests, useStockActivity, useUsers } from '../api/queries'
-import type { StockMovementType } from '../api/types'
+import {
+  useDashboard,
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useNotifications,
+  useResetRequests,
+  useStockActivity,
+  useUsers,
+} from '../api/queries'
+import type { AppNotification, StockMovementType } from '../api/types'
 import { ago, groupActivity, productsText, unseen, type Activity } from '../features/notifications/activity'
 import { useOffline } from '../features/offline/useOffline'
 import { isAdmin, isManager, useAuth } from '../stores/auth'
@@ -187,14 +195,65 @@ function ActivityRow({
   )
 }
 
+/**
+ * Notification persistée (alerte stock faible, relance client). Un clic la marque lue ; si elle a
+ * un lien, il ouvre la page et ferme le panneau.
+ */
+function PersistedRow({ n, onPick }: { n: AppNotification; onPick: () => void }) {
+  const markRead = useMarkNotificationRead()
+  const unread = n.read_at === null
+  const onClick = () => {
+    if (unread) markRead.mutate(n.id)
+  }
+  const body = (
+    <>
+      <span
+        aria-hidden
+        className={clsx('mt-1.5 size-2 shrink-0 rounded-full', unread ? 'bg-red-600' : 'bg-transparent')}
+      />
+      <span className="min-w-0 flex-1">
+        <span className={clsx('block', unread ? 'font-semibold' : 'font-medium')}>{n.title}</span>
+        <span className="block text-slate-600">{n.message}</span>
+        <span className="block text-xs text-slate-500">{ago(n.created_at)}</span>
+      </span>
+    </>
+  )
+  const cls = 'flex items-start gap-3 rounded-lg px-3 py-2.5 text-sm outline-none hover:bg-slate-50 focus-visible:bg-slate-100'
+  return (
+    <li>
+      {n.link ? (
+        <Link
+          to={n.link}
+          onClick={() => {
+            onClick()
+            onPick()
+          }}
+          className={cls}
+        >
+          {body}
+        </Link>
+      ) : (
+        <button type="button" onClick={onClick} className={clsx(cls, 'w-full text-left')}>
+          {body}
+        </button>
+      )}
+    </li>
+  )
+}
+
 /** Cloche de l'en-tête, à gauche du compte connecté : points à traiter puis activité du dépôt. */
 export function NotificationBell() {
   const notices = useNotices()
   const { activities, fresh, mark, multiDepot } = useActivity()
+  const user = useAuth((s) => s.user)
+  const persisted = useNotifications(!!user).data
+  const persistedItems = persisted?.items ?? []
+  const unread = persisted?.unread_count ?? 0
+  const markAll = useMarkAllNotificationsRead()
   const [open, setOpen] = useState(false)
   // Nouveautés figées à l'ouverture : elles restent signalées tant que le panneau est ouvert.
   const [shownNew, setShownNew] = useState<Set<string>>(new Set())
-  const count = notices.length + fresh.length
+  const count = notices.length + fresh.length + unread
   const onOpenChange = (o: boolean) => {
     if (o) {
       setShownNew(new Set(fresh.map((a) => a.key)))
@@ -245,6 +304,27 @@ export function NotificationBell() {
                         {text}
                       </Link>
                     </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {persistedItems.length > 0 && (
+              <section aria-label="Alertes">
+                <div className="flex items-center justify-between px-3 pt-2 pb-1">
+                  <p className="text-xs font-semibold text-slate-500">Alertes</p>
+                  {unread > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => markAll.mutate()}
+                      className="text-xs font-medium text-brand-700 hover:underline"
+                    >
+                      Tout marquer comme lu
+                    </button>
+                  )}
+                </div>
+                <ul>
+                  {persistedItems.slice(0, 10).map((n) => (
+                    <PersistedRow key={n.id} n={n} onPick={() => setOpen(false)} />
                   ))}
                 </ul>
               </section>

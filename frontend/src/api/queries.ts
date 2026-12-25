@@ -82,6 +82,7 @@ import type {
   SupplierLedgerEntry,
   StockView,
   UserSummary,
+  NotificationPage,
 } from './types'
 
 export const keys = {
@@ -930,6 +931,35 @@ export function useStockActivity(enabled = true) {
     queryFn: () => api.get<Page<ActivityMovement>>('/stock/activity', { limit: 100 }),
     enabled,
     refetchInterval: 30_000,
+  })
+}
+
+/**
+ * Notifications persistées de l'utilisateur (alertes stock faible, relances clients), tous dépôts.
+ * Rafraîchies toutes les 30 s ; le marquage de lecture les renvoie à jour.
+ */
+export function useNotifications(enabled = true) {
+  return useQuery({
+    queryKey: ['notifications'] as const,
+    queryFn: () => api.get<NotificationPage>('/notifications', { limit: 50 }),
+    enabled,
+    refetchInterval: 30_000,
+  })
+}
+
+export function useMarkNotificationRead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.post<void>(`/notifications/${id}/read`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+}
+
+export function useMarkAllNotificationsRead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.post<{ updated: number }>('/notifications/read-all'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   })
 }
 
