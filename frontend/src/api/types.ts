@@ -1201,3 +1201,21 @@ export interface NotificationPage {
   limit: number
   offset: number
 }
+
+/** Client en retard (`GET /receivables/overdue`) : dette non soldée au-delà de son délai de paiement. */
+export interface OverdueCustomer {
+  customer_id: string
+  code: string
+  name: string
+  balance: string
+  payment_term_days: number
+  overdue_amount: string
+  /** Jour de la dette échue la plus ancienne (AAAA-MM-JJ). */
+  oldest_overdue_date: string
+}
+
+/** Délai de paiement d'un client ; `null` = aucun suivi d'échéance. */
+export interface PaymentTerm {
+  customer_id: string
+  payment_term_days: number | null
+}

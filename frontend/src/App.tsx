@@ -16,6 +16,7 @@ import { ImportsPage } from './pages/ImportsPage'
 import { CommissionsPage } from './pages/CommissionsPage'
 import { CommissionStatementPage } from './pages/CommissionStatementPage'
 import { ExpensePage } from './pages/ExpensePage'
+import { RelancesPage } from './pages/RelancesPage'
 import { TreasuryPage } from './pages/TreasuryPage'
 import { CashPage } from './pages/CashPage'
 import { CashSessionPage } from './pages/CashSessionPage'
@@ -115,6 +116,7 @@ const router = createBrowserRouter([
           { path: 'account', element: <AccountPage /> },
           { path: 'offline/rejected', element: <RejectedSalesPage /> },
           { path: 'audit', element: <ManagerOnly><AuditPage /></ManagerOnly> },
+          { path: 'relances', element: <ManagerOnly><RelancesPage /></ManagerOnly> },
           { path: 'treasury', element: <ManagerOnly><TreasuryPage /></ManagerOnly> },
           { path: 'expenses/:id', element: <ManagerOnly><ExpensePage /></ManagerOnly> },
           { path: 'commissions', element: <ManagerOnly><CommissionsPage /></ManagerOnly> },

@@ -83,6 +83,8 @@ import type {
   StockView,
   UserSummary,
   NotificationPage,
+  OverdueCustomer,
+  PaymentTerm,
 } from './types'
 
 export const keys = {
@@ -960,6 +962,34 @@ export function useMarkAllNotificationsRead() {
   return useMutation({
     mutationFn: () => api.post<{ updated: number }>('/notifications/read-all'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+}
+
+/** Clients en retard (Admin, Superuser), du plus gros montant échu au plus petit. */
+export function useOverdueCustomers(enabled = true) {
+  return useQuery({
+    queryKey: ['receivables', 'overdue'] as const,
+    queryFn: () => api.get<Page<OverdueCustomer>>('/receivables/overdue', { limit: 200 }),
+    enabled,
+    select: (p) => p.items,
+  })
+}
+
+/** Délai de paiement d'un client (Admin, Superuser). */
+export function usePaymentTerm(customerId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['receivables', 'term', customerId] as const,
+    queryFn: () => api.get<PaymentTerm>(`/customers/${customerId}/payment-term`),
+    enabled: enabled && !!customerId,
+  })
+}
+
+export function useSetPaymentTerm(customerId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (days: number | null) =>
+      api.put<PaymentTerm>(`/customers/${customerId}/payment-term`, { payment_term_days: days }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['receivables'] }),
   })
 }
 

@@ -9,10 +9,12 @@ import { Button, Card, ErrorBox, KpiCard, Spinner } from '../components/ui'
 import { creditStatus } from '../features/customers/credit'
 import { CustomerForm } from '../features/customers/CustomerForm'
 import { PaymentForm } from '../features/customers/PaymentForm'
+import { PaymentTermCard } from '../features/customers/PaymentTermCard'
 import { isZero } from '../features/pos/totals'
 import { errorMessage } from '../lib/api'
 import { dateTime, PAYMENT_LABEL } from '../lib/format'
 import { formatInt, formatMoney } from '../lib/money'
+import { isManager, useAuth } from '../stores/auth'
 
 const ENTRY_LABEL: Record<LedgerEntry['entry_type'], string> = {
   sale_credit: 'Vente à crédit',
@@ -110,6 +112,7 @@ function Containers({ customerId }: { customerId: string }) {
 
 function CustomerView({ customer }: { customer: Customer }) {
   const [sheet, setSheet] = useState<'edit' | 'pay' | null>(null)
+  const manager = isManager(useAuth((s) => s.user))
   const s = creditStatus(customer)
   return (
     <>
@@ -158,6 +161,7 @@ function CustomerView({ customer }: { customer: Customer }) {
         </div>
       )}
 
+      {manager && <PaymentTermCard customerId={customer.id} />}
       <Containers customerId={customer.id} />
       <Card title="Historique du compte">
         <Ledger customerId={customer.id} />
