@@ -1344,15 +1344,15 @@
     "semantic_hash": ""
   },
   "frontend/src/api/queries.ts": {
-    "mtime": 1797557112.587856,
-    "seen": 1797557262.8849034,
-    "ast_hash": "20b931f99d32a48ddcd12be5a88ddcda",
+    "mtime": 1798227191.1735427,
+    "seen": 1798227274.9664338,
+    "ast_hash": "605ac43e71d290648407f6cb08cf1887",
     "semantic_hash": ""
   },
   "frontend/src/api/types.ts": {
-    "mtime": 1798202662.5714128,
-    "seen": 1798226148.3125725,
-    "ast_hash": "afb30dacd9c5d003a56f926e77395218",
+    "mtime": 1798227087.6249807,
+    "seen": 1798227274.9664338,
+    "ast_hash": "e94a25a99e4c32f506055fed32deedb9",
     "semantic_hash": ""
   },
   "frontend/src/components/AppUpdate.tsx": {
@@ -2694,9 +2694,9 @@
     "semantic_hash": ""
   },
   "frontend/CLAUDE.md": {
-    "mtime": 1797158987.7718515,
-    "seen": 1797159017.3497648,
-    "ast_hash": "838c1029df4b817673e23dd89d0abab8",
+    "mtime": 1798226246.8481226,
+    "seen": 1798227275.0617383,
+    "ast_hash": "e6512356870201c297eb84890ca5496b",
     "semantic_hash": ""
   },
   "frontend/index.html": {
@@ -2748,9 +2748,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/Notifications.tsx": {
-    "mtime": 1798225887.5076063,
-    "seen": 1798226148.3125725,
-    "ast_hash": "760da70922ec619e2e33c3bd6723b586",
+    "mtime": 1798227124.9638717,
+    "seen": 1798227274.9664338,
+    "ast_hash": "42aad89ee3fba1adf51f86e171301fe9",
     "semantic_hash": ""
   },
   "frontend/src/features/dashboard/period.test.ts": {
@@ -3048,9 +3048,9 @@
     "semantic_hash": ""
   },
   "frontend/src/components/Notifications.test.tsx": {
-    "mtime": 1798225851.4690738,
-    "seen": 1798226148.3125725,
-    "ast_hash": "8c01803ebfbc416d1685119aed832690",
+    "mtime": 1798227138.9914405,
+    "seen": 1798227274.9664338,
+    "ast_hash": "878fd321d242fc8d4e513e28fbe6e35e",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
