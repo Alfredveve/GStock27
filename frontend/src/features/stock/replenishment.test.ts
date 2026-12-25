@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { replenishmentLine } from './replenishment'
+import { expandUnits, replenishmentLine, roundedOrder } from './replenishment'
 
 // Fenêtre de 90 jours, horizon de 30 jours.
 describe('replenishmentLine', () => {
@@ -22,5 +22,42 @@ describe('replenishmentLine', () => {
   it('stock nul ou négatif : rupture, commande complète', () => {
     expect(replenishmentLine({ current_base: 0, sold_base: 90 }, 90, 30)).toEqual({ daysLeft: 0, toOrder: 30 })
     expect(replenishmentLine({ current_base: -4, sold_base: 90 }, 90, 30)).toEqual({ daysLeft: 0, toOrder: 34 })
+  })
+})
+
+describe('expandUnits / roundedOrder', () => {
+  const packagings = [
+    { name: 'carton', units_per_package: 12, is_base: false },
+    { name: 'pack', units_per_package: 6, is_base: false },
+    { name: 'cannette', units_per_package: 1, is_base: true },
+  ]
+
+  it('décompose du plus grand au plus petit, reste en unité de base', () => {
+    expect(expandUnits(37, packagings)).toEqual([
+      { name: 'carton', quantity: 3 },
+      { name: 'pack', quantity: 0 },
+      { name: 'cannette', quantity: 1 },
+    ])
+  })
+
+  it('garde le signe pour un stock négatif', () => {
+    expect(expandUnits(-13, packagings)).toEqual([
+      { name: 'carton', quantity: -1 },
+      { name: 'pack', quantity: 0 },
+      { name: 'cannette', quantity: -1 },
+    ])
+  })
+
+  it('produit sans conditionnement hors base : tout en unité de base', () => {
+    expect(expandUnits(5, [{ name: 'bouteille', units_per_package: 1, is_base: true }])).toEqual([
+      { name: 'bouteille', quantity: 5 },
+    ])
+  })
+
+  it('commande arrondie au conditionnement le plus grand', () => {
+    expect(roundedOrder(0, packagings)).toBe(0)
+    expect(roundedOrder(13, packagings)).toBe(24)
+    expect(roundedOrder(12, packagings)).toBe(12)
+    expect(roundedOrder(7, [{ name: 'bouteille', units_per_package: 1, is_base: true }])).toBe(7)
   })
 })

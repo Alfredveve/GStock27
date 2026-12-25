@@ -71,6 +71,15 @@ pub struct ReplenishmentView {
     pub sold_base: i64,
     /// Vrai si le stock ne couvre pas l'horizon : `current × window < sold × horizon`.
     pub needs_reorder: bool,
+    /// Conditionnements actifs du produit (base incluse), du plus grand au plus petit.
+    pub packagings: Vec<ReplenishmentPackaging>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReplenishmentPackaging {
+    pub name: String,
+    pub units_per_package: i64,
+    pub is_base: bool,
 }
 
 /// Activité récente de stock, tous dépôts accessibles (cloche de notifications).

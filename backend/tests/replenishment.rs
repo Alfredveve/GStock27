@@ -190,3 +190,86 @@ async fn replenishment_rejects_bad_horizon(db: PgPool) -> R {
     }
     Ok(())
 }
+
+#[sqlx::test]
+async fn replenishment_lists_packagings_largest_first(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            &admin,
+            Some(json!({"code": "D1", "name": "Central"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+
+    // « Cannette » : base cannette, pack de 6, carton de 12 ; le carton est vendu.
+    let (_, p) = c
+        .call(
+            Method::POST,
+            "/products",
+            &admin,
+            Some(json!({
+                "sku": "CAN", "name": "Cannette",
+                "base_unit": {"name": "cannette", "price_retail": "300"},
+                "packagings": [
+                    {"name": "pack", "units_per_package": 6},
+                    {"name": "carton", "units_per_package": 12}
+                ]
+            })),
+        )
+        .await?;
+    let base = p["packagings"]
+        .as_array()
+        .and_then(|a| a.iter().find(|k| k["is_base"] == true))
+        .and_then(|k| k["id"].as_str())
+        .unwrap_or_default()
+        .to_string();
+    let (st, body) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/stock/adjustments"),
+            &admin,
+            Some(json!({
+                "idempotency_key": "init-can", "reason": "init",
+                "lines": [{"packaging_id": base, "quantity": 30, "unit_cost": "100"}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let (st, sale) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/sales"),
+            &admin,
+            Some(json!({
+                "customer_id": common::WALK_IN,
+                "idempotency_key": "vente-can-01",
+                "lines": [{"packaging_id": base, "quantity": 4}],
+                "payments": [{"method": "card", "amount": "1200"}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{sale}");
+
+    let (st, rep) = c
+        .call(
+            Method::GET,
+            &format!("/depots/{depot}/stock/replenishment"),
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{rep}");
+    let names: Vec<&str> = rep["items"][0]["packagings"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|k| k["name"].as_str()).collect())
+        .unwrap_or_default();
+    assert_eq!(names, vec!["carton", "pack", "cannette"]);
+    assert_eq!(rep["items"][0]["packagings"][0]["units_per_package"], 12);
+    assert_eq!(rep["items"][0]["packagings"][2]["is_base"], true);
+    Ok(())
+}

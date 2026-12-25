@@ -13,8 +13,9 @@ use crate::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
             ActivityParams, AdjustmentRequest, DepotTotalView, MovementListParams,
-            ProductTotalView, ReplenishmentParams, ReplenishmentReport, ReplenishmentView,
-            SoldView, StockListParams, StockView, ThresholdRequest, TotalsParams,
+            ProductTotalView, ReplenishmentPackaging, ReplenishmentParams, ReplenishmentReport,
+            ReplenishmentView, SoldView, StockListParams, StockView, ThresholdRequest,
+            TotalsParams,
         },
     },
     errors::{AppError, AppResult},
@@ -25,6 +26,7 @@ use crate::{
     },
     repositories::{
         audit_repo::{self, AuditEntry},
+        catalog_repo,
         idempotency_repo::{self, Claim},
         report_repo,
         stock_repo::{self as repo, NewMovement, PackagingInfo},
@@ -602,19 +604,39 @@ pub async fn replenishment(
     let to = Utc::now();
     let from = to - chrono::Duration::days(REPLENISHMENT_WINDOW_DAYS);
     let rows = repo::replenishment_rows(&state.db, depot_id, p.product_id, from, to).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
+    let mut by_product: HashMap<Uuid, Vec<ReplenishmentPackaging>> = HashMap::new();
+    for pk in catalog_repo::packagings_for(&state.db, &ids).await? {
+        if !pk.is_active {
+            continue;
+        }
+        by_product
+            .entry(pk.product_id)
+            .or_default()
+            .push(ReplenishmentPackaging {
+                name: pk.name,
+                units_per_package: i64::from(pk.units_per_package),
+                is_base: pk.is_base,
+            });
+    }
     let window = i128::from(REPLENISHMENT_WINDOW_DAYS);
     let horizon_wide = i128::from(horizon);
     let mut items: Vec<ReplenishmentView> = rows
         .into_iter()
-        .map(|r| ReplenishmentView {
-            needs_reorder: i128::from(r.quantity_base) * window
-                < i128::from(r.sold_base) * horizon_wide,
-            product_id: r.product_id,
-            sku: r.sku,
-            name: r.name,
-            current_base: r.quantity_base,
-            min_quantity_base: r.min_quantity_base,
-            sold_base: r.sold_base,
+        .map(|r| {
+            let mut packagings = by_product.remove(&r.product_id).unwrap_or_default();
+            packagings.sort_by_key(|a| std::cmp::Reverse(a.units_per_package));
+            ReplenishmentView {
+                needs_reorder: i128::from(r.quantity_base) * window
+                    < i128::from(r.sold_base) * horizon_wide,
+                product_id: r.product_id,
+                sku: r.sku,
+                name: r.name,
+                current_base: r.quantity_base,
+                min_quantity_base: r.min_quantity_base,
+                sold_base: r.sold_base,
+                packagings,
+            }
         })
         .collect();
     items.sort_by_key(|i| !i.needs_reorder);

@@ -35,7 +35,7 @@ export function plural(name: string, n: number): string {
 }
 
 /** « 2 cartons, 1 casier et 9 bouteilles » (quantités non nulles) ; `empty` sinon. */
-export function quantityText(rows: StockBalance[], empty = 'Rupture'): string {
+export function quantityText(rows: Pick<StockBalance, 'name' | 'quantity'>[], empty = 'Rupture'): string {
   const parts = rows
     .filter((b) => b.quantity !== 0)
     .map((b) => {

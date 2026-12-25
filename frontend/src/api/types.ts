@@ -1231,6 +1231,14 @@ export interface ReplenishmentItem {
   sold_base: number
   /** Vrai si le stock ne couvre pas l'horizon. */
   needs_reorder: boolean
+  /** Conditionnements actifs, du plus grand au plus petit (base incluse). */
+  packagings: ReplenishmentPackaging[]
+}
+
+export interface ReplenishmentPackaging {
+  name: string
+  units_per_package: number
+  is_base: boolean
 }
 
 export interface ReplenishmentReport {

@@ -8,7 +8,8 @@ import { Check } from '../catalog/fields'
 import { errorMessage } from '../../lib/api'
 import { formatInt } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
-import { replenishmentLine } from './replenishment'
+import { quantityText } from './stock'
+import { expandUnits, replenishmentLine, roundedOrder } from './replenishment'
 
 const HORIZONS = [7, 14, 30, 60] as const
 
@@ -55,7 +56,7 @@ export function ReplenishmentPanel() {
       )}
       {q.data && (
         <p className="mt-3 text-xs text-slate-500">
-          Calcul sur les ventes des {q.data.window_days} derniers jours, retours déduits. Quantités en unité de base.
+          Calcul sur les ventes des {q.data.window_days} derniers jours, retours déduits. La commande est arrondie au plus grand conditionnement du produit.
         </p>
       )}
     </Card>
@@ -97,7 +98,9 @@ function Body({
           header: 'Stock',
           align: 'right',
           cell: (r) => (
-            <span className={clsx(r.current_base <= 0 && 'font-semibold text-red-700')}>{formatInt(r.current_base)}</span>
+            <span className={clsx(r.current_base <= 0 && 'font-semibold text-red-700')}>
+              {quantityText(expandUnits(r.current_base, r.packagings), 'Rupture')}
+            </span>
           ),
         },
         {
@@ -105,7 +108,7 @@ function Body({
           header: `Vendu (${windowDays} j)`,
           align: 'right',
           hideOnMobile: true,
-          cell: (r) => formatInt(r.sold_base),
+          cell: (r) => quantityText(expandUnits(r.sold_base, r.packagings), '0'),
         },
         {
           key: 'cover',
@@ -122,10 +125,15 @@ function Body({
           align: 'right',
           cell: (r) => {
             const { toOrder } = replenishmentLine(r, windowDays, horizon)
-            return toOrder > 0 ? (
-              <span className="font-semibold text-amber-700">{formatInt(toOrder)}</span>
-            ) : (
-              <span className="text-slate-500">—</span>
+            if (toOrder <= 0) return <span className="text-slate-500">—</span>
+            const rounded = roundedOrder(toOrder, r.packagings)
+            const need = quantityText(expandUnits(toOrder, r.packagings))
+            const order = quantityText(expandUnits(rounded, r.packagings))
+            return (
+              <span className="block">
+                <span className="block font-semibold text-amber-700">{order}</span>
+                {rounded !== toOrder && <span className="block text-xs text-slate-500">besoin : {need}</span>}
+              </span>
             )
           },
         },
