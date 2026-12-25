@@ -13,6 +13,7 @@ import { canSellOffline, provisionalReceipt, toOfflineSale, unqueueableReason } 
 import { enqueueSale } from '../offline/outbox'
 import { syncNow, useOffline } from '../offline/useOffline'
 import { useCart } from './cart'
+import { walkInError, walkInPayload } from './walkIn'
 import { isZero, paymentEntries, settle } from './totals'
 import { useCartSummary } from './useCartSummary'
 import { MoneyInput } from '../../components/MoneyInput'
@@ -79,6 +80,14 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
   const lossMotif = isAdmin(user) && lossBlocked ? lossReason.trim() : ''
   const due = sum.due ?? '0'
   const [rows, setRows] = useState<Row[]>([{ id: 1, method: 'cash', input: due }])
+  // Client de passage : pas de client choisi dans le panier (vente, pas devis).
+  const walkIn = cart.customer === null && cart.quote === null
+  const [walkPhone, setWalkPhone] = useState('')
+  const [walkName, setWalkName] = useState('')
+  const walkPhoneError = walkIn && walkPhone.trim() !== '' ? walkInError(walkPhone) : null
+  const walkBlocked = walkIn && walkInError(walkPhone) !== null
+  // Devis sans client : la transformation exige un client (serveur : CUSTOMER_REQUIRED).
+  const quoteWithoutCustomer = cart.quote !== null && cart.customer === null
   const nextId = Math.max(0, ...rows.map((r) => r.id)) + 1
 
   const entries = paymentEntries(rows)
@@ -102,7 +111,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
     ])
 
   const submit = () => {
-    if (!result.ok || overLimit || (lossBlocked && isAdmin(user) && !lossMotif)) return
+    if (!result.ok || overLimit || walkBlocked || quoteWithoutCustomer || (lossBlocked && isAdmin(user) && !lossMotif)) return
     const payments = entries.map((e) => ({ method: e.method, amount: e.amount ?? '0' }))
     const containers_returned = Object.entries(cart.returned).map(([container_id, quantity]) => ({
       container_id,
@@ -126,6 +135,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
         idempotency_key: cart.idempotencyKey,
         price_type: cart.priceType,
         customer_id: cart.customer?.id,
+        ...(walkIn ? { walk_in: walkInPayload(walkPhone, walkName) } : {}),
         lines: cart.lines.map((l) => ({
           packaging_id: l.packagingId,
           quantity: l.quantity,
@@ -180,7 +190,8 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
           sale: offlineSale,
           cart: cart.lines,
           sellerName: user.full_name,
-          customerName: cart.customer?.name ?? null,
+          customerName:
+            cart.customer?.name ?? (payload.walk_in ? payload.walk_in.name ?? 'Client de passage' : null),
           total: sum.total ?? '0',
           discount: sum.discount,
           deposit: sum.deposit,
@@ -288,6 +299,40 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
         </div>
       )}
 
+      {walkIn && (
+        <div className="mb-3 grid grid-cols-2 gap-2 rounded-lg border border-slate-200 p-3">
+          <p className="col-span-2 text-sm font-medium text-slate-700">Client de passage</p>
+          <label className="block text-sm">
+            <span className="mb-1 block text-slate-600">Téléphone *</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={walkPhone}
+              onChange={(e) => setWalkPhone(e.target.value)}
+              aria-label="Téléphone du client de passage"
+              aria-invalid={walkPhoneError !== null}
+              className="min-h-11 w-full rounded-lg border border-slate-300 px-3 outline-brand-500 aria-invalid:border-red-400"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-slate-600">Nom (facultatif)</span>
+            <input
+              value={walkName}
+              onChange={(e) => setWalkName(e.target.value)}
+              aria-label="Nom du client de passage"
+              className="min-h-11 w-full rounded-lg border border-slate-300 px-3 outline-brand-500"
+            />
+          </label>
+          {walkPhoneError && <p className="col-span-2 text-sm text-red-600">{walkPhoneError}</p>}
+        </div>
+      )}
+      {quoteWithoutCustomer && (
+        <p className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-800">
+          Ce devis n'a pas de client : associez-en un dans le panier avant de le transformer en vente.
+        </p>
+      )}
+
       <dl className="mb-3 space-y-1 rounded-lg bg-slate-50 p-3 text-sm">
         <div className="flex justify-between">
           <dt className="text-slate-600">Payé</dt>
@@ -346,7 +391,7 @@ function CheckoutForm({ onDone }: { onDone: (sale: SaleResponse) => void }) {
       <Button
         onClick={submit}
         loading={sale.isPending || queueing}
-        disabled={!result.ok || overLimit || (lossBlocked && isAdmin(user) && !lossMotif) || (!online && (!!cart.quote || !canSellOffline(entries.map((e) => ({ method: e.method })))))}
+        disabled={!result.ok || overLimit || walkBlocked || quoteWithoutCustomer || (lossBlocked && isAdmin(user) && !lossMotif) || (!online && (!!cart.quote || !canSellOffline(entries.map((e) => ({ method: e.method })))))}
         className="mt-2 min-h-12 w-full text-base"
       >
         Valider la vente

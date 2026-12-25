@@ -44,6 +44,9 @@ pub struct OfflineSale {
     pub price_type: PriceType,
     #[serde(default)]
     pub customer_id: Option<Uuid>,
+    /// Client de passage (hors ligne) : même règle que `POST /sales`.
+    #[serde(default)]
+    pub walk_in: Option<crate::dto::sale::WalkInCustomer>,
     pub lines: Vec<OfflineSaleLine>,
     pub payments: Vec<CreatePayment>,
     #[serde(default)]

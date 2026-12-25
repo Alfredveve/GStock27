@@ -129,7 +129,9 @@ pub async fn create(
     let sale = sale_repo::find(&mut tx, sale_id)
         .await?
         .ok_or_else(not_found)?;
-    if req.refund_method == RefundMethod::Credit && sale.customer_id.is_none() {
+    // Passage : pas de compte, donc pas de remboursement à crédit.
+    let account_customer = sale.customer_id.filter(|_| !sale.walk_in);
+    if req.refund_method == RefundMethod::Credit && account_customer.is_none() {
         return Err(AppError::BadRequest(
             "remboursement au compte : la vente n'a pas de client".into(),
         ));
@@ -290,7 +292,7 @@ pub async fn create(
 
     // Remboursement : client → caisse (ordre des verrous).
     if refund_total > Decimal::ZERO {
-        match (req.refund_method, sale.customer_id) {
+        match (req.refund_method, account_customer) {
             (RefundMethod::Credit, Some(customer_id)) => {
                 customer_service::credit_sale_return(
                     &mut tx,

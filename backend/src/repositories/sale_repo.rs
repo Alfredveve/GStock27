@@ -82,13 +82,15 @@ pub struct NewSale<'a> {
     pub customer_id: Option<Uuid>,
     /// Consigne facturée (hors total) : paid_total = total + deposit_total + change_due.
     pub deposit_total: Decimal,
+    /// Client de passage (fiche par téléphone).
+    pub walk_in: bool,
 }
 
 pub async fn insert_sale(conn: &mut PgConnection, s: NewSale<'_>) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO sales (depot_id, number, seller_id, price_type, subtotal, discount_total, \
-                total, paid_total, change_due, stock_operation_id, notes, customer_id, deposit_total) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
+                total, paid_total, change_due, stock_operation_id, notes, customer_id, deposit_total, walk_in) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id",
     )
     .bind(s.depot_id)
     .bind(s.number)
@@ -103,6 +105,7 @@ pub async fn insert_sale(conn: &mut PgConnection, s: NewSale<'_>) -> Result<Uuid
     .bind(s.notes)
     .bind(s.customer_id)
     .bind(s.deposit_total)
+    .bind(s.walk_in)
     .fetch_one(conn)
     .await
 }
@@ -262,7 +265,7 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sale>, sql
     sqlx::query_as::<_, Sale>(
         "SELECT id, depot_id, number, seller_id, price_type, status, subtotal, discount_total, total, \
                 paid_total, change_due, cost_total, stock_operation_id, notes, created_at, updated_at, \
-                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id, deposit_total, \
+                cancelled_at, cancelled_by, cancel_reason, cash_session_id, customer_id, walk_in, deposit_total, \
                 is_offline, offline_ref, client_created_at \
          FROM sales WHERE id = $1",
     )
@@ -346,7 +349,7 @@ pub async fn list(db: &PgPool, f: SaleFilter) -> Result<Vec<SaleSummary>, sqlx::
     sqlx::query_as::<_, SaleSummary>(
         "SELECT s.id, s.number, s.status, s.created_at, s.seller_id, u.full_name AS seller_name, \
                 s.customer_id, c.name AS customer_name, s.subtotal, s.discount_total, s.total, \
-                s.deposit_total, s.paid_total, s.change_due, s.cancelled_at, s.offline_ref \
+                s.deposit_total, s.paid_total, s.change_due, s.cancelled_at, s.offline_ref, s.walk_in \
          FROM sales s \
          JOIN users u ON u.id = s.seller_id \
          LEFT JOIN customers c ON c.id = s.customer_id \

@@ -7050,6 +7050,17 @@
             "format": "uuid",
             "description": "Client (obligatoire pour un paiement `credit`)."
           },
+          "walk_in": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WalkInCustomer",
+                "description": "Client de passage, sans compte : téléphone obligatoire (fiche créée ou retrouvée par numéro).\nExclusif de `customer_id` ; obligatoire si celui-ci est absent."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -7987,6 +7998,17 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "walk_in": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WalkInCustomer",
+                "description": "Client de passage (hors ligne) : même règle que `POST /sales`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "lines": {
             "type": "array",
@@ -9702,6 +9724,26 @@
               "format": "uuid"
             },
             "description": "Remplace entièrement la liste des dépôts autorisés."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WalkInCustomer": {
+        "type": "object",
+        "description": "Identité d'un client de passage. Le téléphone identifie la fiche (chiffres uniquement).",
+        "required": [
+          "phone"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nom facultatif, utilisé seulement à la création de la fiche."
           }
         },
         "additionalProperties": false

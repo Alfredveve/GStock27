@@ -150,7 +150,11 @@ export function SalesPage() {
               ),
             },
             { key: 'date', header: 'Date', cell: (s) => <span className="whitespace-nowrap">{dateTime(s.created_at)}</span> },
-            { key: 'customer', header: 'Client', cell: (s) => s.customer_name ?? 'Client anonyme' },
+            {
+              key: 'customer',
+              header: 'Client',
+              cell: (s) => (s.customer_name ? (s.walk_in ? `${s.customer_name} (passage)` : s.customer_name) : 'Client anonyme'),
+            },
             { key: 'seller', header: 'Vendeur', hideOnMobile: true, cell: (s) => s.seller_name },
             {
               key: 'status',

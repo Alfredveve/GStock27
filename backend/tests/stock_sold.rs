@@ -10,6 +10,7 @@ use sqlx::PgPool;
 #[sqlx::test]
 async fn list_reports_sold_net_of_returns(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, d) = c
         .call(
@@ -54,7 +55,7 @@ async fn list_reports_sold_net_of_returns(db: PgPool) -> R {
             Method::POST,
             &format!("/depots/{depot}/sales"),
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": "vente-0001",
                 "lines": [{"packaging_id": pk, "quantity": 3}],
                 "payments": [{"method": "card", "amount": "1950"}]
@@ -94,6 +95,7 @@ async fn list_reports_sold_net_of_returns(db: PgPool) -> R {
 #[sqlx::test]
 async fn list_sorts_by_last_update(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, d) = c
         .call(

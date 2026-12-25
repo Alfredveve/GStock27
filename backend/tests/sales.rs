@@ -90,12 +90,13 @@ async fn open_cash(c: &Ctx, token: &str, depot: Uuid, float: &str) -> R<Value> {
 }
 
 fn sale(key: &str, lines: Value, payments: Value) -> Value {
-    json!({"idempotency_key": key, "lines": lines, "payments": payments})
+    json!({"customer_id": common::WALK_IN, "idempotency_key": key, "lines": lines, "payments": payments})
 }
 
 #[sqlx::test]
 async fn retail_sale_with_unpack_and_change(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (seller_id, seller) = c.user("caissier", Role::Staff).await?;
     let s = shop(&c, &admin).await?;
@@ -210,6 +211,7 @@ async fn retail_sale_with_unpack_and_change(db: PgPool) -> R {
 #[sqlx::test]
 async fn wholesale_and_discount_rules(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let url = format!("/depots/{}/sales", s.depot);
@@ -220,7 +222,7 @@ async fn wholesale_and_discount_rules(db: PgPool) -> R {
             Method::POST,
             &url,
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": "vente-gros-01", "price_type": "wholesale",
                 "lines": [{"packaging_id": s.casier, "quantity": 1, "discount": "400"}],
                 "payments": [{"method": "bank_transfer", "amount": "14000"}]
@@ -281,6 +283,7 @@ async fn wholesale_and_discount_rules(db: PgPool) -> R {
 #[sqlx::test]
 async fn mixed_sale_prices_each_line_by_its_packaging(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let url = format!("/depots/{}/sales", s.depot);
@@ -291,7 +294,7 @@ async fn mixed_sale_prices_each_line_by_its_packaging(db: PgPool) -> R {
             Method::POST,
             &url,
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": "vente-mixte-01", "price_type": "mixed",
                 "lines": [
                     {"packaging_id": s.bouteille, "quantity": 2},
@@ -313,6 +316,7 @@ async fn mixed_sale_prices_each_line_by_its_packaging(db: PgPool) -> R {
 #[sqlx::test]
 async fn payment_and_stock_failures_leave_nothing(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let url = format!("/depots/{}/sales", s.depot);
@@ -387,6 +391,7 @@ async fn payment_and_stock_failures_leave_nothing(db: PgPool) -> R {
 #[sqlx::test]
 async fn idempotent_sale_and_access(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let url = format!("/depots/{}/sales", s.depot);
@@ -461,6 +466,7 @@ async fn stock_of(c: &Ctx, admin: &str, depot: Uuid) -> R<(Vec<(String, i64)>, i
 #[sqlx::test]
 async fn cancel_returns_stock_at_original_cost(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
 
@@ -571,6 +577,7 @@ async fn cancel_returns_stock_at_original_cost(db: PgPool) -> R {
 #[sqlx::test]
 async fn cancel_wholesale_keeps_packaging_and_scope(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (_, v) = c
@@ -578,7 +585,7 @@ async fn cancel_wholesale_keeps_packaging_and_scope(db: PgPool) -> R {
             Method::POST,
             &format!("/depots/{}/sales", s.depot),
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": "vente-gros-02", "price_type": "wholesale",
                 "lines": [{"packaging_id": s.casier, "quantity": 2}],
                 "payments": [{"method": "bank_transfer", "amount": "28800"}]
@@ -619,6 +626,7 @@ async fn cancel_wholesale_keeps_packaging_and_scope(db: PgPool) -> R {
 #[sqlx::test]
 async fn history_filters_and_names(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let url = format!("/depots/{}/sales", s.depot);
@@ -644,7 +652,7 @@ async fn history_filters_and_names(db: PgPool) -> R {
     let last = &items[0];
     assert!(last["number"].as_str().ok_or("n")?.ends_with("000002"));
     assert_eq!(last["seller_name"], "admin");
-    assert_eq!(last["customer_name"], Value::Null);
+    assert_eq!(last["customer_name"], "Passager");
     assert!(last.get("cost_total").is_none());
     let first_id = items[1]["id"].as_str().ok_or("id")?.to_string();
 
@@ -698,5 +706,130 @@ async fn history_filters_and_names(db: PgPool) -> R {
         .call(Method::GET, &format!("{url}?status=open"), &admin, None)
         .await?;
     assert_eq!(st, StatusCode::BAD_REQUEST);
+    Ok(())
+}
+
+/// Vente de passage : téléphone seul, sans compte.
+fn walk_in_body(key: &str, packaging: &str, phone: &str, payments: Value) -> Value {
+    json!({
+        "walk_in": {"phone": phone},
+        "idempotency_key": key,
+        "lines": [{"packaging_id": packaging, "quantity": 1}],
+        "payments": payments,
+    })
+}
+
+#[sqlx::test]
+async fn walk_in_sale_requires_phone_and_reuses_fiche(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let s = shop(&c, &admin).await?;
+    let url = format!("/depots/{}/sales", s.depot);
+    let cash = json!([{"method": "cash", "amount": "650"}]);
+
+    // Ni client, ni passage : refusé.
+    let (st, e) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(json!({
+                "idempotency_key": "walkin-none-01",
+                "lines": [{"packaging_id": s.bouteille, "quantity": 1}],
+                "payments": cash,
+            })),
+        )
+        .await?;
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("CUSTOMER_REQUIRED"))
+    );
+
+    // Téléphone absent ou invalide : refusé.
+    let (st, e) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(walk_in_body(
+                "walkin-bad-0001",
+                &s.bouteille,
+                "abc",
+                cash.clone(),
+            )),
+        )
+        .await?;
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("WALK_IN_PHONE_REQUIRED"))
+    );
+
+    // Même personne, formats de numéro différents : une seule fiche.
+    let (st, v1) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(walk_in_body(
+                "walkin-first-01",
+                &s.bouteille,
+                "+225 07 00 00 01",
+                cash.clone(),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{v1}");
+    let (st, v2) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(walk_in_body(
+                "walkin-second-01",
+                &s.bouteille,
+                "22507000001",
+                cash.clone(),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{v2}");
+    assert_eq!(v1["walk_in"], true);
+    assert_eq!(v1["customer_id"], v2["customer_id"]);
+    assert_eq!(v1["customer_name"], "Client de passage");
+
+    // Passage sans compte : pas de crédit.
+    let (st, _) = c
+        .call(
+            Method::POST,
+            &url,
+            &admin,
+            Some(walk_in_body(
+                "walkin-credit-01",
+                &s.bouteille,
+                "22507000001",
+                json!([{"method": "credit", "amount": "650"}]),
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Annulation : le grand livre du passage reste à zéro.
+    let cust = v1["customer_id"].as_str().ok_or("customer_id")?.to_string();
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &format!("/sales/{}/cancel", v1["id"].as_str().ok_or("id")?),
+            &admin,
+            Some(json!({"reason": "erreur de saisie"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (_, fiche) = c
+        .call(Method::GET, &format!("/customers/{cust}"), &admin, None)
+        .await?;
+    assert_eq!(
+        fiche["balance"].as_str().unwrap_or("x").parse::<f64>()?,
+        0.0
+    );
     Ok(())
 }

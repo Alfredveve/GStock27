@@ -22,6 +22,10 @@ pub struct CreateSale {
     /// Client (obligatoire pour un paiement `credit`).
     #[serde(default)]
     pub customer_id: Option<Uuid>,
+    /// Client de passage, sans compte : téléphone obligatoire (fiche créée ou retrouvée par numéro).
+    /// Exclusif de `customer_id` ; obligatoire si celui-ci est absent.
+    #[serde(default)]
+    pub walk_in: Option<WalkInCustomer>,
     pub lines: Vec<CreateSaleLine>,
     pub payments: Vec<CreatePayment>,
     pub notes: Option<String>,
@@ -32,6 +36,16 @@ pub struct CreateSale {
     /// Motif de dérogation à la vente à perte (Admin uniquement, audité `sale.loss_override`).
     #[serde(default)]
     pub loss_override_reason: Option<String>,
+}
+
+/// Identité d'un client de passage. Le téléphone identifie la fiche (chiffres uniquement).
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WalkInCustomer {
+    pub phone: String,
+    /// Nom facultatif, utilisé seulement à la création de la fiche.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 fn default_price_type() -> PriceType {

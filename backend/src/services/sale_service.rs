@@ -12,6 +12,7 @@ use crate::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
         sale::{
             CancelSale, CreatePayment, CreateSale, SaleListParams, SaleResponse, SaleStatusParam,
+            WalkInCustomer,
         },
     },
     errors::{AppError, AppResult},
@@ -169,6 +170,25 @@ fn delta(
     }
 }
 
+/// Client de passage : téléphone ramené aux chiffres (6 à 15), nom facultatif (200 caractères).
+fn walk_in_identity(w: &WalkInCustomer) -> AppResult<(String, Option<String>)> {
+    let valid_chars = w
+        .phone
+        .chars()
+        .all(|c| c.is_ascii_digit() || " +-.()".contains(c));
+    let digits: String = w.phone.chars().filter(|c| c.is_ascii_digit()).collect();
+    if !valid_chars || !(6..=15).contains(&digits.len()) {
+        return Err(AppError::WalkInPhoneRequired);
+    }
+    let name = w
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| n.chars().take(200).collect::<String>());
+    Ok((digits, name))
+}
+
 fn validate_payments(payments: &[CreatePayment]) -> AppResult<Vec<(PaymentMethod, Decimal)>> {
     if payments.len() > MAX_PAYMENTS {
         return Err(AppError::BadRequest(format!(
@@ -244,6 +264,16 @@ pub(crate) async fn create_inner(
         }
         discounts.push(d);
     }
+    let walk_in = match (req.customer_id, req.walk_in.as_ref()) {
+        (Some(_), Some(_)) => {
+            return Err(AppError::BadRequest(
+                "customer_id et walk_in sont exclusifs".into(),
+            ));
+        }
+        (None, None) => return Err(AppError::CustomerRequired),
+        (None, Some(w)) => Some(walk_in_identity(w)?),
+        (Some(_), None) => None,
+    };
     let payments = validate_payments(&req.payments)?;
     let credit = credit_total(&payments);
     if credit > Decimal::ZERO && req.customer_id.is_none() {
@@ -411,6 +441,13 @@ pub(crate) async fn create_inner(
         repo::depot_code(&mut tx, depot_id).await?
     );
     let operation_id = Uuid::new_v4();
+    // Client de passage : fiche par téléphone, créée si absente (ordre : stock avant ce verrou).
+    let walk_in_id = match &walk_in {
+        Some((digits, name)) => {
+            Some(customer_service::walk_in_customer(&mut tx, digits, name.as_deref()).await?)
+        }
+        None => None,
+    };
     let sale_id = repo::insert_sale(
         &mut tx,
         NewSale {
@@ -425,8 +462,9 @@ pub(crate) async fn create_inner(
             change_due,
             stock_operation_id: operation_id,
             notes: notes.as_deref(),
-            customer_id: req.customer_id,
+            customer_id: req.customer_id.or(walk_in_id),
             deposit_total,
+            walk_in: walk_in.is_some(),
         },
     )
     .await?;
@@ -786,7 +824,9 @@ pub async fn cancel(
         .filter(|p| p.method == PaymentMethod::Credit.as_str())
         .map(|p| p.amount)
         .sum::<Decimal>();
-    if let Some(customer_id) = before.sale.customer_id
+    // Passage : pas de grand livre ni de solde de vides (comme une vente sans compte).
+    let account_customer = before.sale.customer_id.filter(|_| !before.sale.walk_in);
+    if let Some(customer_id) = account_customer
         && credit > Decimal::ZERO
     {
         customer_service::reverse_sale(
@@ -812,7 +852,7 @@ pub async fn cancel(
                 container_id: c.container_id,
                 kind: ContainerMovementType::SaleCancel,
                 empty_delta: -c.quantity_returned,
-                party_delta: if before.sale.customer_id.is_some() {
+                party_delta: if account_customer.is_some() {
                     c.quantity_returned - c.quantity_out
                 } else {
                     0
@@ -825,7 +865,7 @@ pub async fn cancel(
             &ApplyCtx {
                 operation_id: ctx.operation_id,
                 depot_id,
-                party: before.sale.customer_id.map_or(Party::None, Party::Customer),
+                party: account_customer.map_or(Party::None, Party::Customer),
                 reference_type: Some("sale"),
                 reference_id: Some(&sale_ref),
                 user_id: auth.id(),

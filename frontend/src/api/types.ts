@@ -302,6 +302,8 @@ export interface SaleSummary {
   seller_name: string
   customer_id: string | null
   customer_name: string | null
+  /** Client de passage (fiche par téléphone). */
+  walk_in: boolean
   subtotal: string
   discount_total: string
   total: string
@@ -469,11 +471,19 @@ export interface CreateSale {
   idempotency_key: string
   price_type: PriceType
   customer_id?: string
+  /** Client de passage (sans compte) : téléphone obligatoire. Exclusif de `customer_id`. */
+  walk_in?: WalkIn
   lines: { packaging_id: string; quantity: number; discount?: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
   /** Motif de dérogation à la vente à perte (Admin). */
   loss_override_reason?: string
+}
+
+export interface WalkIn {
+  /** Chiffres seuls (6 à 15). */
+  phone: string
+  name?: string
 }
 
 /** Avertissement de marge renvoyé par le serveur (sans blocage). */
@@ -910,6 +920,7 @@ export interface ExpenseSummary {
 export interface OfflineSale {
   price_type: PriceType
   customer_id?: string
+  walk_in?: WalkIn
   lines: { packaging_id: string; quantity: number; discount?: string; unit_price: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]

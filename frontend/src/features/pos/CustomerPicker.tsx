@@ -6,7 +6,11 @@ import { Spinner } from '../../components/ui'
 import { formatMoney } from '../../lib/money'
 import { useCart } from './cart'
 
-export function CustomerPicker() {
+/**
+ * Client de la vente. Sans client choisi, la vente part comme client de passage (téléphone saisi
+ * à l'encaissement). `quote` : un devis ne se transforme qu'avec un client.
+ */
+export function CustomerPicker({ quote = false }: { quote?: boolean }) {
   const customer = useCart((s) => s.customer)
   const setCustomer = useCart((s) => s.setCustomer)
   const [open, setOpen] = useState(false)
@@ -39,7 +43,7 @@ export function CustomerPicker() {
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger className="inline-flex min-h-10 w-full items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600 hover:bg-slate-50">
         <UserRound className="size-4" aria-hidden />
-        Client anonyme — associer un client
+        {quote ? 'Client obligatoire pour ce devis' : 'Choisir un client (sinon client de passage)'}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -84,7 +88,9 @@ export function CustomerPicker() {
                 </li>
               ))}
               {list.data?.length === 0 && (
-                <li className="px-3 py-2 text-sm text-slate-500">Aucun client.</li>
+                <li className="px-3 py-2 text-sm text-slate-500">
+                  Aucun client. Créez-le dans la page Clients (nom et téléphone obligatoires).
+                </li>
               )}
             </ul>
           )}

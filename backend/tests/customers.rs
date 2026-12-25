@@ -66,6 +66,7 @@ async fn balance(c: &Ctx, token: &str, id: Uuid) -> R<String> {
 #[sqlx::test]
 async fn customer_crud_and_rights(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, staff) = c.user("caissier", Role::Staff).await?;
 
@@ -75,7 +76,7 @@ async fn customer_crud_and_rights(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &staff,
-            Some(json!({"code": "C1", "name": "Bar X", "credit_limit": "1000"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar X", "credit_limit": "1000"})),
         )
         .await?;
     assert_eq!(st, StatusCode::FORBIDDEN);
@@ -102,7 +103,7 @@ async fn customer_crud_and_rights(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &staff,
-            Some(json!({"code": "c1", "name": "Doublon"})),
+            Some(json!({"phone": "0600000000", "code": "c1", "name": "Doublon"})),
         )
         .await?;
     assert_eq!(
@@ -173,6 +174,7 @@ async fn customer_crud_and_rights(db: PgPool) -> R {
 #[sqlx::test]
 async fn credit_sale_payment_and_cancel(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, pk) = setup(&c, &admin).await?;
     let (seller_id, seller) = c.user("caissier", Role::Staff).await?;
@@ -188,13 +190,13 @@ async fn credit_sale_payment_and_cancel(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar X", "credit_limit": "2000"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar X", "credit_limit": "2000"})),
         )
         .await?;
     let cid = id_of(&cu)?;
 
     // Crédit sans client → 400 ; plafond 2000 : 4 bouteilles (2600) à crédit → refusé.
-    let (st, _) = sell(&c, &seller, depot, json!({"idempotency_key": "vente-cr-0000",
+    let (st, _) = sell(&c, &seller, depot, json!({"customer_id": common::WALK_IN, "idempotency_key": "vente-cr-0000",
         "lines": [{"packaging_id": pk, "quantity": 1}], "payments": [{"method": "credit", "amount": "650"}]})).await?;
     assert_eq!(st, StatusCode::BAD_REQUEST);
     let (st, e) = sell(

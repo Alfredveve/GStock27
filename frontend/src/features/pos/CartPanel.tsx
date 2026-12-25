@@ -83,6 +83,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
   const canCheckout =
     lines.length > 0 &&
     sum.total !== null &&
+    // Vente : client optionnel (sinon passage, saisi à l'encaissement) ; devis : client requis à la transformation (CheckoutDialog).
     (isQuote ? !frozen : !sum.returnedInvalid && !sum.containersLoading)
 
   return (
@@ -129,7 +130,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
         )}
       </div>
 
-      <CustomerPicker />
+      <CustomerPicker quote={isQuote} />
 
       <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {lines.length === 0 && (
@@ -208,8 +209,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
           </ul>
           {sum.returnedInvalid && (
             <p className="mt-2 text-xs text-red-600">
-              Client anonyme : pas plus de vides rendus que d'emballages vendus. Associez un client
-              ou utilisez le remboursement de consigne.
+              Pas plus de vides rendus que d'emballages vendus.
             </p>
           )}
         </section>

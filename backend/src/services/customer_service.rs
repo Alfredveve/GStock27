@@ -66,6 +66,12 @@ pub async fn lock_for_sale(conn: &mut PgConnection, id: Uuid) -> AppResult<Custo
     if !c.is_active {
         return Err(AppError::BadRequest(format!("client inactif : {}", c.name)));
     }
+    if c.phone.as_deref().is_none_or(|p| p.trim().is_empty()) {
+        return Err(AppError::CustomerPhoneRequired(format!(
+            "téléphone obligatoire pour le client {} : complétez sa fiche avant la vente",
+            c.name
+        )));
+    }
     Ok(c)
 }
 
@@ -197,10 +203,43 @@ fn customer_code(value: &str) -> AppResult<String> {
     Ok(code)
 }
 
+/// Client de passage : fiche retrouvée par téléphone (chiffres) ou créée sans crédit.
+/// Verrou par numéro, puis ordre stock → client respecté par l'appelant.
+pub async fn walk_in_customer(
+    conn: &mut PgConnection,
+    digits: &str,
+    name: Option<&str>,
+) -> AppResult<Uuid> {
+    repo::lock_phone(conn, digits).await?;
+    if let Some((id, active)) = repo::find_by_phone(conn, digits).await? {
+        if !active {
+            return Err(AppError::BadRequest(
+                "client inactif : réactivez sa fiche avant la vente".into(),
+            ));
+        }
+        return Ok(id);
+    }
+    let code = format!("PASS-{digits}");
+    let c = repo::insert(
+        conn,
+        NewCustomer {
+            code: &code,
+            name: name.unwrap_or("Client de passage"),
+            phone: Some(digits),
+            address: None,
+            credit_limit: Decimal::ZERO,
+        },
+    )
+    .await?;
+    Ok(c.id)
+}
+
 pub async fn create(state: &AppState, auth: &AuthUser, req: CreateCustomer) -> AppResult<Customer> {
     let code = customer_code(&req.code)?;
     let name = required_text("name", &req.name, 200)?;
-    let phone = optional_text("phone", req.phone.as_deref(), 30)?;
+    let phone = optional_text("phone", req.phone.as_deref(), 30)?.ok_or_else(|| {
+        AppError::CustomerPhoneRequired("téléphone obligatoire pour tout client".into())
+    })?;
     let address = optional_text("address", req.address.as_deref(), 500)?;
     let credit_limit =
         money::validate_opt("credit_limit", req.credit_limit)?.unwrap_or(Decimal::ZERO);
@@ -214,7 +253,7 @@ pub async fn create(state: &AppState, auth: &AuthUser, req: CreateCustomer) -> A
         NewCustomer {
             code: &code,
             name: &name,
-            phone: phone.as_deref(),
+            phone: Some(phone.as_str()),
             address: address.as_deref(),
             credit_limit,
         },
@@ -313,7 +352,11 @@ pub async fn update(
         c.name = required_text("name", name, 200)?;
     }
     if let Some(phone) = &req.phone {
-        c.phone = optional_text("phone", Some(phone), 30)?;
+        c.phone = Some(optional_text("phone", Some(phone), 30)?.ok_or_else(|| {
+            AppError::CustomerPhoneRequired(
+                "le téléphone d'un client ne peut pas être effacé".into(),
+            )
+        })?);
     }
     if let Some(address) = &req.address {
         c.address = optional_text("address", Some(address), 500)?;

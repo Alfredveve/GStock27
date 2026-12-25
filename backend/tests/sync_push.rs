@@ -76,7 +76,7 @@ fn op(id: Uuid, offline_ref: &str, lines: Value, payments: Value) -> Value {
         "kind": "sale",
         "client_created_at": "2026-12-11T10:42:05Z",
         "offline_ref": offline_ref,
-        "sale": {"price_type": "retail", "lines": lines, "payments": payments}
+        "sale": {"customer_id": common::WALK_IN, "price_type": "retail", "lines": lines, "payments": payments}
     })
 }
 
@@ -111,6 +111,7 @@ async fn sale_count(c: &Ctx) -> R<i64> {
 #[sqlx::test]
 async fn push_applies_offline_sale(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (st, v) = push(
@@ -146,6 +147,7 @@ async fn push_applies_offline_sale(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_shortage_goes_negative(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (_, v) = push(
@@ -179,6 +181,7 @@ async fn push_shortage_goes_negative(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_is_idempotent(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let id = Uuid::new_v4();
@@ -195,6 +198,7 @@ async fn push_is_idempotent(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_replays_online_sale_with_same_key(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let k = Uuid::new_v4();
@@ -203,7 +207,7 @@ async fn push_replays_online_sale_with_same_key(db: PgPool) -> R {
             Method::POST,
             &format!("/depots/{}/sales", s.depot),
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": k.to_string(),
                 "lines": [{"packaging_id": s.bouteille, "quantity": 2}],
                 "payments": [{"method": "cash", "amount": "1300"}]
@@ -227,6 +231,7 @@ async fn push_replays_online_sale_with_same_key(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_rejects_credit(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (_, v) = push(
@@ -251,6 +256,7 @@ async fn push_rejects_credit(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_rejects_without_cash_session(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (_, cs) = c
@@ -288,6 +294,7 @@ async fn push_rejects_without_cash_session(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_isolates_failures_in_batch(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (_, v) = push(
@@ -320,6 +327,7 @@ async fn push_isolates_failures_in_batch(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_rejects_batch_over_50(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let ops = (0..51)
@@ -342,6 +350,7 @@ async fn push_rejects_batch_over_50(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_uses_authenticated_seller(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (seller_id, seller) = c.user("caissier", Role::Staff).await?;
     let s = shop(&c, &admin).await?;
@@ -379,6 +388,7 @@ async fn push_uses_authenticated_seller(db: PgPool) -> R {
 #[sqlx::test]
 async fn online_sale_still_refuses_shortage(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (st, v) = c
@@ -386,7 +396,7 @@ async fn online_sale_still_refuses_shortage(db: PgPool) -> R {
             Method::POST,
             &format!("/depots/{}/sales", s.depot),
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": "vente-en-ligne-01",
                 "lines": [{"packaging_id": s.bouteille, "quantity": 60}],
                 "payments": [{"method": "cash", "amount": "39000"}]
@@ -415,6 +425,7 @@ async fn reprice(c: &Ctx, admin: &str, s: &Shop) -> R {
 #[sqlx::test]
 async fn push_accepts_recent_old_price(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     reprice(&c, &admin, &s).await?;
@@ -444,6 +455,7 @@ async fn push_accepts_recent_old_price(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_rejects_unknown_price(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let lines = json!([{"packaging_id": s.bouteille, "quantity": 2, "unit_price": "100"}]);
@@ -464,6 +476,7 @@ async fn push_rejects_unknown_price(db: PgPool) -> R {
 #[sqlx::test]
 async fn push_rejects_price_older_than_36h(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     reprice(&c, &admin, &s).await?;
@@ -512,6 +525,7 @@ async fn oversell(c: &Ctx, admin: &str, s: &Shop) -> R<Value> {
 #[sqlx::test]
 async fn stock_negative_only_filter(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let uri = format!("/depots/{}/stock?negative_only=true", s.depot);
@@ -531,6 +545,7 @@ async fn stock_negative_only_filter(db: PgPool) -> R {
 #[sqlx::test]
 async fn dashboard_counts_to_regularize(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     oversell(&c, &admin, &s).await?;
@@ -550,6 +565,7 @@ async fn dashboard_counts_to_regularize(db: PgPool) -> R {
 #[sqlx::test]
 async fn sale_detail_shows_offline_fields(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let v = oversell(&c, &admin, &s).await?;
@@ -566,6 +582,7 @@ async fn sale_detail_shows_offline_fields(db: PgPool) -> R {
 #[sqlx::test]
 async fn sales_search_by_offline_ref(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     oversell(&c, &admin, &s).await?;
@@ -613,6 +630,7 @@ async fn stock_totals(c: &Ctx, s: &Shop) -> R<(i64, Decimal)> {
 #[sqlx::test]
 async fn offline_sale_cancel_after_entry(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let v = oversell(&c, &admin, &s).await?; // 60 vendues, 48 en stock : coût 30 000
@@ -635,6 +653,7 @@ async fn offline_sale_cancel_after_entry(db: PgPool) -> R {
 #[sqlx::test]
 async fn offline_sale_return_after_entry(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let v = oversell(&c, &admin, &s).await?;
@@ -672,6 +691,7 @@ async fn rejection_logs(c: &Ctx) -> R<Vec<Value>> {
 #[sqlx::test]
 async fn final_rejection_is_audited_for_managers(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let id = Uuid::new_v4();
@@ -703,6 +723,7 @@ async fn final_rejection_is_audited_for_managers(db: PgPool) -> R {
 #[sqlx::test]
 async fn retryable_rejection_is_not_audited(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let s = shop(&c, &admin).await?;
     let (_, cs) = c

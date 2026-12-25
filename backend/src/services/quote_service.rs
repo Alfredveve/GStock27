@@ -304,6 +304,10 @@ pub async fn convert(
         (Some(a), _) => Some(a),
         (None, b) => b,
     };
+    // Pas de vente sans client : un devis sans client exige un client à la conversion.
+    if customer_id.is_none() {
+        return Err(AppError::CustomerRequired);
+    }
     let price_type = match quote.quote.price_type.as_str() {
         "wholesale" => PriceType::Wholesale,
         "mixed" => PriceType::Mixed,
@@ -313,6 +317,7 @@ pub async fn convert(
         idempotency_key: req.idempotency_key,
         price_type,
         customer_id,
+        walk_in: None,
         loss_override_reason: req.loss_override_reason,
         lines: quote
             .lines

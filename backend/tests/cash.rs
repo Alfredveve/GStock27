@@ -51,7 +51,7 @@ async fn sell(
     qty: i64,
     payments: Value,
 ) -> R<(StatusCode, Value)> {
-    c.call(Method::POST, &format!("/depots/{depot}/sales"), token, Some(json!({
+    c.call(Method::POST, &format!("/depots/{depot}/sales"), token, Some(json!({"customer_id": common::WALK_IN, 
         "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": qty}], "payments": payments
     })))
     .await
@@ -64,6 +64,7 @@ fn cash(v: &Value) -> &str {
 #[sqlx::test]
 async fn session_lifecycle(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, pk) = setup(&c, &admin).await?;
     let (cashier_id, cashier) = c.user("caissier", Role::Staff).await?;
@@ -239,6 +240,7 @@ async fn session_lifecycle(db: PgPool) -> R {
 #[sqlx::test]
 async fn cancel_refunds_from_canceller_session(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, pk) = setup(&c, &admin).await?;
     let (cashier_id, cashier) = c.user("caissier", Role::Staff).await?;
@@ -357,6 +359,7 @@ async fn cancel_refunds_from_canceller_session(db: PgPool) -> R {
 #[sqlx::test]
 async fn session_visibility(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, _) = setup(&c, &admin).await?;
     let mut tokens = Vec::new();
