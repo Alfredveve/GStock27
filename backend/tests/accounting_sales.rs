@@ -280,7 +280,7 @@ async fn counter_code_is_reserved(db: PgPool) -> R {
                 Method::POST,
                 "/customers",
                 &admin,
-                Some(json!({"code": code, "name": "X"})),
+                Some(json!({"phone": "0600000000", "code": code, "name": "X"})),
             )
             .await?;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{code} : {v}");
@@ -290,7 +290,7 @@ async fn counter_code_is_reserved(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C2", "name": "X"})),
+            Some(json!({"phone": "0600000000", "code": "C2", "name": "X"})),
         )
         .await?;
     assert_eq!(s, StatusCode::CREATED, "{v}");

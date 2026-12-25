@@ -13,6 +13,7 @@ use uuid::Uuid;
 #[sqlx::test]
 async fn purchase_with_cash_and_mobile_payment(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     // Espèces en caisse pour le règlement fournisseur.
@@ -98,6 +99,7 @@ async fn purchase_with_cash_and_mobile_payment(db: PgPool) -> R {
 #[sqlx::test]
 async fn customer_payment_cash(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     sell(
@@ -141,6 +143,7 @@ async fn customer_payment_cash(db: PgPool) -> R {
 #[sqlx::test]
 async fn deposit_refund_entry(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     // Espèces en caisse : 10 sodas = 6500.
@@ -269,7 +272,7 @@ async fn sell_beer(
             &format!("/depots/{depot}/sales"),
             token,
             Some(
-                json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": qty}],
+                json!({"customer_id": common::WALK_IN, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": qty}],
                         "payments": [{"method": "cash", "amount": format!("{}", qty * 1000)}]}),
             ),
         )
@@ -358,6 +361,7 @@ async fn last_month_activity(c: &Ctx, admin_id: Uuid, admin: &str) -> R<(Uuid, U
 #[sqlx::test]
 async fn commission_payout_entry(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (admin_id, admin) = c.user("admin", Role::Admin).await?;
     let (depot, seller, month) = last_month_activity(&c, admin_id, &admin).await?;
     let (st, p) = c

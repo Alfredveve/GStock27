@@ -126,6 +126,7 @@ fn lines_of(j: &Value, source_type: &str) -> Vec<Vec<accounting_common::Row>> {
 #[sqlx::test]
 async fn cash_session_open_close(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = depot_setup(&c, &admin, 100, "50000").await?;
     let session = open_session(&c, &admin, sh.depot, "10000").await?;
@@ -175,6 +176,7 @@ async fn cash_session_open_close(db: PgPool) -> R {
 #[sqlx::test]
 async fn cash_close_shortage_and_surplus(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = depot_setup(&c, &admin, 100, "50000").await?;
     let a = open_session(&c, &admin, sh.depot, "0").await?;
@@ -239,6 +241,7 @@ async fn cash_close_shortage_and_surplus(db: PgPool) -> R {
 #[sqlx::test]
 async fn bank_transfer_and_expense(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = depot_setup(&c, &admin, 0, "50000").await?;
     let safe = safe_id(&c, &admin).await?;
@@ -291,6 +294,7 @@ async fn bank_transfer_and_expense(db: PgPool) -> R {
 #[sqlx::test]
 async fn stock_variation_per_depot(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = depot_setup(&c, &admin, 10, "50000").await?;
     open_session(&c, &admin, sh.depot, "0").await?;
@@ -331,6 +335,7 @@ async fn stock_variation_per_depot(db: PgPool) -> R {
 #[sqlx::test]
 async fn balances_match_operational_ledgers(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = depot_setup(&c, &admin, 100, "100000").await?;
     let session = open_session(&c, &admin, sh.depot, "5000").await?;

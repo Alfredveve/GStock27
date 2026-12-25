@@ -31,6 +31,7 @@ fn numbers(j: &Value) -> Vec<String> {
 #[sqlx::test]
 async fn close_numbers_and_freezes(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     sell(
@@ -152,6 +153,7 @@ async fn close_numbers_and_freezes(db: PgPool) -> R {
 #[sqlx::test]
 async fn close_rules_and_frozen_period(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let current = month(&c.db, 0).await?;
     let (s, _) = close(&c, &admin, &current).await?;
@@ -231,6 +233,7 @@ async fn close_rules_and_frozen_period(db: PgPool) -> R {
 #[sqlx::test]
 async fn mapping_change_spares_closed_period(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     let old = sell(
@@ -305,6 +308,7 @@ async fn mapping_change_spares_closed_period(db: PgPool) -> R {
 #[sqlx::test]
 async fn periods_admin_only(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, sup) = c.user("sup", Role::Superuser).await?;
     let (s, _) = c
@@ -330,6 +334,7 @@ async fn periods_admin_only(db: PgPool) -> R {
 #[sqlx::test]
 async fn close_refuses_month_before_activity(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let prev = month(&c.db, -1).await?;
     let (s, v) = close(&c, &admin, &prev).await?;
@@ -373,6 +378,7 @@ async fn close_refuses_month_before_activity(db: PgPool) -> R {
 #[sqlx::test]
 async fn frozen_order_matches_draft(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     for key in ["vente-0001", "vente-0002"] {
@@ -415,6 +421,7 @@ async fn frozen_order_matches_draft(db: PgPool) -> R {
 #[sqlx::test]
 async fn periods_flag_the_closable_month(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     sell(
@@ -479,6 +486,7 @@ async fn patch(c: &Ctx, path: &str, token: &str, body: Value) -> R<(StatusCode, 
 #[sqlx::test]
 async fn customer_code_locked_once_closed(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, staff) = c.user("vendeur", Role::Staff).await?;
     let sh = shop(&c, &admin).await?;
@@ -533,6 +541,7 @@ async fn customer_code_locked_once_closed(db: PgPool) -> R {
 #[sqlx::test]
 async fn supplier_code_locked_once_closed(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     let (s, su) = c
