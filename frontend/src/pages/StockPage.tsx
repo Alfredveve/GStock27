@@ -21,6 +21,7 @@ import { Check } from '../features/catalog/fields'
 import { AdjustForm } from '../features/stock/AdjustForm'
 import { MovementList } from '../features/stock/MovementList'
 import { ProductStock } from '../features/stock/ProductStock'
+import { ReplenishmentPanel } from '../features/stock/ReplenishmentPanel'
 import { nextSort, quantityText } from '../features/stock/stock'
 import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
@@ -217,12 +218,22 @@ const secondaryLink =
 const TABS = [
   { id: 'levels', label: 'Niveaux' },
   { id: 'movements', label: 'Mouvements' },
+  {
+    id: 'replenishment',
+    label: (
+      <>
+        <span className="sm:hidden">Réappro.</span>
+        <span className="hidden sm:inline">Réapprovisionnement</span>
+      </>
+    ),
+  },
 ] as const
 
 export function StockPage() {
   const manager = isManager(useAuth((s) => s.user))
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'movements' ? 'movements' : 'levels'
+  const requested = params.get('tab')
+  const tab = requested === 'movements' || requested === 'replenishment' ? requested : 'levels'
   const [open, setOpen] = useState<StockView | null>(null)
   const [adjusting, setAdjusting] = useState(false)
   return (
@@ -255,13 +266,13 @@ export function StockPage() {
         value={tab}
         onChange={(id) => setParams(id === 'levels' ? {} : { tab: id }, { replace: true })}
       />
-      {tab === 'levels' ? (
-        <Levels onOpen={setOpen} />
-      ) : (
+      {tab === 'levels' && <Levels onOpen={setOpen} />}
+      {tab === 'movements' && (
         <Card>
           <MovementList />
         </Card>
       )}
+      {tab === 'replenishment' && <ReplenishmentPanel />}
 
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)} title={open?.name ?? ''}>
         {open && <ProductStock productId={open.product_id} />}

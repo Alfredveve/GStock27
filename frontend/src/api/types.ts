@@ -1219,3 +1219,22 @@ export interface PaymentTerm {
   customer_id: string
   payment_term_days: number | null
 }
+
+/** Prévision de réapprovisionnement (`GET /depots/{id}/stock/replenishment`), unités de base. */
+export interface ReplenishmentItem {
+  product_id: string
+  sku: string
+  name: string
+  current_base: number
+  min_quantity_base: number | null
+  /** Quantité vendue nette sur la fenêtre. */
+  sold_base: number
+  /** Vrai si le stock ne couvre pas l'horizon. */
+  needs_reorder: boolean
+}
+
+export interface ReplenishmentReport {
+  window_days: number
+  horizon_days: number
+  items: ReplenishmentItem[]
+}

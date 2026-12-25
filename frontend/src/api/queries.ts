@@ -83,6 +83,7 @@ import type {
   StockView,
   UserSummary,
   NotificationPage,
+  ReplenishmentReport,
   OverdueCustomer,
   PaymentTerm,
 } from './types'
@@ -962,6 +963,16 @@ export function useMarkAllNotificationsRead() {
   return useMutation({
     mutationFn: () => api.post<{ updated: number }>('/notifications/read-all'),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+}
+
+/** Prévision de réapprovisionnement du dépôt (tout utilisateur du dépôt). */
+export function useReplenishment(depotId: string | null, horizonDays: number) {
+  return useQuery({
+    queryKey: ['stock', depotId, 'replenishment', horizonDays] as const,
+    queryFn: () =>
+      api.get<ReplenishmentReport>(`/depots/${depotId}/stock/replenishment`, { horizon_days: horizonDays }),
+    enabled: !!depotId,
   })
 }
 
