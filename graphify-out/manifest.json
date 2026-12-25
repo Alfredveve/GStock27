@@ -1344,15 +1344,15 @@
     "semantic_hash": ""
   },
   "frontend/src/api/queries.ts": {
-    "mtime": 1798228441.341103,
-    "seen": 1798228798.4857988,
-    "ast_hash": "606f2b049376acf3cf83b86d090f064a",
+    "mtime": 1798228890.9351606,
+    "seen": 1798229174.9573011,
+    "ast_hash": "4059a12f70ceaca90d4a0a258aa07985",
     "semantic_hash": ""
   },
   "frontend/src/api/types.ts": {
-    "mtime": 1798228433.2958572,
-    "seen": 1798228798.4857988,
-    "ast_hash": "d659e747bbd9d4ce5330fec93202b3ae",
+    "mtime": 1798228879.1340024,
+    "seen": 1798229174.9573011,
+    "ast_hash": "2a51e7e3cc5f34fb4ca76591349f5ea8",
     "semantic_hash": ""
   },
   "frontend/src/components/AppUpdate.tsx": {
@@ -2472,9 +2472,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/StockPage.tsx": {
-    "mtime": 1798227704.773154,
-    "seen": 1798228798.5806034,
-    "ast_hash": "561952f019f086488af64e150f5c803e",
+    "mtime": 1798229051.8866255,
+    "seen": 1798229175.0451374,
+    "ast_hash": "8a15c07245c3974045d84d6177bce1b0",
     "semantic_hash": ""
   },
   "frontend/src/pages/SupplierPage.tsx": {
@@ -3075,6 +3075,24 @@
     "mtime": 1798228476.1803448,
     "seen": 1798228798.5806034,
     "ast_hash": "5f861257b5cc5341f4b0a42dbcf08d1e",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/stock/ReplenishmentPanel.tsx": {
+    "mtime": 1798228905.1390598,
+    "seen": 1798229175.0221188,
+    "ast_hash": "f3e21004b39d1d6cdc6c4b0646606df2",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/stock/replenishment.test.ts": {
+    "mtime": 1798228879.24208,
+    "seen": 1798229175.0221188,
+    "ast_hash": "d4f8cbfa0bd498cabe812ebbcbb706a0",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/stock/replenishment.ts": {
+    "mtime": 1798228879.1962032,
+    "seen": 1798229175.0221188,
+    "ast_hash": "a3dcc55ef93c521baf7908c54034e286",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
