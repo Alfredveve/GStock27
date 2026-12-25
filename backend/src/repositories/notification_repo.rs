@@ -93,6 +93,12 @@ pub async fn insert_for_managers_once(
     link: &str,
     tz: &str,
 ) -> Result<u64, sqlx::Error> {
+    // Verrou par relance : plusieurs instances de l'API se sérialisent ; la seconde voit la
+    // notification déjà validée par la première (NOT EXISTS ci-dessous).
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("notif:{kind}:{link}"))
+        .execute(&mut *conn)
+        .await?;
     sqlx::query(
         "INSERT INTO notifications (recipient_id, depot_id, kind, title, message, link) \
          SELECT u.id, NULL::uuid, $1, $2, $3, $4 FROM users u \
