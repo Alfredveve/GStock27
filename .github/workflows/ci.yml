@@ -66,3 +66,34 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+
+  backend-audit:
+    name: Audit des dépendances (Cargo)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Échoue sur toute vulnérabilité connue (RustSec) dans Cargo.lock.
+      - run: cargo audit
+
+  frontend-audit:
+    name: Audit des dépendances (npm)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # Échoue dès qu'une vulnérabilité de sévérité high ou critical est connue.
+      - run: npm audit --audit-level=high

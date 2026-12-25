@@ -1,0 +1,27 @@
+# HawkScan (DAST) — interface web GStock27 (SPA React) en production : build `frontend/dist` servi par
+# l'instance de scan (backend 8082, base gstock27_scan, STATIC_DIR=frontend/dist). Ces pages portent les
+# en-têtes de production (CSP, frame-ancestors, nosniff) ; le serveur de développement Vite ne les porte pas.
+# Lancer : `npm run build` puis backend avec STATIC_DIR, puis `hawk scan stackhawk.frontend.yml`.
+# Périmètre : pages publiques + spider AJAX. Les écrans authentifiés ne sont pas couverts (jeton en
+# sessionStorage, pas de recette d'authentification SPA) ; l'API est couverte par stackhawk.yml.
+app:
+  applicationId: ${HAWK_APP_ID:ec0ba38d-1e62-46a2-9d8d-bf48d6362fe7}
+  env: ${FRONT_ENV:Frontend-Dev}
+  host: ${FRONT_HOST:http://localhost:8082}
+  excludePaths:
+    - "/api/.*"
+
+hawk:
+  spider:
+    ajax: true
+    maxDurationMinutes: 10
+
+tags:
+  - name: git_origin
+    value: alfredveve/gstock27
+  - name: _STACKHAWK_AGENT
+    value: ${HAWK_AGENT:none}
+  - name: _STACKHAWK_GIT_COMMIT_SHA
+    value: ${COMMIT_SHA:none}
+  - name: _STACKHAWK_GIT_BRANCH
+    value: ${BRANCH_NAME:none}
