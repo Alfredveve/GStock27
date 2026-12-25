@@ -2678,6 +2678,219 @@
         }
       }
     },
+    "/api/v1/depots/{depot_id}/stock/replenishment": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/depots/{depot_id}/stock/replenishment?product_id&horizon_days",
+        "operationId": "replenishment",
+        "parameters": [
+          {
+            "name": "depot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "product_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "horizon_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prévision de réapprovisionnement (ventes des 90 derniers jours)"
+          },
+          "400": {
+            "description": "Horizon hors 1 à 365 jours"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "GET /api/v1/notifications?unread_only&limit&offset — notifications de l'utilisateur connecté.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "unread_only",
+            "in": "query",
+            "description": "Uniquement les notifications non lues.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Nombre de notifications (1 à 200, défaut 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notifications et nombre de non lues"
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{customer_id}/payment-term": {
+      "put": {
+        "tags": [
+          "receivables"
+        ],
+        "summary": "PUT /api/v1/customers/{customer_id}/payment-term — délai de paiement (Admin, Superuser).",
+        "operationId": "put_payment_term",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentTermRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Délai enregistré"
+          },
+          "400": {
+            "description": "Délai hors 0 à 3650 jours"
+          },
+          "403": {
+            "description": "Réservé à l'Admin et au Superuser"
+          },
+          "404": {
+            "description": "Client introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/receivables/overdue": {
+      "get": {
+        "tags": [
+          "receivables"
+        ],
+        "summary": "GET /api/v1/receivables/overdue?limit&offset — clients en retard (Admin, Superuser).",
+        "operationId": "overdue",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clients en retard, du plus gros montant échu au plus petit"
+          },
+          "403": {
+            "description": "Réservé à l'Admin et au Superuser"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/{notification_id}/read": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "POST /api/v1/notifications/{notification_id}/read — marque lue (idempotent).",
+        "operationId": "read",
+        "parameters": [
+          {
+            "name": "notification_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Marquée lue"
+          },
+          "404": {
+            "description": "Absente ou à un autre utilisateur"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "POST /api/v1/notifications/read-all — marque toutes les notifications de l'utilisateur lues.",
+        "operationId": "read_all",
+        "responses": {
+          "200": {
+            "description": "Nombre de notifications marquées lues"
+          }
+        }
+      }
+    },
     "/api/v1/stock/totals": {
       "get": {
         "tags": [
@@ -8305,6 +8518,20 @@
           "bank_transfer",
           "credit"
         ]
+      },
+      "PaymentTermRequest": {
+        "type": "object",
+        "description": "Délai de paiement d'un client, en jours (0 à 3650). `null` = pas de suivi d'échéance.",
+        "properties": {
+          "payment_term_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
       },
       "PeriodView": {
         "type": "object",

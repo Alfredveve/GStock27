@@ -3,7 +3,9 @@ use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::stock::{ActivityMovement, BalanceRow, Movement, SoldRow, StockItemRow};
+use crate::models::stock::{
+    ActivityMovement, BalanceRow, Movement, ReplenishmentRow, SoldRow, StockItemRow,
+};
 
 /// Crée la ligne `stock_items` si besoin puis la verrouille (`FOR UPDATE`) :
 /// toutes les opérations sur (dépôt, produit) sont sérialisées par ce verrou.
@@ -277,6 +279,45 @@ pub async fn sold_for(
     )
     .bind(depot_id)
     .bind(product_ids)
+    .bind(from)
+    .bind(to)
+    .fetch_all(db)
+    .await
+}
+
+/// Produits du dépôt vendus sur `[from, to[` (ventes `completed` moins retours à leur date),
+/// en unité de base, avec leur stock courant. Ne renvoie que les produits à quantité vendue > 0.
+pub async fn replenishment_rows(
+    db: &PgPool,
+    depot_id: Uuid,
+    product_id: Option<Uuid>,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<ReplenishmentRow>, sqlx::Error> {
+    sqlx::query_as::<_, ReplenishmentRow>(
+        "WITH moves AS ( \
+           SELECT l.product_id, l.packaging_id, l.quantity AS qty \
+           FROM sale_lines l JOIN sales s ON s.id = l.sale_id \
+           WHERE s.depot_id = $1 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4 \
+           UNION ALL \
+           SELECT rl.product_id, rl.packaging_id, -rl.quantity \
+           FROM sale_return_lines rl JOIN sale_returns r ON r.id = rl.return_id \
+           WHERE r.depot_id = $1 AND r.created_at >= $3 AND r.created_at < $4 \
+         ), sold AS ( \
+           SELECT m.product_id, SUM(m.qty * k.units_per_package)::bigint AS sold_base \
+           FROM moves m JOIN product_packagings k ON k.id = m.packaging_id \
+           GROUP BY m.product_id \
+         ) \
+         SELECT si.product_id, p.sku, p.name, si.quantity_base, si.min_quantity_base, sold.sold_base \
+         FROM stock_items si \
+         JOIN products p ON p.id = si.product_id \
+         JOIN sold ON sold.product_id = si.product_id \
+         WHERE si.depot_id = $1 AND sold.sold_base > 0 \
+           AND ($2::uuid IS NULL OR si.product_id = $2) \
+         ORDER BY p.name, p.id",
+    )
+    .bind(depot_id)
+    .bind(product_id)
     .bind(from)
     .bind(to)
     .fetch_all(db)

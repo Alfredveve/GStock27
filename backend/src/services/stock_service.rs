@@ -13,7 +13,8 @@ use crate::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
             ActivityParams, AdjustmentRequest, DepotTotalView, MovementListParams,
-            ProductTotalView, SoldView, StockListParams, StockView, ThresholdRequest, TotalsParams,
+            ProductTotalView, ReplenishmentParams, ReplenishmentReport, ReplenishmentView,
+            SoldView, StockListParams, StockView, ThresholdRequest, TotalsParams,
         },
     },
     errors::{AppError, AppResult},
@@ -29,7 +30,7 @@ use crate::{
         stock_repo::{self as repo, NewMovement, PackagingInfo},
     },
     services::{
-        report_service,
+        notification_service, report_service,
         unpack::{self, Bal, PlanError},
     },
     state::AppState,
@@ -404,6 +405,14 @@ async fn remove_inner(
         .await?,
     );
     repo::set_item_totals(conn, ctx.depot_id, pk.product_id, new_q, new_v).await?;
+    // Alerte à chaque franchissement du seuil vers le bas (pas tant que le stock y reste).
+    let item = repo::item_tx(conn, ctx.depot_id, pk.product_id).await?;
+    if let Some(min) = item
+        .min_quantity_base
+        .filter(|min| q > *min && new_q <= *min)
+    {
+        notification_service::low_stock_tx(conn, ctx.depot_id, &item.name, new_q, min).await?;
+    }
     Ok(Removal {
         movements,
         shortage_base,
@@ -568,6 +577,51 @@ pub async fn list(
         items,
         limit,
         offset,
+    })
+}
+
+/// Fenêtre d'historique de la prévision de réapprovisionnement, en jours.
+pub const REPLENISHMENT_WINDOW_DAYS: i64 = 90;
+const DEFAULT_HORIZON_DAYS: i64 = 30;
+const MAX_HORIZON_DAYS: i64 = 365;
+
+/// Prévision de réapprovisionnement d'un dépôt (lecture, tout utilisateur ayant accès au dépôt).
+pub async fn replenishment(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+    p: ReplenishmentParams,
+) -> AppResult<ReplenishmentReport> {
+    auth.ensure_depot_access(state, depot_id).await?;
+    let horizon = p.horizon_days.unwrap_or(DEFAULT_HORIZON_DAYS);
+    if !(1..=MAX_HORIZON_DAYS).contains(&horizon) {
+        return Err(AppError::BadRequest(
+            "horizon_days doit être entre 1 et 365".into(),
+        ));
+    }
+    let to = Utc::now();
+    let from = to - chrono::Duration::days(REPLENISHMENT_WINDOW_DAYS);
+    let rows = repo::replenishment_rows(&state.db, depot_id, p.product_id, from, to).await?;
+    let window = i128::from(REPLENISHMENT_WINDOW_DAYS);
+    let horizon_wide = i128::from(horizon);
+    let mut items: Vec<ReplenishmentView> = rows
+        .into_iter()
+        .map(|r| ReplenishmentView {
+            needs_reorder: i128::from(r.quantity_base) * window
+                < i128::from(r.sold_base) * horizon_wide,
+            product_id: r.product_id,
+            sku: r.sku,
+            name: r.name,
+            current_base: r.quantity_base,
+            min_quantity_base: r.min_quantity_base,
+            sold_base: r.sold_base,
+        })
+        .collect();
+    items.sort_by_key(|i| !i.needs_reorder);
+    Ok(ReplenishmentReport {
+        window_days: REPLENISHMENT_WINDOW_DAYS,
+        horizon_days: horizon,
+        items,
     })
 }
 

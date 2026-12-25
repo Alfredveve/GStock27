@@ -10,7 +10,8 @@ use crate::{
         common::Page,
         stock::{
             ActivityParams, AdjustmentRequest, MovementListParams, ProductTotalView,
-            StockListParams, StockView, ThresholdRequest, TotalsParams,
+            ReplenishmentParams, ReplenishmentReport, StockListParams, StockView, ThresholdRequest,
+            TotalsParams,
         },
     },
     errors::AppResult,
@@ -33,6 +34,24 @@ pub async fn list(
     AppQuery(p): AppQuery<StockListParams>,
 ) -> AppResult<Json<Page<StockView>>> {
     svc::list(&state, &auth, depot_id, p).await.map(Json)
+}
+
+/// GET /api/v1/depots/{depot_id}/stock/replenishment?product_id&horizon_days
+#[utoipa::path(
+    get, path = "/depots/{depot_id}/stock/replenishment", tag = "stock",
+    params(("depot_id" = Uuid, Path), ReplenishmentParams),
+    responses((status = 200, description = "Prévision de réapprovisionnement (ventes des 90 derniers jours)"),
+              (status = 400, description = "Horizon hors 1 à 365 jours"))
+)]
+pub async fn replenishment(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    AppQuery(p): AppQuery<ReplenishmentParams>,
+) -> AppResult<Json<ReplenishmentReport>> {
+    svc::replenishment(&state, &auth, depot_id, p)
+        .await
+        .map(Json)
 }
 
 /// GET /api/v1/depots/{depot_id}/stock/movements?product_id&limit&offset

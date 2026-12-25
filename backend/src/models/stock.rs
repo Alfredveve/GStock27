@@ -70,6 +70,18 @@ pub struct SoldRow {
     pub quantity: i64,
 }
 
+/// Produit vendu sur la fenêtre de prévision, avec son stock courant (unité de base).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ReplenishmentRow {
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub quantity_base: i64,
+    pub min_quantity_base: Option<i64>,
+    /// Quantité vendue nette sur la fenêtre, en unité de base (ventes − retours).
+    pub sold_base: i64,
+}
+
 /// Mouvement avec son dépôt (activité multi-dépôts).
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct ActivityMovement {

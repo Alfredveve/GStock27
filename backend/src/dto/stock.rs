@@ -39,6 +39,40 @@ pub struct MovementListParams {
     pub offset: Option<i64>,
 }
 
+/// Prévision de réapprovisionnement : horizon en jours (1 à 365, défaut 30), produit optionnel.
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ReplenishmentParams {
+    pub product_id: Option<Uuid>,
+    pub horizon_days: Option<i64>,
+}
+
+/// Prévision : sommes exactes uniquement. Moyenne journalière, jours avant rupture et quantité à
+/// commander se calculent à l'affichage (`sold_base / window_days`), comme le tableau de bord.
+#[derive(Debug, Serialize)]
+pub struct ReplenishmentReport {
+    /// Fenêtre d'historique des ventes, en jours.
+    pub window_days: i64,
+    pub horizon_days: i64,
+    /// Produits vendus sur la fenêtre, triés : à commander d'abord, puis par nom.
+    pub items: Vec<ReplenishmentView>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReplenishmentView {
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    /// Stock courant, unité de base (peut être négatif : ventes hors ligne).
+    pub current_base: i64,
+    pub min_quantity_base: Option<i64>,
+    /// Quantité vendue nette sur la fenêtre, unité de base.
+    pub sold_base: i64,
+    /// Vrai si le stock ne couvre pas l'horizon : `current × window < sold × horizon`.
+    pub needs_reorder: bool,
+}
+
 /// Activité récente de stock, tous dépôts accessibles (cloche de notifications).
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(deny_unknown_fields)]

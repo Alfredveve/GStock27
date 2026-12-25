@@ -72,7 +72,7 @@ async fn static_headers(req: Request, next: Next) -> Response {
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(concat!(
             "default-src 'self'; img-src 'self' data: blob:; ",
-            "style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; ",
+            "style-src 'self'; font-src 'self' data:; connect-src 'self'; ",
             "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         )),
     );
@@ -260,6 +260,24 @@ fn api_v1() -> Router<AppState> {
         .route(
             "/depots/{depot_id}/stock/movements",
             get(handlers::stock::movements),
+        )
+        .route(
+            "/depots/{depot_id}/stock/replenishment",
+            get(handlers::stock::replenishment),
+        )
+        .route("/receivables/overdue", get(handlers::receivables::overdue))
+        .route(
+            "/customers/{customer_id}/payment-term",
+            put(handlers::receivables::put_payment_term),
+        )
+        .route("/notifications", get(handlers::notifications::list))
+        .route(
+            "/notifications/read-all",
+            post(handlers::notifications::read_all),
+        )
+        .route(
+            "/notifications/{notification_id}/read",
+            post(handlers::notifications::read),
         )
         .route("/stock/activity", get(handlers::stock::activity))
         .route("/stock/totals", get(handlers::stock::totals))
