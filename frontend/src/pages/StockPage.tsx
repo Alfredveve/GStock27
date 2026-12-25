@@ -144,6 +144,7 @@ function Levels({ onOpen }: { onOpen: (s: StockView) => void }) {
             },
             {
               key: 'updated',
+              mobileLabel: 'Dernière mise à jour',
               header: (
                 <button
                   type="button"

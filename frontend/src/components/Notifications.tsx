@@ -247,8 +247,10 @@ export function NotificationBell() {
   const { activities, fresh, mark, multiDepot } = useActivity()
   const user = useAuth((s) => s.user)
   const persisted = useNotifications(!!user).data
-  const persistedItems = persisted?.items ?? []
-  const unread = persisted?.unread_count ?? 0
+  // Les alertes de stock faible sont déjà comptées dans « À traiter » (état courant du stock) :
+  // ne restent ici que les relances clients, pour ne pas afficher deux fois la même information.
+  const persistedItems = (persisted?.items ?? []).filter((n) => n.kind !== 'low_stock')
+  const unread = persistedItems.filter((n) => n.read_at === null).length
   const markAll = useMarkAllNotificationsRead()
   const [open, setOpen] = useState(false)
   // Nouveautés figées à l'ouverture : elles restent signalées tant que le panneau est ouvert.

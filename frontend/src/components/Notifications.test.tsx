@@ -87,6 +87,17 @@ function alert(over: Partial<AppNotification> & { id: string }): AppNotification
   }
 }
 
+/** Relance client : le seul type d'alerte persistée affiché dans la cloche. */
+function relance(over: Partial<AppNotification> & { id: string }): AppNotification {
+  return alert({
+    kind: 'overdue_receivable',
+    title: 'Relance client',
+    message: '« Client » (C1) : 500 en retard ; échéance la plus ancienne le 2026-11-01.',
+    link: '/customers/c1',
+    ...over,
+  })
+}
+
 const show = () =>
   render(
     <MemoryRouter>
@@ -179,51 +190,61 @@ describe('NotificationBell', () => {
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
   })
 
-  it('adds unread persisted alerts to the badge and lists them', () => {
+  it('adds unread relances to the badge and lists them', () => {
     data.persisted = {
       unread_count: 2,
       items: [
-        alert({ id: 'a1', title: 'Stock faible' }),
-        alert({ id: 'a2', kind: 'overdue_receivable', title: 'Relance client', link: '/customers/c1', read_at: '2026-12-24T08:00:00.000Z' }),
+        relance({ id: 'a1' }),
+        relance({ id: 'a2', title: 'Relance lue', read_at: '2026-12-24T08:00:00.000Z' }),
       ],
       limit: 50,
       offset: 0,
     }
     show()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Notifications (2 nouveautés)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications (1 nouveauté)' }))
     const alerts = screen.getByRole('region', { name: 'Alertes' })
-    expect(within(alerts).getByText('Stock faible')).toBeInTheDocument()
-    expect(within(alerts).getByText('Relance client')).toBeInTheDocument()
+    expect(within(alerts).getAllByText('Relance client')).toHaveLength(1)
+    expect(within(alerts).getByText('Relance lue')).toBeInTheDocument()
     expect(within(alerts).getByRole('button', { name: 'Tout marquer comme lu' })).toBeInTheDocument()
   })
 
-  it('marks an unread alert as read when it is opened', () => {
+  it('leaves low-stock alerts to the stock point, neither listed nor counted twice', () => {
     data.persisted = { unread_count: 1, items: [alert({ id: 'a1' })], limit: 50, offset: 0 }
+    data.dashboard = { stock: { to_regularize: 0, low_stock_count: 1 } }
     show()
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications (1 nouveauté)' }))
-    fireEvent.click(within(screen.getByRole('region', { name: 'Alertes' })).getByText('Stock faible'))
+    expect(screen.queryByRole('region', { name: 'Alertes' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'À traiter' })).toHaveTextContent("1 produit sous le seuil d'alerte")
+  })
+
+  it('marks an unread alert as read when it is opened', () => {
+    data.persisted = { unread_count: 1, items: [relance({ id: 'a1' })], limit: 50, offset: 0 }
+    show()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications (1 nouveauté)' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Alertes' })).getByText('Relance client'))
     expect(markRead).toHaveBeenCalledWith('a1')
   })
 
   it('does not mark an already read alert again', () => {
     data.persisted = {
       unread_count: 0,
-      items: [alert({ id: 'a1', read_at: '2026-12-24T08:00:00.000Z', link: null })],
+      items: [relance({ id: 'a1', read_at: '2026-12-24T08:00:00.000Z', link: null })],
       limit: 50,
       offset: 0,
     }
     show()
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }))
-    fireEvent.click(within(screen.getByRole('region', { name: 'Alertes' })).getByText('Stock faible'))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Alertes' })).getByText('Relance client'))
     expect(markRead).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Tout marquer comme lu' })).toBeNull()
   })
 
   it('marks all alerts as read from the section header', () => {
-    data.persisted = { unread_count: 1, items: [alert({ id: 'a1' })], limit: 50, offset: 0 }
+    data.persisted = { unread_count: 1, items: [relance({ id: 'a1' })], limit: 50, offset: 0 }
     show()
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications (1 nouveauté)' }))

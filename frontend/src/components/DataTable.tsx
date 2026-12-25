@@ -8,6 +8,8 @@ export type Column<T> = {
   key: string
   /** Libellé de l'en-tête ; un bouton (tri) est accepté. */
   header: ReactNode
+  /** Libellé texte sur mobile, requis quand `header` contient un bouton (pas de bouton dans une carte cliquable). */
+  mobileLabel?: string
   cell: (row: T) => ReactNode
   /** `right` : nombres, quantités, montants (chiffres alignés). */
   align?: 'left' | 'right' | 'center'
@@ -166,7 +168,9 @@ export function DataTable<T>({
                 <dl className="mt-1.5 space-y-0.5 text-sm">
                   {rest.map((c) => (
                     <div key={c.key} className="flex items-baseline justify-between gap-3">
-                      <dt className="shrink-0 text-xs text-slate-500">{c.header}</dt>
+                      <dt className="shrink-0 text-xs text-slate-500">
+                        {c.mobileLabel ?? (typeof c.header === 'string' ? c.header : '')}
+                      </dt>
                       <dd className={clsx('min-w-0 text-right', c.align === 'right' && 'tabular-nums')}>{c.cell(r)}</dd>
                     </div>
                   ))}
