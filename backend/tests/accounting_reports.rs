@@ -163,7 +163,7 @@ async fn balance_totals_equal(db: PgPool) -> R {
     let rows = b["rows"].as_array().ok_or("lignes")?;
     assert!(
         rows.iter()
-            .any(|r| r["account"] == "411" && r["auxiliary"] == "COMPTOIR"),
+            .any(|r| r["account"] == "411" && r["auxiliary"] == "PASSAGER"),
         "{b}"
     );
     assert!(
@@ -327,7 +327,7 @@ async fn balance_pdf_and_xlsx(db: PgPool) -> R {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let (s, headers, body) = c
         .raw(
-            "/accounting/ledger/export?format=pdf&account=411&auxiliary=COMPTOIR",
+            "/accounting/ledger/export?format=pdf&account=411&auxiliary=PASSAGER",
             &admin,
         )
         .await?;

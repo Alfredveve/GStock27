@@ -30,14 +30,14 @@ async fn cash_sale_with_change(db: PgPool) -> R {
     assert_eq!(
         entry_lines(&j, "sale", &id),
         vec![
-            row("411", Some("COMPTOIR"), "1300", "0"),
+            row("411", Some("PASSAGER"), "1300", "0"),
             row("701", None, "0", "1300")
         ]
     );
     assert_eq!(
         entry_lines(&j, "sale_payment", &id),
         vec![
-            row("411", Some("COMPTOIR"), "0", "1300"),
+            row("411", Some("PASSAGER"), "0", "1300"),
             row("571101", None, "1300", "0")
         ]
     );
@@ -119,14 +119,14 @@ async fn cancelled_sale_reverses_at_cancel_date(db: PgPool) -> R {
     assert_eq!(
         entry_lines(&j, "sale_cancel", &id),
         vec![
-            row("411", Some("COMPTOIR"), "0", "650"),
+            row("411", Some("PASSAGER"), "0", "650"),
             row("701", None, "650", "0")
         ]
     );
     assert_eq!(
         entry_lines(&j, "sale_payment_cancel", &id),
         vec![
-            row("411", Some("COMPTOIR"), "650", "0"),
+            row("411", Some("PASSAGER"), "650", "0"),
             row("571101", None, "0", "650")
         ]
     );
