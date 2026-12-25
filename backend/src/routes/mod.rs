@@ -268,7 +268,8 @@ fn api_v1() -> Router<AppState> {
         .route("/receivables/overdue", get(handlers::receivables::overdue))
         .route(
             "/customers/{customer_id}/payment-term",
-            put(handlers::receivables::put_payment_term),
+            get(handlers::receivables::get_payment_term)
+                .put(handlers::receivables::put_payment_term),
         )
         .route("/notifications", get(handlers::notifications::list))
         .route(

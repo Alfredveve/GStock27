@@ -195,3 +195,51 @@ async fn overdue_follows_fifo_and_reminders_are_idempotent(db: PgPool) -> R {
     assert_eq!(list["items"].as_array().map(Vec::len), Some(0), "{list}");
     Ok(())
 }
+
+#[sqlx::test]
+async fn payment_term_is_readable_by_managers_only(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (_, staff) = c.user("staff", Role::Staff).await?;
+    let (_, cu) = c
+        .call(
+            Method::POST,
+            "/customers",
+            &admin,
+            Some(json!({"phone": "0600000001", "code": "C2", "name": "Café du Coin", "credit_limit": "0"})),
+        )
+        .await?;
+    let customer = id_of(&cu)?;
+    let term_url = format!("/customers/{customer}/payment-term");
+
+    // Sans délai posé : null. Staff interdit en lecture comme en écriture.
+    let (st, v) = c.call(Method::GET, &term_url, &admin, None).await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["payment_term_days"], json!(null));
+    let (st, _) = c.call(Method::GET, &term_url, &staff, None).await?;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    let (st, _) = c
+        .call(
+            Method::PUT,
+            &term_url,
+            &admin,
+            Some(json!({"payment_term_days": 15})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    let (st, v) = c.call(Method::GET, &term_url, &admin, None).await?;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v["payment_term_days"], json!(15));
+
+    let (st, _) = c
+        .call(
+            Method::GET,
+            "/customers/00000000-0000-0000-0000-000000000000/payment-term",
+            &admin,
+            None,
+        )
+        .await?;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    Ok(())
+}

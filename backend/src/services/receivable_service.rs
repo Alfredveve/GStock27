@@ -124,6 +124,24 @@ pub async fn overdue(
     })
 }
 
+/// Délai de paiement d'un client (Admin, Superuser) ; `None` = aucun suivi d'échéance.
+pub async fn payment_term(
+    state: &AppState,
+    auth: &AuthUser,
+    customer_id: Uuid,
+) -> AppResult<PaymentTermView> {
+    auth.require_role(MANAGERS)?;
+    let mut conn = state.db.acquire().await?;
+    if customer_repo::find(&mut conn, customer_id).await?.is_none() {
+        return Err(AppError::NotFound("client introuvable".into()));
+    }
+    let days = repo::current_term(&mut conn, customer_id).await?;
+    Ok(PaymentTermView {
+        customer_id,
+        payment_term_days: days.map(i64::from),
+    })
+}
+
 /// Pose ou retire le délai de paiement d'un client (Admin, Superuser), audité.
 pub async fn set_payment_term(
     state: &AppState,

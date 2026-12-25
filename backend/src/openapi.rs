@@ -90,6 +90,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::stock::activity,
         handlers::stock::replenishment,
         handlers::notifications::list,
+        handlers::receivables::get_payment_term,
         handlers::receivables::put_payment_term,
         handlers::receivables::overdue,
         handlers::notifications::read,

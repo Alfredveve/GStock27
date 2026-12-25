@@ -17,6 +17,24 @@ use crate::{
     state::AppState,
 };
 
+/// GET /api/v1/customers/{customer_id}/payment-term — délai de paiement (Admin, Superuser).
+#[utoipa::path(
+    get, path = "/customers/{customer_id}/payment-term", tag = "receivables",
+    params(("customer_id" = Uuid, Path)),
+    responses((status = 200, description = "Délai de paiement (null = aucun)"),
+              (status = 403, description = "Réservé à l'Admin et au Superuser"),
+              (status = 404, description = "Client introuvable"))
+)]
+pub async fn get_payment_term(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(customer_id): Path<Uuid>,
+) -> AppResult<Json<PaymentTermView>> {
+    svc::payment_term(&state, &auth, customer_id)
+        .await
+        .map(Json)
+}
+
 /// PUT /api/v1/customers/{customer_id}/payment-term — délai de paiement (Admin, Superuser).
 #[utoipa::path(
     put, path = "/customers/{customer_id}/payment-term", tag = "receivables",
