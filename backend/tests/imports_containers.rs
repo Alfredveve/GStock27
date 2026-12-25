@@ -25,7 +25,10 @@ async fn setup(c: &Ctx) -> R<Fx> {
     let mut ids = Vec::new();
     for (uri, body) in [
         ("/depots", json!({"code": "D1", "name": "Central"})),
-        ("/customers", json!({"code": "C001", "name": "Maquis"})),
+        (
+            "/customers",
+            json!({"phone": "0600000000", "code": "C001", "name": "Maquis"}),
+        ),
         ("/suppliers", json!({"code": "F001", "name": "Brasserie"})),
         (
             "/containers",

@@ -73,6 +73,7 @@ async fn index_and_app_routes_serve_index_html() -> TestResult {
         let csp = header_of(&res, header::CONTENT_SECURITY_POLICY);
         assert!(csp.contains("default-src 'self'"), "{uri}: {csp}");
         assert!(csp.contains("frame-ancestors 'none'"), "{uri}: {csp}");
+        assert!(!csp.contains("unsafe-inline"), "{uri}: {csp}");
     }
     Ok(())
 }

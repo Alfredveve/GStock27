@@ -18,13 +18,14 @@ fn dec(v: &Value) -> Decimal {
 }
 
 fn sale(key: &str, pk: &str, n: i64, method: &str, amount: &str) -> Value {
-    json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+    json!({"customer_id": common::WALK_IN, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
            "payments": [{"method": method, "amount": amount}]})
 }
 
 #[sqlx::test]
 async fn dashboard_and_sales_report(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (staff_id, staff) = c.user("vendeur", Role::Staff).await?;
     let (_, sup) = c.user("chef", Role::Superuser).await?;
@@ -111,7 +112,9 @@ async fn dashboard_and_sales_report(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar", "credit_limit": "5000"})),
+            Some(
+                json!({"phone": "0600000000", "code": "C1", "name": "Bar", "credit_limit": "5000"}),
+            ),
         )
         .await?;
     let mut credit = sale("vente-000004", &pk, 4, "credit", "2600");

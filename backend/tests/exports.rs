@@ -10,6 +10,7 @@ use sqlx::PgPool;
 #[sqlx::test]
 async fn sales_and_stock_exports(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (staff_id, staff) = c.user("vendeur", Role::Staff).await?;
     let (_, d) = c
@@ -63,7 +64,7 @@ async fn sales_and_stock_exports(db: PgPool) -> R {
             Method::POST,
             &format!("/depots/{depot}/sales"),
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": "vente-000001",
                 "lines": [{"packaging_id": pk, "quantity": 2}],
                 "payments": [{"method": "cash", "amount": "1300"}]
@@ -138,6 +139,7 @@ async fn sales_and_stock_exports(db: PgPool) -> R {
 #[sqlx::test]
 async fn exports_mention_currency(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, d) = c
         .call(

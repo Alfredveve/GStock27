@@ -178,7 +178,7 @@ async fn containers_composition_and_balances(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar"})),
         )
         .await?;
     let customer = id_of(&cu)?;

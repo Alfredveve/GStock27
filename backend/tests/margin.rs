@@ -23,6 +23,7 @@ fn biere() -> Value {
 #[sqlx::test]
 async fn margin_defaults_to_zero_and_is_readable_by_any_user(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, staff) = c.user("vendeur", Role::Staff).await?;
     let (s, v) = c
         .call(Method::GET, "/settings/margin", &staff, None)
@@ -35,6 +36,7 @@ async fn margin_defaults_to_zero_and_is_readable_by_any_user(db: PgPool) -> R {
 #[sqlx::test]
 async fn admin_sets_global_margin_and_it_is_audited(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (s, v) = c
         .call(
@@ -63,6 +65,7 @@ async fn admin_sets_global_margin_and_it_is_audited(db: PgPool) -> R {
 #[sqlx::test]
 async fn put_margin_requires_admin(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, sup) = c.user("chef", Role::Superuser).await?;
     let (_, staff) = c.user("vendeur", Role::Staff).await?;
     for who in [&sup, &staff] {
@@ -84,6 +87,7 @@ async fn put_margin_requires_admin(db: PgPool) -> R {
 #[sqlx::test]
 async fn global_margin_rejects_invalid_values(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let cases = [
         ("au-dessus de 100", json!({"min_margin_percent": "100.01"})),
@@ -104,6 +108,7 @@ async fn global_margin_rejects_invalid_values(db: PgPool) -> R {
 #[sqlx::test]
 async fn admin_sets_product_threshold_and_null_clears_it(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, sup) = c.user("chef", Role::Superuser).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (s, p) = c
@@ -161,6 +166,7 @@ async fn admin_sets_product_threshold_and_null_clears_it(db: PgPool) -> R {
 #[sqlx::test]
 async fn product_threshold_is_admin_only_and_validated(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, sup) = c.user("chef", Role::Superuser).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, p) = c
@@ -307,7 +313,7 @@ async fn sell(
         Method::POST,
         &format!("/depots/{depot}/sales"),
         token,
-        Some(json!({
+        Some(json!({"customer_id": common::WALK_IN,
             "idempotency_key": key,
             "lines": [{"packaging_id": pk, "quantity": 1}],
             "payments": [{"method": "bank_transfer", "amount": amount}],
@@ -320,6 +326,7 @@ async fn sell(
 #[sqlx::test]
 async fn sale_below_threshold_warns_without_blocking(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     c.call(
         Method::PUT,
@@ -352,6 +359,7 @@ async fn sale_below_threshold_warns_without_blocking(db: PgPool) -> R {
 #[sqlx::test]
 async fn product_threshold_replaces_global_for_warnings(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     c.call(
         Method::PUT,
@@ -392,6 +400,7 @@ async fn product_threshold_replaces_global_for_warnings(db: PgPool) -> R {
 #[sqlx::test]
 async fn sale_at_loss_needs_admin_and_reason_then_is_audited(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     // Soda : coût 500, prix 450 → vente à perte.
     let (st, v) = sell(
@@ -456,6 +465,7 @@ async fn sale_at_loss_needs_admin_and_reason_then_is_audited(db: PgPool) -> R {
 #[sqlx::test]
 async fn purchase_warns_when_cump_falls_below_threshold(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     c.call(
         Method::PUT,
@@ -517,6 +527,7 @@ async fn purchase_warns_when_cump_falls_below_threshold(db: PgPool) -> R {
 #[sqlx::test]
 async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     c.call(
         Method::PUT,
@@ -586,6 +597,7 @@ async fn packaging_price_below_threshold_needs_admin_and_reason(db: PgPool) -> R
 #[sqlx::test]
 async fn offline_sale_at_loss_is_applied_and_traced_in_audit(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     // Soda : coût 500, vendu hors ligne à 450. La vente est conclue : elle est appliquée, la
     // perte est tracée dans l'audit `sale.offline_sync` (pas de refus hors ligne).
@@ -625,6 +637,7 @@ async fn offline_sale_at_loss_is_applied_and_traced_in_audit(db: PgPool) -> R {
 #[sqlx::test]
 async fn quote_conversion_at_loss_needs_admin_and_reason(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     let (st, q) = c
         .call(
@@ -641,7 +654,7 @@ async fn quote_conversion_at_loss_needs_admin_and_reason(db: PgPool) -> R {
     assert_eq!(st, StatusCode::CREATED, "{q}");
     let convert = format!("/quotes/{}/convert", id_of(&q)?);
     let pay = |key: &str, reason: Option<&str>| {
-        json!({
+        json!({"customer_id": common::WALK_IN,
             "idempotency_key": key,
             "payments": [{"method": "bank_transfer", "amount": "450"}],
             "loss_override_reason": reason,
@@ -682,6 +695,7 @@ async fn quote_conversion_at_loss_needs_admin_and_reason(db: PgPool) -> R {
 #[sqlx::test]
 async fn purchase_checks_priced_packaging_when_base_unit_has_no_price(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let s = shop(&c).await?;
     c.call(
         Method::PUT,
