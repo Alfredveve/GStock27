@@ -130,7 +130,7 @@ function useActivity() {
     if (ready && lastSeen === null) mark(newest ?? new Date().toISOString())
   }, [ready, lastSeen, newest, mark])
   const multiDepot = new Set(activities.map((a) => a.depotId)).size > 1 || activities.some((a) => a.depotId !== depotId)
-  return { activities: activities.slice(0, 10), fresh, mark, multiDepot }
+  return { activities, fresh, mark, multiDepot }
 }
 
 function ActivityRow({
@@ -202,6 +202,10 @@ export function NotificationBell() {
     }
     setOpen(o)
   }
+  // `fresh` est un préfixe de `activities` (tri du plus récent au plus ancien) : toutes les nouveautés
+  // figées à l'ouverture restent listées, l'historique complète jusqu'à 10 lignes. Le nombre est figé à
+  // l'ouverture, car `mark` vide `fresh` pendant que le panneau est affiché.
+  const listed = activities.slice(0, Math.max(10, shownNew.size))
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger
@@ -253,7 +257,7 @@ export function NotificationBell() {
                 <p className="px-3 py-4 text-sm text-slate-500">Aucun mouvement de stock pour l'instant.</p>
               ) : (
                 <ul>
-                  {activities.map((a) => (
+                  {listed.map((a) => (
                     <ActivityRow
                       key={a.key}
                       a={a}
