@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "backend/src/dto/stock.rs": {
-    "mtime": 1798139860.490082,
-    "seen": 1798142119.6606157,
-    "ast_hash": "49d57d24daea54585cefe25b65e78b50",
+    "mtime": 1798229979.9786134,
+    "seen": 1798230447.938705,
+    "ast_hash": "f6fb12da98dc16a72ea00cc0e037bb51",
     "semantic_hash": ""
   },
   "backend/src/dto/sync.rs": {
@@ -990,9 +990,9 @@
     "semantic_hash": ""
   },
   "backend/src/services/stock_service.rs": {
-    "mtime": 1798140410.0806918,
-    "seen": 1798142119.7691166,
-    "ast_hash": "4c33c3ad55ea8566166b7a2b5ae5cba4",
+    "mtime": 1798230012.9157484,
+    "seen": 1798230448.0630224,
+    "ast_hash": "7c915c3938347281060d8c913a805fd5",
     "semantic_hash": ""
   },
   "backend/src/services/sync_service.rs": {
@@ -1350,9 +1350,9 @@
     "semantic_hash": ""
   },
   "frontend/src/api/types.ts": {
-    "mtime": 1798228879.1340024,
-    "seen": 1798229174.9573011,
-    "ast_hash": "2a51e7e3cc5f34fb4ca76591349f5ea8",
+    "mtime": 1798230164.4382932,
+    "seen": 1798230448.1224668,
+    "ast_hash": "ad1754ada0c44125b8cb4bcd8c76df52",
     "semantic_hash": ""
   },
   "frontend/src/components/AppUpdate.tsx": {
@@ -2136,9 +2136,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/stock/stock.ts": {
-    "mtime": 1797517839.5274918,
-    "seen": 1797518731.3885005,
-    "ast_hash": "b50adf7ffccaf5bfae090aa818406e79",
+    "mtime": 1798230176.5155108,
+    "seen": 1798230448.206379,
+    "ast_hash": "675373a95ea1801c18eea7c29a06adf0",
     "semantic_hash": ""
   },
   "frontend/src/features/transfers/depots.ts": {
@@ -2988,9 +2988,9 @@
     "semantic_hash": ""
   },
   "backend/tests/replenishment.rs": {
-    "mtime": 1798139887.9262004,
-    "seen": 1798142119.78849,
-    "ast_hash": "bdfd94c72144ab15d630320ddd3ef257",
+    "mtime": 1798230145.2528892,
+    "seen": 1798230448.1059637,
+    "ast_hash": "9c7198e136d2a8517ac47bc832e2abfd",
     "semantic_hash": ""
   },
   "backend/tests/stock_totals.rs": {
@@ -3078,21 +3078,21 @@
     "semantic_hash": ""
   },
   "frontend/src/features/stock/ReplenishmentPanel.tsx": {
-    "mtime": 1798228905.1390598,
-    "seen": 1798229175.0221188,
-    "ast_hash": "f3e21004b39d1d6cdc6c4b0646606df2",
+    "mtime": 1798230341.267384,
+    "seen": 1798230448.206379,
+    "ast_hash": "755a63272dfd9680c087de3e45af49f1",
     "semantic_hash": ""
   },
   "frontend/src/features/stock/replenishment.test.ts": {
-    "mtime": 1798228879.24208,
-    "seen": 1798229175.0221188,
-    "ast_hash": "d4f8cbfa0bd498cabe812ebbcbb706a0",
+    "mtime": 1798230182.7634816,
+    "seen": 1798230448.206379,
+    "ast_hash": "8dcf3ee7bc1c2268065af4ff3c1a3d6a",
     "semantic_hash": ""
   },
   "frontend/src/features/stock/replenishment.ts": {
-    "mtime": 1798228879.1962032,
-    "seen": 1798229175.0221188,
-    "ast_hash": "a3dcc55ef93c521baf7908c54034e286",
+    "mtime": 1798230193.4745853,
+    "seen": 1798230448.206379,
+    "ast_hash": "8dbff5b5c250680b629307da09d36289",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
