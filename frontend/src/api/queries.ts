@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useCart } from '../features/pos/cart'
+import { sellableStock } from '../features/pos/availability'
 import { useAuth } from '../stores/auth'
 import { useCurrency } from '../stores/currency'
 import type { RefundMethod, SaleReturn } from '../features/sales/returns'
@@ -211,7 +212,7 @@ export function useStock(depotId: string | null, enabled = true) {
   return useQuery({
     queryKey: posKeys.stock(depotId ?? ''),
     queryFn: () => api.get<Page<StockView>>(`/depots/${depotId}/stock`, { limit: 200 }),
-    select: (p) => new Map(p.items.map((s) => [s.product_id, s.quantity_base])),
+    select: (p) => new Map(p.items.map((s) => [s.product_id, sellableStock(s.quantity_base, s.min_quantity_base)])),
     enabled: enabled && !!depotId,
     refetchInterval: 60_000,
   })

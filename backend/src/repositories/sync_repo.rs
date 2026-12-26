@@ -42,6 +42,7 @@ pub struct ContainerRow {
 pub struct StockRow {
     pub product_id: Uuid,
     pub quantity_base: i64,
+    pub min_quantity_base: Option<i64>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -100,7 +101,7 @@ pub async fn containers(db: &PgPool) -> Result<Vec<ContainerRow>, sqlx::Error> {
 
 pub async fn stock(db: &PgPool, depot_id: Uuid) -> Result<Vec<StockRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT si.product_id, si.quantity_base FROM stock_items si \
+        "SELECT si.product_id, si.quantity_base, si.min_quantity_base FROM stock_items si \
          JOIN products p ON p.id = si.product_id AND p.is_active \
          WHERE si.depot_id = $1 ORDER BY si.product_id",
     )

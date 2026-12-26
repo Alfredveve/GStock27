@@ -9195,6 +9195,14 @@
             "type": "integer",
             "format": "int64"
           },
+          "min_quantity_base": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seuil de réserve (unité de base) : la caisse hors ligne ne vend pas sous ce niveau."
+          },
           "balances": {
             "type": "array",
             "items": {

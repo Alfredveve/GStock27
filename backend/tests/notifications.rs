@@ -93,9 +93,23 @@ async fn low_stock_alert_fires_once_per_crossing(db: PgPool) -> R {
     // 5 → 3 : franchissement (3 ≤ seuil 3) → alerte pour l'Admin et le membre du dépôt.
     let (st, body) = sell(&c, &admin, depot, &pk, "vente-soda-0001", 2).await?;
     assert_eq!(st, StatusCode::CREATED, "{body}");
-    // 3 → 2 : déjà sous le seuil, pas de nouvelle alerte.
+    // Une vente ne peut pas franchir le seuil (3 → 2 refusé) : la sortie passe par un ajustement,
+    // qui reste autorisé sous le seuil. Déjà sous le seuil : pas de nouvelle alerte.
     let (st, body) = sell(&c, &admin, depot, &pk, "vente-soda-0002", 1).await?;
-    assert_eq!(st, StatusCode::CREATED, "{body}");
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"]["code"], "BELOW_THRESHOLD", "{body}");
+    let (st, body) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/stock/adjustments"),
+            &admin,
+            Some(json!({
+                "idempotency_key": "sortie-soda-0002", "reason": "casse",
+                "lines": [{"packaging_id": pk, "quantity": -1}]
+            })),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{body}");
 
     let (st, list) = c.call(Method::GET, "/notifications", &admin, None).await?;
     assert_eq!(st, StatusCode::OK, "{list}");

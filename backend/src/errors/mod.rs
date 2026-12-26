@@ -46,6 +46,9 @@ pub enum AppError {
     /// Prix catalogue modifié sous le seuil de marge sans motif Admin : HTTP 400.
     #[error("{0}")]
     MarginBelowThreshold(String),
+    /// Vente qui ferait descendre le stock sous le seuil du produit (réserve, Admin compris) : HTTP 400.
+    #[error("{0}")]
+    BelowThreshold(String),
     #[error("authentification requise")]
     Unauthorized,
     #[error("identifiants invalides")]
@@ -132,6 +135,7 @@ impl AppError {
             Self::WalkInPhoneRequired => (StatusCode::BAD_REQUEST, "WALK_IN_PHONE_REQUIRED"),
             Self::SaleAtLoss(_) => (StatusCode::BAD_REQUEST, "SALE_AT_LOSS"),
             Self::MarginBelowThreshold(_) => (StatusCode::BAD_REQUEST, "MARGIN_BELOW_THRESHOLD"),
+            Self::BelowThreshold(_) => (StatusCode::BAD_REQUEST, "BELOW_THRESHOLD"),
             Self::PriceUnknown(_) => (StatusCode::BAD_REQUEST, "PRICE_UNKNOWN"),
             Self::CreditOfflineForbidden => (StatusCode::BAD_REQUEST, "CREDIT_OFFLINE_FORBIDDEN"),
             Self::SafeInsufficient(_) => (StatusCode::BAD_REQUEST, "SAFE_INSUFFICIENT"),

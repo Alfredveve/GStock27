@@ -32,6 +32,29 @@ pub async fn lock_item(
     .await
 }
 
+/// Verrou du stock (comme `lock_item`) : renvoie (quantity_base, seuil d'alerte / réserve).
+pub async fn lock_level(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> Result<(i64, Option<i64>), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO stock_items (depot_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query_as(
+        "SELECT quantity_base, min_quantity_base FROM stock_items \
+         WHERE depot_id = $1 AND product_id = $2 FOR UPDATE",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .fetch_one(conn)
+    .await
+}
+
 /// Soldes de tous les conditionnements actifs du produit (0 si jamais mouvementés).
 pub async fn balances_tx(
     conn: &mut PgConnection,

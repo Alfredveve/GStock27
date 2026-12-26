@@ -988,7 +988,12 @@ export interface SyncSnapshot {
     }[]
   }[]
   containers: { id: string; name: string; deposit_price: string }[]
-  stock: { product_id: string; quantity_base: number; balances: { packaging_id: string; quantity: number }[] }[]
+  stock: {
+    product_id: string
+    quantity_base: number
+    min_quantity_base: number | null
+    balances: { packaging_id: string; quantity: number }[]
+  }[]
   customers: { id: string; code: string; name: string; phone: string | null; containers: SyncQty[] }[]
 }
 

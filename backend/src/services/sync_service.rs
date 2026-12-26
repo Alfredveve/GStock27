@@ -279,6 +279,7 @@ pub async fn snapshot(
             balances: balances.remove(&s.product_id).unwrap_or_default(),
             product_id: s.product_id,
             quantity_base: s.quantity_base,
+            min_quantity_base: s.min_quantity_base,
         })
         .collect();
 

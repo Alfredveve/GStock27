@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { CompositionItem, Container, Customer, Product, SyncSnapshot } from '../../api/types'
 import { useAuth } from '../../stores/auth'
+import { sellableStock } from '../pos/availability'
 import { loadSnapshot } from './outbox'
 import { refreshSnapshot } from './sync'
 
@@ -38,9 +39,9 @@ export function snapshotProducts(snap: SyncSnapshot, search: string): Product[] 
     }))
 }
 
-/** Stock connu par produit (unité de base), négatif compris. */
+/** Stock vendable par produit (unité de base) : stock moins réserve, négatif compris. */
 export function snapshotStock(snap: SyncSnapshot): Map<string, number> {
-  return new Map(snap.stock.map((s) => [s.product_id, s.quantity_base]))
+  return new Map(snap.stock.map((s) => [s.product_id, sellableStock(s.quantity_base, s.min_quantity_base)]))
 }
 
 /** Clients actifs (sans solde ni plafond : le crédit est impossible hors ligne). */

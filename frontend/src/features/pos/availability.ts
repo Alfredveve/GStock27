@@ -4,6 +4,14 @@ import type { CartLine } from './cart'
 export type AvailabilityLine = Pick<CartLine, 'productId' | 'packagingId' | 'quantity' | 'unitsPerPackage'>
 
 /**
+ * Stock vendable : le seuil est une réserve (les ventes ne le franchissent pas, Admin compris).
+ * Sans seuil, tout le stock est vendable. Négatif compris (ventes hors ligne).
+ */
+export function sellableStock(quantityBase: number, minQuantityBase: number | null): number {
+  return quantityBase - (minQuantityBase ?? 0)
+}
+
+/**
  * Unités de base engagées par produit dans le panier : Σ quantité × facteur, tous conditionnements
  * confondus (ex. 2 cartons de 12 + 3 bouteilles = 27).
  */

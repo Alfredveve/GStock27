@@ -30,7 +30,7 @@ use crate::{
         quote_repo,
         sale_repo::{self as repo, NewLine, NewSale, SaleFilter, SellablePackaging},
         settings_repo,
-        stock_repo::PackagingInfo,
+        stock_repo::{self, PackagingInfo},
     },
     services::{
         cash_service,
@@ -491,6 +491,30 @@ pub(crate) async fn create_inner(
             )));
         }
         repo::set_offline(&mut tx, sale_id, &o.offline_ref, o.client_created_at).await?;
+    }
+
+    // Seuil de réserve : la vente ne peut pas faire descendre le stock sous le seuil du produit,
+    // Admin compris. Verrou par produit, dans l'ordre des produits (comme les sorties ci-dessous).
+    let mut sold_by_product: BTreeMap<Uuid, (i64, String)> = BTreeMap::new();
+    for p in priced.iter().filter(|p| p.pk.track_stock) {
+        let base = p
+            .quantity
+            .checked_mul(i64::from(p.pk.units_per_package))
+            .ok_or_else(overflow)?;
+        let entry = sold_by_product
+            .entry(p.pk.product_id)
+            .or_insert_with(|| (0, p.pk.product_name.clone()));
+        entry.0 = entry.0.checked_add(base).ok_or_else(overflow)?;
+    }
+    for (product_id, (sold_base, name)) in &sold_by_product {
+        let (quantity_base, threshold) =
+            stock_repo::lock_level(&mut tx, depot_id, *product_id).await?;
+        if let Some(min) = threshold.filter(|min| quantity_base - sold_base < *min) {
+            let sellable = (quantity_base - min).max(0);
+            return Err(AppError::BelowThreshold(format!(
+                "seuil atteint pour « {name} » : {sellable} unité(s) vendable(s) au-dessus du seuil de {min} (stock {quantity_base})"
+            )));
+        }
     }
 
     // Sorties de stock par produit (ordre déterministe → pas d'interblocage entre POS).
