@@ -110,12 +110,12 @@ async fn retail_sale_with_unpack_and_change(db: PgPool) -> R {
     open_cash(&c, &seller, s.depot, "5000").await?;
 
     // 3 bouteilles (déconditionne 1 casier) + 1 livraison (service, sans stock).
-    // Total 3×650 + 1000 = 2950 ; payé 2000 mobile money + 1000 espèces → monnaie 50.
+    // Total 3×650 + 1000 = 2950 ; payé 3000 en espèces → monnaie 50 (un hors espèces ne peut pas dépasser le reste dû).
     let (st, v) = c
         .call(Method::POST, &format!("/depots/{}/sales", s.depot), &seller, Some(sale(
             "vente-pos-0001",
             json!([{"packaging_id": s.bouteille, "quantity": 3}, {"packaging_id": s.livraison, "quantity": 1}]),
-            json!([{"method": "mobile_money", "amount": "2000", "reference": "MM123"}, {"method": "cash", "amount": "1000"}]),
+            json!([{"method": "cash", "amount": "3000"}]),
         )))
         .await?;
     assert_eq!(st, StatusCode::CREATED, "{v}");
@@ -136,7 +136,7 @@ async fn retail_sale_with_unpack_and_change(db: PgPool) -> R {
     assert_eq!(v["cost_total"], "1500");
     assert_eq!(v["lines"][0]["cost_amount"], "1500");
     assert_eq!(v["lines"][1]["cost_amount"], "0");
-    assert_eq!(v["payments"].as_array().map(Vec::len), Some(2));
+    assert_eq!(v["payments"].as_array().map(Vec::len), Some(1));
 
     let (_, stock) = c
         .call(

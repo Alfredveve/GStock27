@@ -87,6 +87,15 @@ pub fn settle(
             total.normalize()
         )));
     }
+    // Hors espèces = au plus le reste dû après les espèces : un trop-perçu n'est jamais un
+    // paiement hors espèces, seulement de la monnaie rendue sur la part espèces.
+    let non_cash = paid - cash;
+    let open_for_non_cash = (total - cash).max(Decimal::ZERO);
+    if non_cash > open_for_non_cash {
+        return Err(AppError::BadRequest(
+            "paiement hors espèces supérieur au reste dû après les espèces".into(),
+        ));
+    }
     let change = paid - total;
     if change > cash {
         return Err(AppError::BadRequest(
@@ -995,8 +1004,20 @@ mod tests {
             (d("2000"), d("100"))
         );
         assert_eq!(
-            settle(d("1900"), &[(MobileMoney, d("1000")), (Cash, d("1000"))])?,
-            (d("2000"), d("100"))
+            settle(d("1900"), &[(MobileMoney, d("900")), (Cash, d("1000"))])?,
+            (d("1900"), d("0"))
+        );
+        assert!(
+            settle(d("1900"), &[(MobileMoney, d("1000")), (Cash, d("1000"))]).is_err(),
+            "hors espèces > reste dû après espèces"
+        );
+        assert!(
+            settle(
+                d("2215000"),
+                &[(Cash, d("2215000")), (MobileMoney, d("2215000"))]
+            )
+            .is_err(),
+            "cas de la facture : 2 215 000 espèces + 2 215 000 mobile money"
         );
         assert!(
             settle(d("1900"), &[(Cash, d("1000"))]).is_err(),

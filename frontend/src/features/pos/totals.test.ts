@@ -61,20 +61,34 @@ describe('remises', () => {
 })
 
 describe('règlement mixte (règles serveur)', () => {
-  it('espèces + mobile money avec monnaie sur la part espèces', () => {
+  it('espèces + mobile money dans le reste dû, sans monnaie', () => {
+    const r = settle('16000', [
+      { method: 'mobile_money', amount: '9000' },
+      { method: 'cash', amount: '7000' },
+    ], false)
+    expect(r).toEqual({ ok: true, paid: '16000', change: '0', credit: '0', remaining: '0' })
+  })
+  it('refuse un hors espèces qui dépasse le reste dû après les espèces', () => {
     const r = settle('16000', [
       { method: 'mobile_money', amount: '10000' },
       { method: 'cash', amount: '7000' },
     ], false)
-    expect(r).toEqual({ ok: true, paid: '17000', change: '1000', credit: '0', remaining: '0' })
+    expect(r.ok === false && r.reason).toBe('non_cash_over_due')
   })
-  it('refuse un trop-perçu supérieur à la part espèces (700 de monnaie, 200 en espèces)', () => {
-    const r = settle('16000', [
-      { method: 'card', amount: '15000' },
-      { method: 'cash', amount: '200' },
-      { method: 'mobile_money', amount: '1500' },
+  it('refuse le cas du paiement 2 215 000 espèces + 2 215 000 mobile money', () => {
+    const r = settle('2215000', [
+      { method: 'cash', amount: '2215000' },
+      { method: 'mobile_money', amount: '2215000' },
     ], false)
-    expect(r.ok === false && r.reason).toBe('change_not_cash')
+    expect(r.ok === false && r.reason).toBe('non_cash_over_due')
+  })
+  it('monnaie rendue uniquement sur les espèces : espèces seules en trop-perçu', () => {
+    expect(settle('1900', [{ method: 'cash', amount: '2000' }], false))
+      .toEqual({ ok: true, paid: '2000', change: '100', credit: '0', remaining: '0' })
+  })
+  it('refuse un hors espèces seul au-delà du dû', () => {
+    const r = settle('1900', [{ method: 'card', amount: '2000' }], false)
+    expect(r.ok === false && r.reason).toBe('non_cash_over_due')
   })
   it('reste à payer, crédit partiel et crédit sans client', () => {
     const short = settle('5600', [{ method: 'cash', amount: '2000' }], true)

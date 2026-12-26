@@ -58,7 +58,7 @@ interface Row {
 const REASON: Record<string, string> = {
   invalid: 'Un montant est invalide ou nul.',
   insufficient: 'Paiement insuffisant.',
-  change_not_cash: 'La monnaie ne peut être rendue que sur la part en espèces.',
+  non_cash_over_due: 'Un paiement hors espèces ne peut pas dépasser le reste dû après les espèces.',
   credit_without_customer: 'Associez un client pour vendre à crédit.',
 }
 
