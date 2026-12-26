@@ -547,23 +547,22 @@ pub(crate) async fn create_inner(
         };
         if p.pk.track_stock {
             let global = global_margin;
-            // Comparaison au niveau de la ligne (prix catalogue × quantité contre coût de ligne) :
-            // aucune division, donc aucun arrondi.
-            let list_total = p
-                .unit_price
-                .checked_mul(Decimal::from(p.quantity))
-                .ok_or_else(overflow)?;
+            // Comparaison au niveau de la ligne, après remise (total de ligne contre coût de ligne) :
+            // aucune division, donc aucun arrondi. Une remise qui fait passer la ligne sous le coût
+            // est une vente à perte, comme un prix catalogue bas.
+            let revenue = p.line_total;
             let line = json!({
                 "packaging_id": p.pk.packaging_id,
+                "product_name": p.pk.product_name,
                 "name": p.pk.name,
                 "unit_price": p.unit_price,
                 "line_cost": cost_amount,
             });
-            if margin::is_loss(list_total, cost_amount) {
+            if margin::is_loss(revenue, cost_amount) {
                 losses.push(line);
             } else {
                 let threshold = margin::effective_threshold(p.pk.margin_threshold, global);
-                if margin::is_below_threshold(list_total, cost_amount, threshold) {
+                if margin::is_below_threshold(revenue, cost_amount, threshold) {
                     margin_warnings.push(line);
                 }
             }
@@ -596,10 +595,20 @@ pub(crate) async fn create_inner(
             .map(str::trim)
             .filter(|r| !r.is_empty())
             .ok_or_else(|| {
-                AppError::SaleAtLoss(
-                    "vente à perte : prix inférieur au coût moyen, motif de dérogation requis"
-                        .into(),
-                )
+                let names: Vec<String> = losses
+                    .iter()
+                    .filter_map(|l| {
+                        Some(format!(
+                            "{} ({})",
+                            l["product_name"].as_str()?,
+                            l["name"].as_str()?
+                        ))
+                    })
+                    .collect();
+                AppError::SaleAtLoss(format!(
+                    "vente à perte : {} vendu sous son coût moyen, motif de dérogation requis",
+                    names.join(", ")
+                ))
             })?;
         audit_repo::insert(
             &mut tx,

@@ -274,9 +274,11 @@ async fn credit_refund_with_exact_remainders(db: PgPool) -> R {
             &format!("/depots/{depot}/sales"),
             &admin,
             Some(
+                // Remise de 950 : 1 950 − 950 = 1 000 < coût 1 500 → vente à perte, dérogation Admin.
                 json!({"idempotency_key": "vente-cred-01", "customer_id": customer,
                         "lines": [{"packaging_id": bottle, "quantity": 3, "discount": "950"}],
-                        "payments": [{"method": "credit", "amount": "1000"}]}),
+                        "payments": [{"method": "credit", "amount": "1000"}],
+                        "loss_override_reason": "remise commerciale"}),
             ),
         )
         .await?;

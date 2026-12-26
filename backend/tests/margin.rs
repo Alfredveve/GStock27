@@ -771,3 +771,66 @@ async fn purchase_checks_priced_packaging_when_base_unit_has_no_price(db: PgPool
     );
     Ok(())
 }
+
+#[sqlx::test]
+async fn discount_that_brings_line_below_cost_is_a_loss(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
+    let s = shop(&c).await?;
+    // Bouteille : coût 500 (casier 12 000 / 24), prix 650 sans remise → pas de perte.
+    let sale = |key: &str, discount: &str, reason: Option<&str>, amount: &str| {
+        let mut body = json!({
+            "customer_id": common::WALK_IN,
+            "idempotency_key": key,
+            "lines": [{"packaging_id": s.biere, "quantity": 1, "discount": discount}],
+            "payments": [{"method": "bank_transfer", "amount": amount}],
+        });
+        if let Some(r) = reason {
+            body["loss_override_reason"] = json!(r);
+        }
+        body
+    };
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/sales", s.depot),
+            &s.admin,
+            Some(sale("remise-sans-perte", "0", None, "650")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+
+    // Remise de 200 : 650 − 200 = 450 < 500 → perte, même si le prix catalogue est au-dessus du coût.
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/sales", s.depot),
+            &s.admin,
+            Some(sale("remise-perte-01", "200", None, "450")),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
+    assert_eq!(v["error"]["code"], "SALE_AT_LOSS", "{v}");
+    let message = v["error"]["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("Bière Brasserie 65cl (bouteille)"),
+        "produit nommé : {v}"
+    );
+
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{}/sales", s.depot),
+            &s.admin,
+            Some(sale(
+                "remise-perte-02",
+                "200",
+                Some("geste commercial"),
+                "450",
+            )),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert_eq!(v["loss_overrides"][0]["name"], "bouteille", "{v}");
+    Ok(())
+}
