@@ -95,15 +95,11 @@ async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
     let inv = |s: &Value| -> R<String> { Ok(format!("/sales/{}/invoice", id_of(s)?)) };
     let year = Utc::now().format("%Y");
 
-    // Superuser sans accès au dépôt : 404 ; vente anonyme sans client : 400.
+    // Superuser sans accès au dépôt : 404.
     let (st, _) = c
         .call(Method::POST, &inv(&s1)?, &other, Some(json!({})))
         .await?;
     assert_eq!(st, StatusCode::NOT_FOUND);
-    let (st, _) = c
-        .call(Method::POST, &inv(&s2)?, &admin, Some(json!({})))
-        .await?;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "client requis");
 
     let (st, f1) = c
         .call(Method::POST, &inv(&s1)?, &admin, Some(json!({})))
@@ -131,14 +127,9 @@ async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
         "une facture par vente"
     );
 
-    // Vente anonyme facturée à un client ; numéro suivant, sans trou.
+    // Vente sans client explicite (client WALK_IN porté par la vente) ; numéro suivant, sans trou.
     let (st, f2) = c
-        .call(
-            Method::POST,
-            &inv(&s2)?,
-            &admin,
-            Some(json!({"customer_id": customer})),
-        )
+        .call(Method::POST, &inv(&s2)?, &admin, Some(json!({})))
         .await?;
     assert_eq!(st, StatusCode::CREATED, "{f2}");
     assert_eq!(

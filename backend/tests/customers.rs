@@ -123,10 +123,10 @@ async fn customer_crud_and_rights(db: PgPool) -> R {
         )
         .await?;
     assert_eq!(st, StatusCode::FORBIDDEN);
-    let (st, v) = c
+    let (st, _) = c
         .call(Method::PATCH, &url, &staff, Some(json!({"phone": ""})))
         .await?;
-    assert_eq!((st, v["phone"].clone()), (StatusCode::OK, Value::Null));
+    assert_eq!(st, StatusCode::BAD_REQUEST, "téléphone non effaçable");
     let (st, _) = c
         .call(
             Method::PATCH,

@@ -608,6 +608,7 @@ async fn offline_sale_at_loss_is_applied_and_traced_in_audit(db: PgPool) -> R {
         "offline_ref": "HL-CAISSE1-0042",
         "sale": {
             "price_type": "retail",
+            "walk_in": {"phone": "0612345678"},
             "lines": [{"packaging_id": s.soda, "quantity": 1, "unit_price": "450"}],
             "payments": [{"method": "bank_transfer", "amount": "450"}]
         }

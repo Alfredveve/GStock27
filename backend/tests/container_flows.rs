@@ -28,7 +28,7 @@ async fn empties(c: &Ctx, token: &str, depot: Uuid) -> R<(i64, i64)> {
 }
 
 fn sale(key: &str, pk: &str, n: i64, cash: &str, returned: Value) -> Value {
-    json!({"customer_id": common::WALK_IN, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+    json!({"walk_in": {"phone": "0611111111"}, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
            "price_type": "wholesale",
            "payments": [{"method": "cash", "amount": cash}], "containers_returned": returned})
 }
@@ -212,6 +212,7 @@ async fn sales_charge_deposit_or_customer_balance(db: PgPool) -> R {
         json!([{"packaging_id": w.crate_, "quantity": 1}]),
     );
     body["customer_id"] = json!(customer);
+    body["walk_in"] = Value::Null;
     let (st, s4) = c.call(Method::POST, &url, &admin, Some(body)).await?;
     assert_eq!(
         (st, s4["deposit_total"].as_str()),
