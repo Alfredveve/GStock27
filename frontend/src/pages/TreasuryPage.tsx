@@ -1,3 +1,4 @@
+import { ActivityList } from '../components/ActivityList'
 import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
 import { Plus } from 'lucide-react'
@@ -176,32 +177,17 @@ function Journal({ accounts }: { accounts: TreasuryAccount[] }) {
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun mouvement.</p>
       ) : (
-        <DataTable
+        <ActivityList
           label="Journal du compte"
-          rows={items}
-          rowKey={(m) => String(m.id)}
-          columns={[
-            { key: 'date', header: 'Date', cell: (m) => <span className="whitespace-nowrap">{dateTime(m.created_at)}</span> },
-            {
-              key: 'type',
-              header: 'Opération',
-              primary: true,
-              cell: (m) => <span className="font-medium">{MOVEMENT_LABEL[m.movement_type] ?? m.movement_type}</span>,
-            },
-            { key: 'user', header: 'Par', cell: (m) => m.user_name },
-            { key: 'reason', header: 'Motif', hideOnMobile: true, cell: (m) => m.reason || '—' },
-            {
-              key: 'amount',
-              header: 'Montant',
-              align: 'right',
-              cell: (m) => (
-                <span className={clsx('font-semibold', m.amount.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
-                  {formatMoney(m.amount)}
-                </span>
-              ),
-            },
-            { key: 'balance', header: 'Solde', align: 'right', cell: (m) => formatMoney(m.balance_after) },
-          ]}
+          items={items.map((m) => ({
+            key: String(m.id),
+            title: MOVEMENT_LABEL[m.movement_type] ?? m.movement_type,
+            meta: `${dateTime(m.created_at)}${m.user_name ? ` · ${m.user_name}` : ''}`,
+            note: m.reason || undefined,
+            amount: formatMoney(m.amount),
+            tone: m.amount.startsWith('-') ? 'out' : 'in',
+            aside: `Solde ${formatMoney(m.balance_after)}`,
+          }))}
         />
       )}
       {list.hasNextPage && (

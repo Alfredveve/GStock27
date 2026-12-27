@@ -81,6 +81,7 @@ import type {
   PurchaseSummary,
   Supplier,
   SupplierLedgerEntry,
+  CashMovement,
   StockView,
   UserSummary,
   NotificationPage,

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useAllContainers, useContainerMovements, useDepotContainers } from '../api/queries'
 import type { Container } from '../api/types'
+import { ActivityList } from '../components/ActivityList'
 import { DataTable } from '../components/DataTable'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
@@ -25,71 +26,51 @@ function Journal() {
   if (items.length === 0) return <p className="text-sm text-slate-500">Aucun mouvement.</p>
   return (
     <>
-      <DataTable
-        bare
+      <ActivityList
         label="Mouvements d'emballages"
-        rows={items}
-        rowKey={(m) => String(m.id)}
-        columns={[
-          {
-            key: 'date',
-            header: 'Date',
-            cell: (m) => <span className="whitespace-nowrap tabular-nums">{dateTime(m.created_at)}</span>,
-          },
-          {
-            key: 'op',
-            header: 'Opération',
-            primary: true,
-            cell: (m) => (
-              <span className="block min-w-0">
-                <span className="font-medium">{MOVEMENT_LABEL[m.movement_type]}</span>
-                <span className="text-slate-600"> · {m.container_name}</span>
-                {m.reason && <span className="block text-xs text-slate-500 italic">{m.reason}</span>}
-              </span>
+        items={items.map((m) => {
+          const doc =
+            m.reference_type === 'sale'
+              ? `/sales/${m.reference_id}`
+              : m.reference_type === 'purchase'
+                ? `/purchases/${m.reference_id}`
+                : null
+          const party = m.customer_name
+            ? `Client ${m.customer_name}`
+            : m.supplier_name
+              ? `Fournisseur ${m.supplier_name}`
+              : ''
+          const parts = [
+            m.empty_delta !== 0 && `${signed(m.empty_delta)} vides`,
+            m.party_delta !== 0 && `${signed(m.party_delta)} tiers`,
+          ].filter(Boolean)
+          return {
+            key: String(m.id),
+            title: (
+              <>
+                {MOVEMENT_LABEL[m.movement_type]} · {m.container_name}
+              </>
             ),
-          },
-          {
-            key: 'party',
-            header: 'Tiers / document',
-            hideOnMobile: true,
-            cell: (m) => {
-              const doc =
-                m.reference_type === 'sale'
-                  ? `/sales/${m.reference_id}`
-                  : m.reference_type === 'purchase'
-                    ? `/purchases/${m.reference_id}`
-                    : null
-              return (
-                <span className="text-slate-600">
-                  {m.customer_name ? `Client ${m.customer_name}` : m.supplier_name ? `Fournisseur ${m.supplier_name}` : ''}
-                  {doc && m.document_number && (
-                    <Link to={doc} className="ml-2 whitespace-nowrap text-brand-700 underline">
+            meta: (
+              <>
+                {dateTime(m.created_at)}
+                {m.user_name && ` · ${m.user_name}`}
+                {party && ` · ${party}`}
+                {doc && m.document_number && (
+                  <>
+                    {' · '}
+                    <Link to={doc} className="whitespace-nowrap text-brand-700 underline">
                       {m.document_number}
                     </Link>
-                  )}
-                </span>
-              )
-            },
-          },
-          { key: 'user', header: 'Utilisateur', hideOnMobile: true, cell: (m) => m.user_name },
-          {
-            key: 'empty',
-            header: 'Vides',
-            align: 'right',
-            cell: (m) =>
-              m.empty_delta === 0 ? (
-                ''
-              ) : (
-                <span className={m.empty_delta > 0 ? 'text-emerald-700' : 'text-red-700'}>{signed(m.empty_delta)}</span>
-              ),
-          },
-          {
-            key: 'party_delta',
-            header: 'Tiers',
-            align: 'right',
-            cell: (m) => (m.party_delta === 0 ? '' : signed(m.party_delta)),
-          },
-        ]}
+                  </>
+                )}
+              </>
+            ),
+            note: m.reason || undefined,
+            amount: parts.join(' · '),
+            tone: m.empty_delta + m.party_delta < 0 ? 'out' : 'in',
+          }
+        })}
       />
       {q.hasNextPage && (
         <Button variant="secondary" className="mt-2 w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>

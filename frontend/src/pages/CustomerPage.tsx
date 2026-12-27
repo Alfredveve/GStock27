@@ -1,4 +1,4 @@
-import { DataTable } from '../components/DataTable'
+import { ActivityList } from '../components/ActivityList'
 import { ArrowLeft, HandCoins, Pencil, Phone } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -31,52 +31,37 @@ function Ledger({ customerId }: { customerId: string }) {
   if (entries.length === 0) return <p className="text-sm text-slate-500">Aucune opération.</p>
   return (
     <>
-      <DataTable
-        bare
+      <ActivityList
         label="Historique du compte"
-        rows={entries}
-        rowKey={(e) => String(e.id)}
-        columns={[
-          { key: 'date', header: 'Date', cell: (e) => <span className="whitespace-nowrap">{dateTime(e.created_at)}</span> },
-          {
-            key: 'op',
-            header: 'Opération',
-            primary: true,
-            cell: (e) => (
-              <span className="font-medium">
+        items={entries.map((e) => {
+          const debt = e.entry_type === 'sale_credit'
+          return {
+            key: String(e.id),
+            title: (
+              <>
                 {ENTRY_LABEL[e.entry_type]}
                 {e.payment_method && ` · ${PAYMENT_LABEL[e.payment_method]}`}
-              </span>
+              </>
             ),
-          },
-          {
-            key: 'doc',
-            header: 'Pièce',
-            cell: (e) =>
-              e.sale_number && e.reference_id ? (
-                <Link to={`/sales/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
-                  {e.sale_number}
-                </Link>
-              ) : (
-                e.entry_type === 'payment' && e.reference_id ? `réf. ${e.reference_id}` : '—'
-              ),
-          },
-          { key: 'user', header: 'Par', hideOnMobile: true, cell: (e) => e.user_name },
-          {
-            key: 'amount',
-            header: 'Montant',
-            align: 'right',
-            cell: (e) => {
-              const debt = e.entry_type === 'sale_credit'
-              return (
-                <span className={debt ? 'font-semibold text-red-700' : 'font-semibold text-emerald-700'}>
-                  {debt ? '+' : '−'}
-                  {formatMoney(e.entry_type === 'sale_credit' ? e.amount : e.amount.replace(/^-/, ''))}
-                </span>
-              )
-            },
-          },
-        ]}
+            meta: (
+              <>
+                {dateTime(e.created_at)}
+                {e.user_name && ` · ${e.user_name}`}
+                {e.sale_number && e.reference_id && (
+                  <>
+                    {' · '}
+                    <Link to={`/sales/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
+                      {e.sale_number}
+                    </Link>
+                  </>
+                )}
+                {!e.sale_number && e.entry_type === 'payment' && e.reference_id && ` · réf. ${e.reference_id}`}
+              </>
+            ),
+            amount: `${debt ? '+' : '−'}${formatMoney(debt ? e.amount : e.amount.replace(/^-/, ''))}`,
+            tone: debt ? 'out' : 'in',
+          }
+        })}
       />
       {q.hasNextPage && (
         <Button variant="secondary" className="mt-2 w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
