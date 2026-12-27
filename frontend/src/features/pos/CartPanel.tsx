@@ -1,4 +1,3 @@
-import clsx from 'clsx'
 import { FileText, Package, Percent, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Stepper } from '../../components/Stepper'
@@ -10,6 +9,7 @@ import { useOffline } from '../offline/useOffline'
 import { packagingCap } from './availability'
 import { PRICE_TYPE_LABEL, type CartLine, priceTypeOf, unitPrice, useCart } from './cart'
 import { CustomerPicker } from './CustomerPicker'
+import { PriceTypeSwitch } from './PriceTypeSwitch'
 import { discountValid, isZero, lineGross, lineNet } from './totals'
 import { useCartSummary } from './useCartSummary'
 import { MoneyInput } from '../../components/MoneyInput'
@@ -66,7 +66,6 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
   const quote = useCart((s) => s.quote)
   const priceType = useCart((s) => s.priceType)
   const customer = useCart((s) => s.customer)
-  const setPriceType = useCart((s) => s.setPriceType)
   const setQuantity = useCart((s) => s.setQuantity)
   const setReturned = useCart((s) => s.setReturned)
   const clear = useCart((s) => s.clear)
@@ -100,29 +99,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
         </div>
       )}
       <div className="flex items-center justify-between gap-2">
-        <div role="group" aria-label="Type de prix" className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-          {(['retail', 'wholesale', 'mixed'] as const).map((t) => {
-            // Impossible de passer à ce type si une ligne n'a pas de prix dans ce type.
-            const blocked =
-              priceType !== t && lines.some((l) => l.prices[priceTypeOf(l.unitsPerPackage, t)] === null)
-            return (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={priceType === t}
-              disabled={frozen || blocked}
-              title={blocked ? 'Le panier contient un produit sans ce prix : videz le panier pour changer' : undefined}
-              onClick={() => setPriceType(t)}
-              className={clsx(
-                'min-h-9 rounded-md px-3 text-sm',
-                priceType === t ? 'bg-brand-600 text-white' : 'text-slate-600',
-              )}
-            >
-              {t === 'retail' ? 'Détail' : t === 'wholesale' ? 'Gros' : 'Mixte'}
-            </button>
-            )
-          })}
-        </div>
+        <PriceTypeSwitch />
         {lines.length > 0 && !frozen && (
           <Button variant="ghost" onClick={clear} aria-label="Vider le panier">
             <Trash2 className="size-4" aria-hidden /> Vider

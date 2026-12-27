@@ -5,6 +5,7 @@ import type { SaleResponse } from '../api/types'
 import { useCart } from '../features/pos/cart'
 import { CartPanel } from '../features/pos/CartPanel'
 import { CheckoutDialog } from '../features/pos/CheckoutDialog'
+import { PriceTypeSwitch } from '../features/pos/PriceTypeSwitch'
 import { ProductGrid } from '../features/pos/ProductGrid'
 import { ReceiptDialog } from '../features/pos/ReceiptDialog'
 import { SessionGate } from '../features/pos/SessionGate'
@@ -38,7 +39,11 @@ export function PosPage() {
   return (
     <SessionGate>
       <div className="lg:grid lg:grid-cols-[1fr_24rem] lg:gap-4">
-        <ProductGrid />
+        <div className="min-w-0">
+          {/* Téléphone : le mode de prix reste visible avant tout article (le panier est masqué tant qu'il est vide). */}
+          {!desktop && <PriceTypeSwitch className="mb-3" />}
+          <ProductGrid />
+        </div>
         {desktop && (
           <aside className="sticky top-0 h-[calc(100dvh-3.5rem)] rounded-xl border border-slate-200 bg-white p-3">
             <CartPanel onCheckout={startCheckout} />
