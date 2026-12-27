@@ -7,8 +7,9 @@ import { formatMoney } from '../../lib/money'
 import { Field, input } from './fields'
 import { entryPayload, type EntryForm as Form, type EntryKind } from './treasury'
 import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `tresorerie-${crypto.randomUUID()}`
+const newKey = () => `tresorerie-${newUuid()}`
 
 /** Admin : ajustement (solde initial, écart) ou opération bancaire manuelle. */
 export function EntryForm({ account, onDone }: { account: TreasuryAccount; onDone: () => void }) {

@@ -7,9 +7,10 @@ import { useAuth } from '../../stores/auth'
 import { useCurrency } from '../../stores/currency'
 import { IMPORT_KINDS, contentTypeFor, summaryLines } from './imports'
 import { ImportReport } from './ImportReport'
+import { newUuid } from '../../lib/uuid'
 
 const select = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-normal outline-brand-500'
-const newKey = () => `import-${crypto.randomUUID()}`
+const newKey = () => `import-${newUuid()}`
 
 /** Choix du type et du fichier, contrôle automatique, application confirmée en deux temps. */
 export function ImportPanel() {

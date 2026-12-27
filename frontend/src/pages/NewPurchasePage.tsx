@@ -9,8 +9,9 @@ import { cashOutOf, purchasePayload, totals, type PurchaseForm } from '../featur
 import { errorMessage } from '../lib/api'
 import { formatMoney } from '../lib/money'
 import { useAuth } from '../stores/auth'
+import { newUuid } from '../lib/uuid'
 
-const newKey = () => `achat-${crypto.randomUUID()}`
+const newKey = () => `achat-${newUuid()}`
 
 /**
  * Réception d'un achat (Admin/Superuser) : entrée en stock au coût saisi, paiements partiels

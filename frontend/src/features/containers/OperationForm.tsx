@@ -9,8 +9,9 @@ import { CashOutAlert } from '../cash/CashOutAlert'
 import { useCashOut } from '../cash/useCashOut'
 import { OPERATION, operationPayload, type OperationForm as Form, type OperationType } from './containers'
 import { PartyPicker } from './PartyPicker'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `emballages-${crypto.randomUUID()}`
+const newKey = () => `emballages-${newUuid()}`
 const input =
   'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-normal outline-brand-500 aria-invalid:border-red-400'
 

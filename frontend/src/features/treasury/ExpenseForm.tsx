@@ -7,8 +7,9 @@ import { useAuth } from '../../stores/auth'
 import { Field, input } from './fields'
 import { expensePayload, type ExpenseForm as Form } from './treasury'
 import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `depense-${crypto.randomUUID()}`
+const newKey = () => `depense-${newUuid()}`
 
 export function ExpenseForm({ onDone }: { onDone: (id: string) => void }) {
   const depotId = useAuth((s) => s.depotId)

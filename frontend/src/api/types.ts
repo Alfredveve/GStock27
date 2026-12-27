@@ -78,6 +78,17 @@ export interface Dashboard {
     cost: string
     returns: string
   }[]
+  /** Actions en attente (« À traiter »), instantané hors période. */
+  todo: TodoCounts
+}
+
+/** Compteurs d'actions en attente ; comptes et demandes à 0 hors Admin. */
+export interface TodoCounts {
+  quotes_expiring: number
+  purchase_orders_open: number
+  inventories_open: number
+  password_requests: number
+  pending_accounts: number
 }
 
 export interface SalesReport {

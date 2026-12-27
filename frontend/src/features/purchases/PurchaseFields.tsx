@@ -9,6 +9,7 @@ import { CashOutAlert } from '../cash/CashOutAlert'
 import type { useCashOut } from '../cash/useCashOut'
 import { lineTotal, MAX_PAYMENTS, type PaymentForm, type PurchaseLineForm, type PurchaseTotals, type ReturnForm } from './purchase'
 import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
 const METHODS: NonCreditMethod[] = ['cash', 'mobile_money', 'card', 'bank_transfer']
 export const INPUT =
@@ -59,7 +60,7 @@ export function ProductLinesEditor({
     const packagings = p.packagings.filter((k) => k.is_active && k.is_purchasable)
     const largest = packagings[packagings.length - 1]
     if (!largest) return
-    onChange([...lines, { key: crypto.randomUUID(), productName: p.name, packagings, packagingId: largest.id, quantity: '', unitCost: '' }])
+    onChange([...lines, { key: newUuid(), productName: p.name, packagings, packagingId: largest.id, quantity: '', unitCost: '' }])
     setSearch('')
   }
   const update = (i: number, patch: Partial<PurchaseLineForm>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
@@ -214,7 +215,7 @@ export function PaymentsCard({
           variant="secondary"
           className="mt-2"
           onClick={() =>
-            onChange([...payments, { key: crypto.randomUUID(), method: 'cash', amount: compareDecimal(t.due, '0') > 0 ? t.due : '', reference: '' }])
+            onChange([...payments, { key: newUuid(), method: 'cash', amount: compareDecimal(t.due, '0') > 0 ? t.due : '', reference: '' }])
           }
         >
           <Plus className="size-4" aria-hidden /> Paiement

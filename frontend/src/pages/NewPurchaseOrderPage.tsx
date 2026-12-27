@@ -8,8 +8,9 @@ import { INPUT, NotesField, ProductLinesEditor, SupplierSelect } from '../featur
 import { errorMessage } from '../lib/api'
 import { formatMoney } from '../lib/money'
 import { useAuth } from '../stores/auth'
+import { newUuid } from '../lib/uuid'
 
-const newKey = () => `commande-${crypto.randomUUID()}`
+const newKey = () => `commande-${newUuid()}`
 
 /**
  * Commande fournisseur (Admin/Superuser) : aucun effet stock / caisse / dette avant réception.

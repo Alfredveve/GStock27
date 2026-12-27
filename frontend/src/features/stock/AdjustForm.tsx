@@ -7,11 +7,12 @@ import { errorMessage } from '../../lib/api'
 import { useAuth } from '../../stores/auth'
 import { adjustPayload, type AdjustLineForm } from './stock'
 import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
 type Line = AdjustLineForm & { packagings: Packaging[] }
 
 const REASONS = ['Stock initial', 'Casse', 'Perte', 'Correction de saisie']
-const newKey = () => `ajustement-${crypto.randomUUID()}`
+const newKey = () => `ajustement-${newUuid()}`
 const input =
   'block min-h-11 w-full rounded-lg border border-slate-300 px-3 font-normal outline-brand-500 aria-invalid:border-red-400'
 
@@ -44,7 +45,7 @@ export function AdjustForm({ onDone }: { onDone: () => void }) {
     setLines((ls) => [
       ...ls,
       {
-        key: crypto.randomUUID(),
+        key: newUuid(),
         productName: p.name,
         packagingId: largest.id,
         direction: 'in',

@@ -2,10 +2,11 @@ import type { CreateSale, OfflineSale, PaymentMethod, PriceType, SaleResponse } 
 import { addDecimal, subtractDecimal } from '../../lib/money'
 import { type CartLine, unitPrice } from '../pos/cart'
 import { type ContainerFlow, lineNet } from '../pos/totals'
+import { newUuid } from '../../lib/uuid'
 
 /** Clé de vente : UUID, sert aussi d'`operation_id` si la vente part hors ligne. */
 export function newSaleKey(): string {
-  return crypto.randomUUID()
+  return newUuid()
 }
 
 /** Hors ligne : jamais de crédit (encours client invérifiable). */

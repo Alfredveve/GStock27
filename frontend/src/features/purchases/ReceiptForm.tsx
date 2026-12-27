@@ -11,8 +11,9 @@ import { receiptForm, receiptPayload, type ReceiptForm as Form } from './order'
 import { INPUT, NotesField, PaymentsCard, ReturnsCard } from './PurchaseFields'
 import { cashOutOf } from './purchase'
 import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `reception-${crypto.randomUUID()}`
+const newKey = () => `reception-${newUuid()}`
 
 /**
  * Réception d'une commande : quantités préremplies au reste à livrer (vide ou 0 = non reçue),

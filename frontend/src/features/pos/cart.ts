@@ -2,6 +2,7 @@ import { compareDecimal } from '../../lib/money'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { Customer, PriceType, QuoteResponse, UnitPriceType } from '../../api/types'
+import { newUuid } from '../../lib/uuid'
 
 export interface CartLine {
   productId: string
@@ -98,7 +99,7 @@ interface CartState {
 }
 
 // UUID : sert aussi d'`operation_id` si la vente part dans la file hors ligne.
-const newKey = () => crypto.randomUUID()
+const newKey = () => newUuid()
 const MAX_QTY = 100_000
 
 export const useCart = create<CartState>()(

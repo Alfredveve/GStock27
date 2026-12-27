@@ -10,9 +10,10 @@ import { CashOutAlert } from '../cash/CashOutAlert'
 import { useCashOut } from '../cash/useCashOut'
 import { checkPayment } from '../customers/credit'
 import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
 const METHODS: NonCreditMethod[] = ['cash', 'mobile_money', 'card', 'bank_transfer']
-const newKey = () => `reglement-fournisseur-${crypto.randomUUID()}`
+const newKey = () => `reglement-fournisseur-${newUuid()}`
 const REASON = {
   invalid: 'Montant invalide (4 décimales max).',
   zero: 'Le montant doit être positif.',

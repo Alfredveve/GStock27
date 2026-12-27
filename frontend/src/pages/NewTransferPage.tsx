@@ -9,8 +9,9 @@ import { transferPayload, type TransferLineForm } from '../features/transfers/tr
 import { errorMessage } from '../lib/api'
 import { formatInt } from '../lib/money'
 import { useAuth } from '../stores/auth'
+import { newUuid } from '../lib/uuid'
 
-const newKey = () => `transfert-${crypto.randomUUID()}`
+const newKey = () => `transfert-${newUuid()}`
 const input =
   'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-normal outline-brand-500 aria-invalid:border-red-400'
 
@@ -47,7 +48,7 @@ export function NewTransferPage() {
     const packagings = p.packagings.filter((k) => k.is_active)
     const largest = packagings[packagings.length - 1]
     if (!largest) return
-    setLines((ls) => [...ls, { key: crypto.randomUUID(), productId: p.id, productName: p.name, packagings, packagingId: largest.id, quantity: '' }])
+    setLines((ls) => [...ls, { key: newUuid(), productId: p.id, productName: p.name, packagings, packagingId: largest.id, quantity: '' }])
     setSearch('')
     touched()
   }

@@ -7,8 +7,9 @@ import { formatMoney } from '../../lib/money'
 import { Field, input } from './fields'
 import { transferPayload, type TransferForm as Form } from './treasury'
 import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `versement-${crypto.randomUUID()}`
+const newKey = () => `versement-${newUuid()}`
 const label = (a: TreasuryAccount) => `${a.name} (${formatMoney(a.balance)})`
 
 /** Versement coffre → banque (`toBank`) ou banque → coffre. */
