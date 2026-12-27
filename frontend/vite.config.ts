@@ -1,10 +1,18 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
 // L'API Rust écoute sur 8081 (8080 occupé sur ce poste) : proxy en dev, pas de CORS.
 const API_TARGET = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8081'
+
+// HTTPS sur le réseau local (téléphone) : le mode hors ligne (service worker, IndexedDB protégé)
+// exige un contexte sécurisé. Certificat fourni par l'environnement (mkcert), jamais versionné.
+const HTTPS =
+  process.env.VITE_HTTPS_CERT && process.env.VITE_HTTPS_KEY
+    ? { cert: readFileSync(process.env.VITE_HTTPS_CERT), key: readFileSync(process.env.VITE_HTTPS_KEY) }
+    : undefined
 
 export default defineConfig({
   plugins: [
@@ -41,7 +49,11 @@ export default defineConfig({
     }),
   ],
   server: {
+    https: HTTPS,
     proxy: { '/api': { target: API_TARGET, changeOrigin: true } },
+  },
+  preview: {
+    https: HTTPS,
   },
   test: {
     environment: 'jsdom',
