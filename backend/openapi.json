@@ -3187,6 +3187,50 @@
       }
     },
     "/api/v1/cash-sessions/{cash_session_id}/movements": {
+      "get": {
+        "tags": [
+          "cash"
+        ],
+        "summary": "GET /api/v1/cash-sessions/{cash_session_id}/movements?limit&offset — journal paginé, plus récent d'abord.",
+        "operationId": "movements",
+        "parameters": [
+          {
+            "name": "cash_session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mouvements de la session, plus récents d'abord"
+          },
+          "404": {
+            "description": "Introuvable"
+          }
+        }
+      },
       "post": {
         "tags": [
           "cash"

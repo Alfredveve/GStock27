@@ -1,25 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { CashMovement } from '../../api/types'
-import { countTotal, differenceKind, summarize } from './summary'
-
-const mv = (movement_type: CashMovement['movement_type'], amount: string): CashMovement => ({
-  id: 1,
-  movement_type,
-  amount,
-  reference_type: null,
-  reference_id: null,
-  user_id: 'u',
-  reason: null,
-  created_at: '2026-12-07T10:00:00Z',
-})
+import { countTotal, differenceKind, orderTotals } from './summary'
 
 describe('synthèse de caisse', () => {
-  it('totalise par type, dans un ordre fixe', () => {
-    const rows = summarize([
-      mv('cash_out', '-2000'),
-      mv('sale', '16000'),
-      mv('opening_float', '10000'),
-      mv('sale', '750.5'),
+  it('ordonne les totaux serveur par type, dans un ordre fixe', () => {
+    const rows = orderTotals([
+      { movement_type: 'cash_out', count: 1, total: '-2000' },
+      { movement_type: 'sale', count: 2, total: '16750.5' },
+      { movement_type: 'opening_float', count: 1, total: '10000' },
     ])
     expect(rows).toEqual([
       { type: 'opening_float', count: 1, total: '10000' },

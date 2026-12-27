@@ -340,7 +340,7 @@ fn api_v1() -> Router<AppState> {
         .route("/cash-sessions/{cash_session_id}", get(handlers::cash::get))
         .route(
             "/cash-sessions/{cash_session_id}/movements",
-            post(handlers::cash::add_movement),
+            get(handlers::cash::movements).post(handlers::cash::add_movement),
         )
         .route(
             "/cash-sessions/{cash_session_id}/close",

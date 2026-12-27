@@ -297,6 +297,7 @@ export function useCreateSale(depotId: string | null) {
 
 export const cashKeys = {
   session: (id: string) => ['cash-session', id] as const,
+  movements: (id: string) => ['cash-session', id, 'movements'] as const,
   open: (depotId: string) => ['cash-sessions', depotId, 'open'] as const,
   users: ['users'] as const,
 }
@@ -305,6 +306,18 @@ export function useCashSessionById(id: string | undefined) {
   return useQuery({
     queryKey: cashKeys.session(id ?? ''),
     queryFn: () => api.get<CashSession>(`/cash-sessions/${id}`),
+    enabled: !!id,
+  })
+}
+
+/** Journal d'une session, plus récent d'abord, par pages (« Charger plus »). */
+export function useCashMovements(id: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: cashKeys.movements(id ?? ''),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<CashMovement>>(`/cash-sessions/${id}/movements`, { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
     enabled: !!id,
   })
 }
@@ -978,12 +991,15 @@ export function useReplenishment(depotId: string | null, horizonDays: number) {
 }
 
 /** Clients en retard (Admin, Superuser), du plus gros montant échu au plus petit. */
+/** Relances, par pages (« Charger plus »), du plus gros montant échu au plus petit. */
 export function useOverdueCustomers(enabled = true) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['receivables', 'overdue'] as const,
-    queryFn: () => api.get<Page<OverdueCustomer>>('/receivables/overdue', { limit: 200 }),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<OverdueCustomer>>('/receivables/overdue', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
     enabled,
-    select: (p) => p.items,
   })
 }
 

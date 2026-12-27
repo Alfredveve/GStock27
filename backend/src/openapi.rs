@@ -102,6 +102,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::cash::list,
         handlers::cash::current,
         handlers::cash::get,
+        handlers::cash::movements,
         handlers::cash::add_movement,
         handlers::cash::close,
         handlers::customers::list,

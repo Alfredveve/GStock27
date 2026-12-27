@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     dto::common::money,
-    models::cash::{CashMovement, CashSession},
+    models::cash::{CashSession, CashTotal},
 };
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -51,11 +51,20 @@ pub struct SessionListParams {
     pub offset: Option<i64>,
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct CashMovementParams {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct SessionResponse {
     #[serde(flatten)]
     pub session: CashSession,
     /// Espèces attendues en temps réel (= Σ mouvements).
     pub current_cash: Decimal,
-    pub movements: Vec<CashMovement>,
+    /// Totaux par type de mouvement (journal complet : `GET …/movements` pour le détail).
+    pub totals: Vec<CashTotal>,
 }

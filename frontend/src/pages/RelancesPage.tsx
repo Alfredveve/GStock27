@@ -1,5 +1,5 @@
 import { DataTable } from '../components/DataTable'
-import { Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { useOverdueCustomers } from '../api/queries'
 import { errorMessage } from '../lib/api'
 import { formatMoney } from '../lib/money'
@@ -13,6 +13,7 @@ function dayLabel(iso: string): string {
 /** Relances : clients dont une dette non soldée dépasse leur délai de paiement. */
 export function RelancesPage() {
   const q = useOverdueCustomers()
+  const items = q.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <div className="space-y-4">
       <header>
@@ -25,14 +26,14 @@ export function RelancesPage() {
         <Spinner />
       ) : q.isError ? (
         <ErrorBox message={errorMessage(q.error)} />
-      ) : q.data.length === 0 ? (
+      ) : items.length === 0 ? (
         <Card>
           <p className="text-sm text-slate-600">Aucun client en retard.</p>
         </Card>
       ) : (
         <DataTable
           label="Clients en retard"
-          rows={q.data}
+          rows={items}
           rowKey={(r) => r.customer_id}
           rowLink={(r) => `/customers/${r.customer_id}`}
           columns={[
@@ -67,6 +68,11 @@ export function RelancesPage() {
             },
           ]}
         />
+      )}
+      {q.hasNextPage && (
+        <Button variant="secondary" className="w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
+          Charger plus
+        </Button>
       )}
     </div>
   )

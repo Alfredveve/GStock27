@@ -262,10 +262,17 @@ export interface CashSessionRow {
   closing_note: string | null
 }
 
-/** Session détaillée : espèces attendues en temps réel et journal. */
+/** Total d'un type de mouvement sur la session (calculé par le serveur sur toute la session). */
+export interface CashTotal {
+  movement_type: CashMovementType
+  count: number
+  total: string
+}
+
+/** Session détaillée : espèces attendues en temps réel et totaux (le journal est paginé). */
 export interface CashSession extends CashSessionRow {
   current_cash: string
-  movements: CashMovement[]
+  totals: CashTotal[]
 }
 
 export interface UserSummary {

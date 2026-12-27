@@ -8,15 +8,15 @@ use uuid::Uuid;
 use crate::{
     dto::{
         cash::{
-            CloseSession, ManualKind, ManualMovement, OpenSession, SessionListParams,
-            SessionResponse,
+            CashMovementParams, CloseSession, ManualKind, ManualMovement, OpenSession,
+            SessionListParams, SessionResponse,
         },
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
-        cash::{CashMovementType, CashSession},
+        cash::{CashMovement, CashMovementType, CashSession},
         treasury::MovementType,
         user::Role,
     },
@@ -65,7 +65,7 @@ async fn respond(conn: &mut PgConnection, id: Uuid) -> AppResult<SessionResponse
         .ok_or_else(|| AppError::NotFound("session de caisse introuvable".into()))?;
     Ok(SessionResponse {
         current_cash: repo::balance(conn, id).await?.normalize(),
-        movements: repo::movements(conn, id).await?,
+        totals: repo::totals(conn, id).await?,
         session,
     })
 }
@@ -356,6 +356,31 @@ pub async fn get(state: &AppState, auth: &AuthUser, id: Uuid) -> AppResult<Sessi
         .await
         .map_err(|_| AppError::NotFound("session de caisse introuvable".into()))?;
     Ok(resp)
+}
+
+/// Journal paginé d'une session (plus récent d'abord), même accès que `get`.
+pub async fn movements(
+    state: &AppState,
+    auth: &AuthUser,
+    id: Uuid,
+    p: CashMovementParams,
+) -> AppResult<Page<CashMovement>> {
+    let session = {
+        let mut conn = state.db.acquire().await?;
+        repo::find(&mut conn, id).await?
+    }
+    .ok_or_else(|| AppError::NotFound("session de caisse introuvable".into()))?;
+    ensure_can_operate(state, auth, &session)
+        .await
+        .map_err(|_| AppError::NotFound("session de caisse introuvable".into()))?;
+    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0).max(0);
+    let items = repo::movements_page(&state.db, id, limit, offset).await?;
+    Ok(Page {
+        items,
+        limit,
+        offset,
+    })
 }
 
 pub async fn list(

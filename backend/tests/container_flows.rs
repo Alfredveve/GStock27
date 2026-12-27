@@ -386,7 +386,13 @@ async fn anonymous_deposit_refund(db: PgPool) -> R {
         Some("10800"),
         "14900 − 4100"
     );
-    assert!(session["movements"].as_array().is_some_and(|m| {
+    let mv = get(
+        &c,
+        &admin,
+        &format!("/cash-sessions/{}/movements", id_of(&session)?),
+    )
+    .await?;
+    assert!(mv["items"].as_array().is_some_and(|m| {
         m.iter()
             .any(|x| x["movement_type"] == "deposit_refund" && x["amount"] == "-4100")
     }));

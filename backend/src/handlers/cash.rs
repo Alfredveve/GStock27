@@ -7,13 +7,16 @@ use uuid::Uuid;
 
 use crate::{
     dto::{
-        cash::{CloseSession, ManualMovement, OpenSession, SessionListParams, SessionResponse},
+        cash::{
+            CashMovementParams, CloseSession, ManualMovement, OpenSession, SessionListParams,
+            SessionResponse,
+        },
         common::Page,
     },
     errors::AppResult,
     extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    models::cash::CashSession,
+    models::cash::{CashMovement, CashSession},
     services::cash_service as svc,
     state::AppState,
 };
@@ -70,6 +73,21 @@ pub async fn get(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<SessionResponse>> {
     svc::get(&state, &auth, id).await.map(Json)
+}
+
+/// GET /api/v1/cash-sessions/{cash_session_id}/movements?limit&offset — journal paginé, plus récent d'abord.
+#[utoipa::path(
+    get, path = "/cash-sessions/{cash_session_id}/movements", tag = "cash",
+    params(("cash_session_id" = Uuid, Path), CashMovementParams),
+    responses((status = 200, description = "Mouvements de la session, plus récents d'abord"), (status = 404, description = "Introuvable"))
+)]
+pub async fn movements(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    AppQuery(p): AppQuery<CashMovementParams>,
+) -> AppResult<Json<Page<CashMovement>>> {
+    svc::movements(&state, &auth, id, p).await.map(Json)
 }
 
 /// POST /api/v1/cash-sessions/{cash_session_id}/movements — apport/retrait, motif obligatoire, audité.

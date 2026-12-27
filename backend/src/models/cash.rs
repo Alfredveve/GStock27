@@ -50,6 +50,14 @@ pub struct CashSession {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Total d'un type de mouvement sur une session (calcul SQL, exact sur toute la session).
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct CashTotal {
+    pub movement_type: String,
+    pub count: i64,
+    pub total: Decimal,
+}
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct CashMovement {
     pub id: i64,
