@@ -120,8 +120,9 @@ export function KpiCard({
       </span>
       <span
         className={clsx(
-          'mt-1 block font-extrabold tracking-tight tabular-nums [overflow-wrap:anywhere]',
-          compact ? 'text-base sm:text-lg' : 'text-lg sm:text-2xl',
+          // Montant compact : jamais coupé au milieu (pas de rupture dans « 360000,00FCFA »).
+          'mt-1 block font-extrabold tracking-tight tabular-nums',
+          compact ? 'text-base whitespace-nowrap sm:text-lg' : 'text-lg sm:text-2xl [overflow-wrap:anywhere]',
           danger ? 'text-red-700' : 'text-brand-950',
         )}
       >

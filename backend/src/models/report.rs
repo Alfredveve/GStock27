@@ -34,6 +34,21 @@ pub struct StockTotals {
     pub to_regularize: i64,
 }
 
+/// Actions en attente du dépôt (tableau de bord « À traiter »). Comptes et demandes : Admin seul, sinon 0.
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct TodoCounts {
+    /// Devis ouverts dont la validité se termine dans les 7 prochains jours (aujourd'hui inclus).
+    pub quotes_expiring: i64,
+    /// Commandes fournisseurs ouvertes ou partiellement reçues.
+    pub purchase_orders_open: i64,
+    /// Inventaires ouverts (au plus un par dépôt).
+    pub inventories_open: i64,
+    /// Demandes de mot de passe ouvertes (tous dépôts).
+    pub password_requests: i64,
+    /// Comptes en attente d'activation (tous dépôts).
+    pub pending_accounts: i64,
+}
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct TopProduct {
     pub product_id: Uuid,

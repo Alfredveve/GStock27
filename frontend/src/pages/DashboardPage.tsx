@@ -1,11 +1,32 @@
 import clsx from 'clsx'
-import { ArrowDownRight, ArrowUpRight, Boxes, Container, Download, Factory, Minus, Users, Wallet } from 'lucide-react'
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Boxes,
+  ChevronRight,
+  Container,
+  Download,
+  Factory,
+  Minus,
+  Users,
+  Wallet,
+} from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { useDashboard, useDepots, useSalesReport } from '../api/queries'
-import type { Dashboard } from '../api/types'
+import {
+  useCommissions,
+  useDashboard,
+  useDepots,
+  useSalesReport,
+  useStockActivity,
+  useStockList,
+} from '../api/queries'
+import type { ActivityMovement, Dashboard } from '../api/types'
+import { ActivityList } from '../components/ActivityList'
 import { DataTable } from '../components/DataTable'
 import { Button, Card, ErrorBox, KpiCard, Spinner } from '../components/ui'
+import { currentMonth } from '../features/commissions/commission'
 import {
   change,
   chartRange,
@@ -17,8 +38,10 @@ import {
   rangeFor,
   type Preset,
 } from '../features/dashboard/period'
+import { MOVEMENT_LABEL } from '../features/stock/stock'
 import { isZero } from '../features/pos/totals'
 import { api, errorMessage } from '../lib/api'
+import { dateTime } from '../lib/format'
 import { chartNumber, formatInt, formatMoney, subtractDecimal } from '../lib/money'
 import { useAuth } from '../stores/auth'
 
@@ -168,7 +191,7 @@ function Situation({ d }: { d: Dashboard }) {
       <h2 id="situation-title" className="text-[0.9375rem] font-bold text-slate-900">
         Situation actuelle
       </h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <KpiCard
           icon={Boxes}
           label="Valeur du stock"
@@ -287,7 +310,11 @@ function SalesChart({ depotId, preset }: { depotId: string; preset: Preset }) {
       ) : empty ? (
         <p className="py-10 text-center text-sm text-slate-500">Aucune vente sur la période.</p>
       ) : (
-        <div className="h-64">
+        <div
+          className="h-64"
+          role="img"
+          aria-label={`Chiffre d'affaires net par jour, total ${formatMoney(q.data?.totals.revenue ?? '0')}`}
+        >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke={GRID} />
@@ -459,6 +486,245 @@ function TopProducts({ d, depotId }: { d: Dashboard; depotId: string }) {
   )
 }
 
+/** Actions en attente : seuls les compteurs non nuls sont listés (comptes et demandes restent à 0 hors Admin). */
+function TodoPanel({ d }: { d: Dashboard }) {
+  const items = [
+    { label: 'Produits sous le seuil', count: d.stock.low_stock_count, to: '/stock?filter=low', alert: true },
+    { label: 'Stock à régulariser', count: d.stock.to_regularize, to: '/stock?filter=regularize', alert: true },
+    { label: 'Devis expirant sous 7 jours', count: d.todo.quotes_expiring, to: '/quotes', alert: false },
+    { label: 'Commandes fournisseurs ouvertes', count: d.todo.purchase_orders_open, to: '/purchases?tab=orders', alert: false },
+    { label: 'Inventaire en cours', count: d.todo.inventories_open, to: '/stock', alert: false },
+    { label: 'Caisses ouvertes', count: d.open_cash.count, to: '/cash', alert: false },
+    { label: 'Comptes à activer', count: d.todo.pending_accounts, to: '/admin', alert: false },
+    { label: 'Mots de passe à réinitialiser', count: d.todo.password_requests, to: '/admin', alert: false },
+  ].filter((i) => i.count > 0)
+  return (
+    <Card title="À traiter">
+      {items.length === 0 ? (
+        <p className="text-sm text-slate-500">Rien à traiter pour le moment.</p>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {items.map((i) => (
+            <li key={i.label}>
+              <Link
+                to={i.to}
+                className={clsx(
+                  'flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-brand-50/50 focus-visible:outline-2 focus-visible:outline-brand-500',
+                  i.alert && 'border-l-4 border-l-amber-500',
+                )}
+              >
+                <span className="min-w-0">{i.label}</span>
+                <span className="flex shrink-0 items-center gap-1 font-extrabold text-brand-950 tabular-nums">
+                  {formatInt(i.count)}
+                  <ChevronRight className="size-4 text-slate-400" aria-hidden />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+const LOW_STOCK_SHOWN = 6
+
+/** Produits sous le seuil (premier lot de la liste, du plus bas au plus haut). */
+function LowStockPanel({ depotId }: { depotId: string }) {
+  const q = useStockList(depotId, '', true)
+  const items = useMemo(
+    () => (q.data?.pages.flatMap((p) => p.items) ?? []).slice().sort((a, b) => a.quantity_base - b.quantity_base),
+    [q.data],
+  )
+  return (
+    <Card
+      title="Stock à surveiller"
+      action={
+        <Link to="/stock?filter=low" className="text-sm font-semibold text-brand-700 hover:underline">
+          Voir tout
+        </Link>
+      }
+    >
+      {q.isPending ? (
+        <Spinner />
+      ) : q.isError ? (
+        <ErrorBox message={errorMessage(q.error)} />
+      ) : items.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-500">Aucun produit sous le seuil.</p>
+      ) : (
+        <DataTable
+          bare
+          label="Produits sous le seuil"
+          rows={items.slice(0, LOW_STOCK_SHOWN)}
+          rowKey={(s) => s.product_id}
+          rowLink={() => '/stock?filter=low'}
+          columns={[
+            {
+              key: 'product',
+              header: 'Produit',
+              primary: true,
+              cell: (s) => (
+                <span className="min-w-0">
+                  <span className="font-semibold">{s.name}</span>{' '}
+                  <span className="text-xs font-normal text-slate-500">{s.sku}</span>
+                </span>
+              ),
+            },
+            {
+              key: 'qty',
+              header: 'Stock (u.)',
+              align: 'right',
+              cell: (s) => (
+                <span className={clsx('font-semibold tabular-nums', s.quantity_base < 0 ? 'text-red-700' : 'text-slate-900')}>
+                  {formatInt(s.quantity_base)}
+                </span>
+              ),
+            },
+            {
+              key: 'min',
+              header: 'Seuil (u.)',
+              align: 'right',
+              cell: (s) => <span className="text-slate-600">{s.min_quantity_base === null ? '—' : formatInt(s.min_quantity_base)}</span>,
+            },
+          ]}
+        />
+      )}
+    </Card>
+  )
+}
+
+/** Ventes par vendeur sur la période (les six premiers par CA net). */
+function SellersPanel({ depotId, from, to }: { depotId: string; from: string; to: string }) {
+  const q = useSalesReport(depotId, 'seller', from, to)
+  const rows = useMemo(
+    () =>
+      (q.data?.rows ?? [])
+        .slice()
+        .sort((a, b) => chartNumber(b.revenue) - chartNumber(a.revenue))
+        .slice(0, 6),
+    [q.data],
+  )
+  return (
+    <Card title="Ventes par vendeur" className="h-full">
+      {q.isPending ? (
+        <Spinner />
+      ) : q.isError ? (
+        <ErrorBox message={errorMessage(q.error)} />
+      ) : rows.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-500">Aucune vente sur la période.</p>
+      ) : (
+        <DataTable
+          bare
+          label="Ventes par vendeur"
+          rows={rows}
+          rowKey={(r) => r.key}
+          columns={[
+            { key: 'seller', header: 'Vendeur', primary: true, cell: (r) => <span className="font-semibold">{r.label}</span> },
+            { key: 'count', header: 'Ventes', align: 'right', cell: (r) => formatInt(r.sales_count) },
+            {
+              key: 'revenue',
+              header: 'CA net',
+              align: 'right',
+              cell: (r) => <span className="font-semibold">{formatMoney(r.revenue)}</span>,
+            },
+            {
+              key: 'rate',
+              header: 'Marge',
+              align: 'right',
+              cell: (r) => <span className="text-slate-600">{rate(r.margin, r.revenue) ?? '—'}</span>,
+            },
+          ]}
+        />
+      )}
+    </Card>
+  )
+}
+
+/** Derniers mouvements de stock du dépôt courant (tous dépôts reçus, filtrés ici). */
+function ActivityPanel({ depotId }: { depotId: string }) {
+  const q = useStockActivity(true)
+  const items = (q.data?.items ?? []).filter((m) => m.depot_id === depotId).slice(0, 6)
+  return (
+    <Card title="Activité récente">
+      {q.isPending ? (
+        <Spinner />
+      ) : q.isError ? (
+        <ErrorBox message={errorMessage(q.error)} />
+      ) : items.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-500">Aucun mouvement de stock récent.</p>
+      ) : (
+        <ActivityList
+          bare
+          label="Activité récente du dépôt"
+          items={items.map((m: ActivityMovement) => ({
+            key: String(m.id),
+            title: (
+              <>
+                {MOVEMENT_LABEL[m.movement_type]} · {m.product_name}
+              </>
+            ),
+            meta: (
+              <>
+                {dateTime(m.created_at)}
+                {m.user_name && ` · ${m.user_name}`}
+              </>
+            ),
+            note: m.reason || undefined,
+            amount: `${m.quantity > 0 ? '+' : '−'}${formatInt(Math.abs(m.quantity))} ${m.packaging_name}`,
+            tone: m.quantity < 0 ? 'out' : 'in',
+          }))}
+        />
+      )}
+    </Card>
+  )
+}
+
+/** Commissions du mois en cours (Admin/Superuser) : marge, commission, dû et à verser. */
+function CommissionsPanel({ depotId }: { depotId: string }) {
+  const [now] = useState(() => new Date())
+  const q = useCommissions(depotId, currentMonth(now))
+  const rows = q.data?.items ?? []
+  const monthLabel = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+  return (
+    <Card
+      title={`Commissions vendeurs, ${monthLabel}`}
+      action={
+        <Link to="/commissions" className="text-sm font-semibold text-brand-700 hover:underline">
+          Relevés
+        </Link>
+      }
+    >
+      {q.isPending ? (
+        <Spinner />
+      ) : q.isError ? (
+        <ErrorBox message={errorMessage(q.error)} />
+      ) : rows.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-500">Aucune vente commissionnable ce mois-ci.</p>
+      ) : (
+        <DataTable
+          bare
+          label="Commissions vendeurs du mois"
+          rows={rows}
+          rowKey={(r) => r.seller_id}
+          rowLink={(r) => `/commissions/${r.seller_id}?month=${q.data?.month ?? ''}`}
+          columns={[
+            { key: 'seller', header: 'Vendeur', primary: true, cell: (r) => <span className="font-semibold">{r.seller_name}</span> },
+            { key: 'margin', header: 'Marge', align: 'right', cell: (r) => formatMoney(r.margin) },
+            { key: 'commission', header: 'Commission', align: 'right', cell: (r) => formatMoney(r.commission) },
+            { key: 'due', header: 'Dû', align: 'right', cell: (r) => formatMoney(r.due) },
+            {
+              key: 'payable',
+              header: 'À verser',
+              align: 'right',
+              cell: (r) => <span className="font-bold text-brand-950">{formatMoney(r.amount_payable)}</span>,
+            },
+          ]}
+        />
+      )}
+    </Card>
+  )
+}
+
 export function DashboardPage() {
   const depotId = useAuth((s) => s.depotId)
   const depot = useDepots().data?.find((d) => d.id === depotId)
@@ -508,6 +774,7 @@ export function DashboardPage() {
       ) : (
         <>
           <PeriodSummary d={q.data} prev={prev.isPlaceholderData || q.isPlaceholderData ? undefined : prev.data} label={PERIOD_TEXT[preset]} against={PREVIOUS_TEXT[preset]} />
+          <TodoPanel d={q.data} />
           <Situation d={q.data} />
           <div className="grid gap-4 xl:grid-cols-3">
             <div className="min-w-0 xl:col-span-2">
@@ -516,6 +783,12 @@ export function DashboardPage() {
             <Payments d={q.data} />
           </div>
           <TopProducts d={q.data} depotId={depotId} />
+          <div className="grid gap-4 2xl:grid-cols-2">
+            <SellersPanel depotId={depotId} from={period.from} to={period.to} />
+            <LowStockPanel depotId={depotId} />
+          </div>
+          <ActivityPanel depotId={depotId} />
+          <CommissionsPanel depotId={depotId} />
         </>
       )}
     </div>

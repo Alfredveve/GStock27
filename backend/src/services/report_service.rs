@@ -140,6 +140,7 @@ pub async fn dashboard(
     let returns = repo::returns_totals(db, depot_id, from, to).await?;
     let refunds = repo::refunds_by_method(db, depot_id, from, to).await?;
     let stock = repo::stock_totals(db, depot_id).await?;
+    let todo = repo::todo_counts(db, depot_id, &tz, auth.role == Role::Admin).await?;
     Ok(Dashboard {
         sales: sales_summary(totals, methods, returns, refunds)?,
         purchases: count_value(repo::purchases_totals(db, depot_id, from, to).await?),
@@ -157,6 +158,7 @@ pub async fn dashboard(
             held_by_customers: count_value(repo::customer_containers_value(db).await?),
         },
         top_products: repo::top_products(db, depot_id, from, to, TOP_PRODUCTS).await?,
+        todo,
         period: Period { from, to, tz },
     })
 }
