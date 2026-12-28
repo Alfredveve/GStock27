@@ -95,20 +95,13 @@
     color: var(--color-brand-950);
   }
 
-  /* Fiche d'audit ouverte : seule la fiche est imprimée (sans fond, fermeture ni overlay). */
+  /* Fiche d'audit à imprimer : la page est masquée, seule la copie d'impression (portail sur body) reste. */
   @media print {
-    body:has([data-audit-entry]) > :not([role="dialog"]) {
+    body:has([data-audit-print]) > #root {
       display: none !important;
     }
-    body:has([data-audit-entry]) [role="dialog"] {
-      position: static !important;
-      transform: none !important;
-      width: auto !important;
-      max-height: none !important;
-      box-shadow: none !important;
-    }
-    body:has([data-audit-entry]) [role="dialog"] button[aria-label="Fermer"] {
-      display: none !important;
+    [data-audit-print] {
+      zoom: 0.8;
     }
   }
 

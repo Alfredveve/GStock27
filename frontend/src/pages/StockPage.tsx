@@ -19,6 +19,7 @@ import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner, Tabs } from '../components/ui'
 import { Check } from '../features/catalog/fields'
 import { AdjustForm } from '../features/stock/AdjustForm'
+import { DepotTotals } from '../features/stock/DepotTotals'
 import { MovementList } from '../features/stock/MovementList'
 import { ProductStock } from '../features/stock/ProductStock'
 import { ReplenishmentPanel } from '../features/stock/ReplenishmentPanel'
@@ -217,6 +218,7 @@ const secondaryLink =
 
 const TABS = [
   { id: 'levels', label: 'Niveaux' },
+  { id: 'totals', label: 'Par dépôt' },
   { id: 'movements', label: 'Mouvements' },
   {
     id: 'replenishment',
@@ -233,7 +235,8 @@ export function StockPage() {
   const manager = isManager(useAuth((s) => s.user))
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
-  const tab = requested === 'movements' || requested === 'replenishment' ? requested : 'levels'
+  const tab =
+    requested === 'movements' || requested === 'replenishment' || requested === 'totals' ? requested : 'levels'
   const [open, setOpen] = useState<StockView | null>(null)
   const [adjusting, setAdjusting] = useState(false)
   return (
@@ -267,6 +270,7 @@ export function StockPage() {
         onChange={(id) => setParams(id === 'levels' ? {} : { tab: id }, { replace: true })}
       />
       {tab === 'levels' && <Levels onOpen={setOpen} />}
+      {tab === 'totals' && <DepotTotals />}
       {tab === 'movements' && (
         <Card>
           <MovementList />

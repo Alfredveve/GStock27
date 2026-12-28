@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { ExternalLink, Globe, Printer } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { useAuditLogs, useDepots } from '../api/queries'
 import type { AuditLog } from '../api/types'
@@ -9,7 +10,7 @@ import { DateRange } from '../components/DateRange'
 import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Sheet } from '../components/Sheet'
 import { Button, ErrorBox, Spinner } from '../components/ui'
-import { actionLabel, CATEGORIES, changes, entityLabel, entityLink } from '../features/audit/audit'
+import { actionLabel, CATEGORIES, changes, entityLabel, entityLink, fieldLabel, fieldValue } from '../features/audit/audit'
 import { errorMessage } from '../lib/api'
 import { dateTime } from '../lib/format'
 import { isAdmin, useAuth } from '../stores/auth'
@@ -45,7 +46,7 @@ function Tile({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** Détail d'une entrée : contexte, motif, champs modifiés (avant → après), lien vers l'élément. */
-function EntryDetail({ e }: { e: AuditLog }) {
+function EntryDetail({ e, onPrint }: { e: AuditLog; onPrint?: (e: AuditLog) => void }) {
   const diff = changes(e.old_values, e.new_values)
   const link = entityLink(e.entity_type, e.entity_id)
   const modified = diff.filter((c) => c.context === undefined)
@@ -60,9 +61,11 @@ function EntryDetail({ e }: { e: AuditLog }) {
           )}
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs text-slate-600">{e.action}</span>
         </div>
-        <Button variant="secondary" onClick={() => window.print()} className="print:hidden">
-          <Printer className="size-4" aria-hidden /> Imprimer
-        </Button>
+        {onPrint && (
+          <Button variant="secondary" onClick={() => onPrint(e)} className="print:hidden">
+            <Printer className="size-4" aria-hidden /> Imprimer
+          </Button>
+        )}
       </div>
 
       <dl className="grid gap-3 sm:grid-cols-2">
@@ -100,16 +103,16 @@ function EntryDetail({ e }: { e: AuditLog }) {
           <ul className="space-y-2">
             {modified.map((c) => (
               <li key={c.key} className="rounded-xl border border-slate-200 bg-white p-3">
-                <p className="text-xs font-semibold text-slate-600">{c.key}</p>
+                <p className="text-xs font-semibold text-slate-600">{fieldLabel(c.key)}</p>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums">
                   {c.before !== undefined && (
-                    <span className="break-all text-slate-400 line-through">{c.before || '—'}</span>
+                    <span className="break-all text-slate-400 line-through">{fieldValue(c.key, c.before) || '—'}</span>
                   )}
                   {c.before !== undefined && c.after !== undefined && (
                     <span aria-hidden className="text-slate-400">→</span>
                   )}
                   {c.after !== undefined && (
-                    <span className="break-all font-semibold text-brand-950">{c.after || '—'}</span>
+                    <span className="break-all font-semibold text-brand-950">{fieldValue(c.key, c.after) || '—'}</span>
                   )}
                 </div>
               </li>
@@ -124,8 +127,8 @@ function EntryDetail({ e }: { e: AuditLog }) {
           <dl className="grid gap-x-4 gap-y-2 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
             {context.map((c) => (
               <div key={c.key} className="min-w-0">
-                <dt className="text-xs font-medium text-slate-500">{c.key}</dt>
-                <dd className="break-all tabular-nums text-slate-900">{c.context}</dd>
+                <dt className="text-xs font-medium text-slate-500">{fieldLabel(c.key)}</dt>
+                <dd className="break-all tabular-nums text-slate-900">{fieldValue(c.key, c.context)}</dd>
               </div>
             ))}
           </dl>
@@ -149,6 +152,16 @@ export function AuditPage() {
   const [period, setPeriod] = useState<Period>('7d')
   const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
   const [open, setOpen] = useState<AuditLog | null>(null)
+  // Copie d'impression : la fiche est fermée, puis imprimée depuis un bloc rendu sur body.
+  const [printing, setPrinting] = useState<AuditLog | null>(null)
+  useEffect(() => {
+    if (!printing) return
+    const t = window.setTimeout(() => {
+      window.print()
+      setPrinting(null)
+    }, 0)
+    return () => window.clearTimeout(t)
+  }, [printing])
   const scope = admin && all ? null : depotId
   // Dates saisies : elles remplacent les raccourcis de période.
   const custom = dates.from !== '' || dates.to !== ''
@@ -271,8 +284,15 @@ export function AuditPage() {
       )}
 
       <Sheet open={open !== null} onOpenChange={(o) => !o && setOpen(null)} title={open ? actionLabel(open.action) : ''}>
-        {open && <EntryDetail e={open} />}
+        {open && <EntryDetail e={open} onPrint={(e) => { setPrinting(e); setOpen(null) }} />}
       </Sheet>
+      {printing &&
+        createPortal(
+          <div data-audit-print className="hidden bg-white p-6 print:block">
+            <EntryDetail e={printing} />
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

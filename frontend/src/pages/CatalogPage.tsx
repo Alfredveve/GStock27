@@ -112,7 +112,7 @@ export function CatalogPage() {
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">Inactif</span>
                   )}
                   {p.kind === 'service' && (
-                    <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-normal text-violet-700">Service</span>
+                    <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-normal text-brand-700">Service</span>
                   )}
                 </span>
               ),

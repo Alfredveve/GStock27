@@ -1,3 +1,5 @@
+import { formatMoney } from '../../lib/money'
+
 export const CATEGORIES: { id: string; label: string }[] = [
   { id: '', label: 'Tout' },
   { id: 'sale', label: 'Ventes' },
@@ -202,4 +204,32 @@ export function entityLink(type: string, id: string | null): string | null {
     supplier: '/suppliers/',
   }
   return base[type] ? base[type] + id : null
+}
+
+/** Libellés lisibles des champs enregistrés dans `old_values` / `new_values`. */
+export const FIELD_LABEL: Record<string, string> = {
+  expected_cash: 'Espèces attendues',
+  counted_cash: 'Espèces comptées',
+  difference: 'Écart',
+  total: 'Total',
+  amount: 'Montant',
+  balance: 'Solde',
+  paid_total: 'Total payé',
+  change_due: 'Monnaie rendue',
+  status: 'Statut',
+  reason: 'Motif',
+  name: 'Nom',
+  code: 'Code',
+  price: 'Prix',
+}
+
+/** Champs dont la valeur est un montant (affiché avec la devise). */
+const MONEY_FIELDS = new Set(['expected_cash', 'counted_cash', 'difference', 'total', 'amount', 'balance', 'paid_total', 'change_due', 'price'])
+
+export const fieldLabel = (key: string) => FIELD_LABEL[key] ?? key
+
+/** Valeur lisible d'un champ : montant formaté avec la devise si le champ en est un. */
+export function fieldValue(key: string, value: string | undefined): string | undefined {
+  if (value === undefined || !MONEY_FIELDS.has(key)) return value
+  return formatMoney(value)
 }

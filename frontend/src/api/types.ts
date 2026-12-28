@@ -186,6 +186,37 @@ export interface StockView {
   updated_at: string
 }
 
+/** Part d'un produit dans un dépôt (GET /stock/totals). */
+export interface DepotTotal {
+  depot_id: string
+  depot_code: string
+  depot_name: string
+  quantity_base: number
+  stock_value: string
+}
+
+/** Total d'un produit sur les dépôts accessibles (GET /stock/totals). */
+export interface ProductTotal {
+  product_id: string
+  sku: string
+  name: string
+  /** Somme des dépôts listés, en unité de base. */
+  quantity_base: number
+  stock_value: string
+  depots: DepotTotal[]
+}
+
+/** Valeur totale de tous les produits d'un dépôt, avec alertes (GET /stock/depots). */
+export interface DepotStockTotal {
+  depot_id: string
+  depot_code: string
+  depot_name: string
+  stock_value: string
+  products_in_stock: number
+  low_stock_count: number
+  to_regularize: number
+}
+
 export type StockMovementType =
   | 'adjustment'
   | 'unpack'

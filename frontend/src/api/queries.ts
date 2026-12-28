@@ -82,6 +82,8 @@ import type {
   Supplier,
   SupplierLedgerEntry,
   CashMovement,
+  DepotStockTotal,
+  ProductTotal,
   StockView,
   UserSummary,
   NotificationPage,
@@ -924,6 +926,32 @@ export function useStockList(
       last.items.length < last.limit ? undefined : last.offset + last.items.length,
     placeholderData: keepPreviousData,
     enabled: !!depotId,
+  })
+}
+
+/** Totaux par produit sur les dépôts accessibles, avec détail par dépôt (recherche nom/SKU). */
+export function useProductTotals(search: string) {
+  return useInfiniteQuery({
+    queryKey: ['stock', 'totals', search],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<ProductTotal>>('/stock/totals', {
+        search: search || undefined,
+        limit: STOCK_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Valeur et alertes de tous les produits, par dépôt accessible. */
+export function useDepotStockTotals() {
+  return useQuery({
+    queryKey: ['stock', 'depots'],
+    queryFn: () => api.get<DepotStockTotal[]>('/stock/depots'),
+    placeholderData: keepPreviousData,
   })
 }
 

@@ -26,7 +26,7 @@ export function OfflineStatus({ className }: { className?: string }) {
         title="Synchroniser maintenant"
         className={clsx(
           'inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 font-medium',
-          !online ? 'bg-amber-100 text-amber-900' : pending > 0 ? 'bg-sky-100 text-sky-900' : 'bg-emerald-50 text-emerald-800',
+          !online ? 'bg-amber-100 text-amber-900' : pending > 0 ? 'bg-brand-100 text-brand-900' : 'bg-emerald-50 text-emerald-800',
         )}
       >
         <Icon className={clsx('size-3.5', syncing && 'animate-spin')} aria-hidden />
