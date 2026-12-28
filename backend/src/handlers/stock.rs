@@ -9,9 +9,9 @@ use crate::{
     dto::{
         common::Page,
         stock::{
-            ActivityParams, AdjustmentRequest, MovementListParams, ProductTotalView,
-            ReplenishmentParams, ReplenishmentReport, StockListParams, StockView, ThresholdRequest,
-            TotalsParams,
+            ActivityParams, AdjustmentRequest, DepotStockTotalView, MovementListParams,
+            ProductTotalView, ReplenishmentParams, ReplenishmentReport, StockListParams, StockView,
+            ThresholdRequest, TotalsParams,
         },
     },
     errors::AppResult,
@@ -79,6 +79,18 @@ pub async fn activity(
     AppQuery(p): AppQuery<ActivityParams>,
 ) -> AppResult<Json<Page<ActivityMovement>>> {
     svc::activity(&state, &auth, p).await.map(Json)
+}
+
+/// GET /api/v1/stock/depots — valeur et alertes par dépôt accessible (tous produits).
+#[utoipa::path(
+    get, path = "/stock/depots", tag = "stock",
+    responses((status = 200, description = "Synthèse de stock par dépôt accessible"))
+)]
+pub async fn depot_totals(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> AppResult<Json<Vec<DepotStockTotalView>>> {
+    svc::depot_summaries(&state, &auth).await.map(Json)
 }
 
 /// GET /api/v1/stock/totals?search&limit&offset — total par produit sur les dépôts accessibles.

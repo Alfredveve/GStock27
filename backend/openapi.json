@@ -2963,6 +2963,20 @@
         }
       }
     },
+    "/api/v1/stock/depots": {
+      "get": {
+        "tags": [
+          "stock"
+        ],
+        "summary": "GET /api/v1/stock/depots — valeur et alertes par dépôt accessible (tous produits).",
+        "operationId": "depot_totals",
+        "responses": {
+          "200": {
+            "description": "Synthèse de stock par dépôt accessible"
+          }
+        }
+      }
+    },
     "/api/v1/depots/{depot_id}/stock/adjustments": {
       "post": {
         "tags": [

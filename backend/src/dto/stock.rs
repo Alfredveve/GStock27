@@ -192,6 +192,22 @@ pub struct ProductTotalView {
     pub depots: Vec<DepotTotalView>,
 }
 
+/// Valeur totale de stock d'un dépôt accessible (tous ses produits), avec alertes.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DepotStockTotalView {
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub depot_name: String,
+    /// Valeur de stock de tous les produits du dépôt, exacte.
+    pub stock_value: Decimal,
+    /// Produits à quantité positive.
+    pub products_in_stock: i64,
+    /// Produits sous leur seuil d'alerte.
+    pub low_stock_count: i64,
+    /// Produits à régulariser (stock négatif).
+    pub to_regularize: i64,
+}
+
 /// Part d'un produit dans un dépôt.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct DepotTotalView {

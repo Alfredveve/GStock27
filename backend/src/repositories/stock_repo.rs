@@ -467,6 +467,44 @@ pub struct ProductTotalRow {
     pub stock_value: Decimal,
 }
 
+/// Synthèse d'un dépôt visible : valeur de tous ses produits et alertes.
+#[derive(Debug, sqlx::FromRow)]
+pub struct DepotSummaryRow {
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub depot_name: String,
+    pub stock_value: Decimal,
+    pub products_in_stock: i64,
+    pub low_stock_count: i64,
+    pub to_regularize: i64,
+}
+
+/// Synthèse par dépôt visible (dépôts actifs ; Admin = tous, sinon `user_depots`).
+pub async fn depot_summaries(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+) -> Result<Vec<DepotSummaryRow>, sqlx::Error> {
+    sqlx::query_as::<_, DepotSummaryRow>(
+        "SELECT d.id AS depot_id, d.code AS depot_code, d.name AS depot_name, \
+                COALESCE(sum(si.stock_value), 0) AS stock_value, \
+                count(si.product_id) FILTER (WHERE si.quantity_base > 0) AS products_in_stock, \
+                count(si.product_id) FILTER (WHERE si.min_quantity_base IS NOT NULL \
+                                               AND si.quantity_base <= si.min_quantity_base) AS low_stock_count, \
+                count(si.product_id) FILTER (WHERE si.quantity_base < 0 OR EXISTS (SELECT 1 FROM stock_balances b \
+                    WHERE b.depot_id = si.depot_id AND b.product_id = si.product_id \
+                      AND b.quantity < 0)) AS to_regularize \
+         FROM depots d LEFT JOIN stock_items si ON si.depot_id = d.id \
+         WHERE d.is_active AND ($1 OR d.id IN (SELECT depot_id FROM user_depots WHERE user_id = $2)) \
+         GROUP BY d.id, d.code, d.name \
+         ORDER BY d.code",
+    )
+    .bind(all_depots)
+    .bind(user_id)
+    .fetch_all(db)
+    .await
+}
+
 /// Solde d'un produit dans un dépôt visible.
 #[derive(Debug, sqlx::FromRow)]
 pub struct DepotTotalRow {

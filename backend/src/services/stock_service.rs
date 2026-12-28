@@ -12,10 +12,10 @@ use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
-            ActivityParams, AdjustmentRequest, DepotTotalView, MovementListParams,
-            ProductTotalView, ReplenishmentPackaging, ReplenishmentParams, ReplenishmentReport,
-            ReplenishmentView, SoldView, StockListParams, StockView, ThresholdRequest,
-            TotalsParams,
+            ActivityParams, AdjustmentRequest, DepotStockTotalView, DepotTotalView,
+            MovementListParams, ProductTotalView, ReplenishmentPackaging, ReplenishmentParams,
+            ReplenishmentReport, ReplenishmentView, SoldView, StockListParams, StockView,
+            ThresholdRequest, TotalsParams,
         },
     },
     errors::{AppError, AppResult},
@@ -715,6 +715,27 @@ pub async fn totals(
         limit,
         offset,
     })
+}
+
+/// Valeur et alertes par dépôt accessible (tous produits confondus).
+pub async fn depot_summaries(
+    state: &AppState,
+    auth: &AuthUser,
+) -> AppResult<Vec<DepotStockTotalView>> {
+    let all = auth.role == Role::Admin;
+    let rows = repo::depot_summaries(&state.db, auth.id(), all).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| DepotStockTotalView {
+            depot_id: r.depot_id,
+            depot_code: r.depot_code,
+            depot_name: r.depot_name,
+            stock_value: r.stock_value,
+            products_in_stock: r.products_in_stock,
+            low_stock_count: r.low_stock_count,
+            to_regularize: r.to_regularize,
+        })
+        .collect())
 }
 
 /// Activité récente de stock de tous les dépôts accessibles (Admin : tous les dépôts actifs),

@@ -96,6 +96,7 @@ pub const API_PREFIX: &str = "/api/v1";
         handlers::notifications::read,
         handlers::notifications::read_all,
         handlers::stock::totals,
+        handlers::stock::depot_totals,
         handlers::stock::adjust,
         handlers::stock::set_threshold,
         handlers::cash::open,

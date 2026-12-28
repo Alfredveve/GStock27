@@ -282,6 +282,7 @@ fn api_v1() -> Router<AppState> {
         )
         .route("/stock/activity", get(handlers::stock::activity))
         .route("/stock/totals", get(handlers::stock::totals))
+        .route("/stock/depots", get(handlers::stock::depot_totals))
         .route(
             "/depots/{depot_id}/stock/adjustments",
             post(handlers::stock::adjust),
