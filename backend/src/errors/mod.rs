@@ -29,6 +29,26 @@ pub enum AppError {
     /// Encours client dépassé (vente à crédit) : HTTP 400.
     #[error("{0}")]
     CreditLimitExceeded(String),
+    /// Toute vente exige un client identifié (traçabilité) : HTTP 400.
+    #[error(
+        "client obligatoire pour toute vente : sélectionnez ou créez un client (nom et téléphone)"
+    )]
+    CustomerRequired,
+    /// Client sans téléphone (pièce justificative absente) : HTTP 400.
+    #[error("{0}")]
+    CustomerPhoneRequired(String),
+    /// Client de passage sans téléphone valide (6 à 15 chiffres) : HTTP 400.
+    #[error("walk_in.phone : 6 à 15 chiffres requis")]
+    WalkInPhoneRequired,
+    /// Vente à perte (prix catalogue sous le CUMP) sans dérogation Admin : HTTP 400.
+    #[error("{0}")]
+    SaleAtLoss(String),
+    /// Prix catalogue modifié sous le seuil de marge sans motif Admin : HTTP 400.
+    #[error("{0}")]
+    MarginBelowThreshold(String),
+    /// Vente qui ferait descendre le stock sous le seuil du produit (réserve, Admin compris) : HTTP 400.
+    #[error("{0}")]
+    BelowThreshold(String),
     #[error("authentification requise")]
     Unauthorized,
     #[error("identifiants invalides")]
@@ -110,6 +130,12 @@ impl AppError {
             Self::InsufficientStock(_) => (StatusCode::BAD_REQUEST, "INSUFFICIENT_STOCK"),
             Self::CashSessionRequired => (StatusCode::BAD_REQUEST, "CASH_SESSION_REQUIRED"),
             Self::CreditLimitExceeded(_) => (StatusCode::BAD_REQUEST, "CREDIT_LIMIT_EXCEEDED"),
+            Self::CustomerRequired => (StatusCode::BAD_REQUEST, "CUSTOMER_REQUIRED"),
+            Self::CustomerPhoneRequired(_) => (StatusCode::BAD_REQUEST, "CUSTOMER_PHONE_REQUIRED"),
+            Self::WalkInPhoneRequired => (StatusCode::BAD_REQUEST, "WALK_IN_PHONE_REQUIRED"),
+            Self::SaleAtLoss(_) => (StatusCode::BAD_REQUEST, "SALE_AT_LOSS"),
+            Self::MarginBelowThreshold(_) => (StatusCode::BAD_REQUEST, "MARGIN_BELOW_THRESHOLD"),
+            Self::BelowThreshold(_) => (StatusCode::BAD_REQUEST, "BELOW_THRESHOLD"),
             Self::PriceUnknown(_) => (StatusCode::BAD_REQUEST, "PRICE_UNKNOWN"),
             Self::CreditOfflineForbidden => (StatusCode::BAD_REQUEST, "CREDIT_OFFLINE_FORBIDDEN"),
             Self::SafeInsufficient(_) => (StatusCode::BAD_REQUEST, "SAFE_INSUFFICIENT"),

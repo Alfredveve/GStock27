@@ -32,7 +32,9 @@ Conventions générales du frontend : `frontend/CLAUDE.md`. Cette compétence ne
 - Tableau dans sa propre carte ; ligne d'en-tête distincte (graisse renforcée, bordure inférieure nette).
 - **Alignement :** textes, dates, références, statuts à gauche ; nombres, quantités, taux, montants à droite avec `tabular-nums`.
 - Lignes aérées (padding vertical) et séparateur horizontal léger ; statuts (Vente, Annulation, Retour, Transformé en vente…) en badges compacts uniformes.
-- Montants toujours via `formatMoney` (`lib/money.ts`) — la disposition ne change jamais le formatage ni les calculs.
+- Montants toujours via `formatMoney` (`lib/money.ts`, devise incluse) — la disposition ne change jamais le formatage ni les calculs.
+- Toute liste de données passe par `DataTable` (tableau quadrillé ≥ 768 px, cartes empilées en dessous) ; plus de `<ul divide-y>` pour des données à plusieurs champs.
+- Filtres au-dessus du tableau, sur une ligne : période/statut en `Chips`, catégorie en `<select>` compact, bascules (« Tous les dépôts ») en bouton à état ; détail d'une ligne dans une `Sheet` (clic sur la ligne), pas de ligne dépliable.
 
 ## 6. Formulaires, onglets & modales
 - **Onglets** (Soldes / Dépenses / Journal / Réglages, Utilisateurs / Dépôts / Devise…) : barre de séparation continue, indicateur actif net ; garder l'état dans l'URL (`?tab=`).
@@ -46,4 +48,5 @@ Conventions générales du frontend : `frontend/CLAUDE.md`. Cette compétence ne
 3. Chaque groupe d'informations dans une carte au padding régulier.
 4. Colonnes numériques à droite (`tabular-nums`), textes à gauche.
 5. Formulaires et modales : libellés au-dessus, pied de page séparé pour les actions.
-6. Rendu contrôlé à ≥ 1024 px et en mobile ; `npm run build`, `npm run lint` et `npm test` passent.
+6. Rendu contrôlé à ≥ 1024 px et en mobile (390 px) sur la base de scan, avec des données réelles (créer puis annuler une opération de test si l'écran est vide) ; `npm run build`, `npm run lint` et `npm test` passent.
+7. Aucune valeur tronquée (« … ») sur mobile, montants avec leur devise, libellés en français (jamais un code brut comme `purchase_order.cancel`).

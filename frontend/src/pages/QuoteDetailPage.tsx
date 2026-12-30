@@ -6,7 +6,7 @@ import { useCancelQuote, useCustomer, useDepots, useQuote } from '../api/queries
 import type { QuoteResponse } from '../api/types'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, FormActions, Spinner } from '../components/ui'
-import { useCart } from '../features/pos/cart'
+import { PRICE_TYPE_LABEL, useCart } from '../features/pos/cart'
 import { isZero } from '../features/pos/totals'
 import { QuoteBadge } from '../features/quotes/QuoteBadge'
 import { quoteState } from '../features/quotes/quotes'
@@ -149,7 +149,7 @@ function QuoteView({ quote }: { quote: QuoteResponse }) {
         </div>
       )}
 
-      <Card title={`Articles · prix ${quote.price_type === 'retail' ? 'détail' : 'gros'}`}>
+      <Card title={`Articles · prix ${PRICE_TYPE_LABEL[quote.price_type]}`}>
         <DataTable
           bare
           label="Articles"

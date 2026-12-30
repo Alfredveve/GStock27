@@ -1,8 +1,10 @@
-import { ArrowLeft, Pencil, Plus, Repeat } from 'lucide-react'
+import { ArrowLeft, Plus, Repeat } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useAllContainers, useContainerMovements, useDepotContainers } from '../api/queries'
-import type { Container, ContainerMovementView } from '../api/types'
+import type { Container } from '../api/types'
+import { ActivityList } from '../components/ActivityList'
+import { DataTable } from '../components/DataTable'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { ContainerForm } from '../features/containers/ContainerForm'
@@ -15,12 +17,6 @@ import { isManager, useAuth } from '../stores/auth'
 
 const signed = (n: number) => (n > 0 ? `+${formatInt(n)}` : n < 0 ? `−${formatInt(-n)}` : '0')
 
-function Party({ m }: { m: ContainerMovementView }) {
-  if (m.customer_name) return <> · client {m.customer_name}</>
-  if (m.supplier_name) return <> · fournisseur {m.supplier_name}</>
-  return null
-}
-
 function Journal() {
   const depotId = useAuth((s) => s.depotId)
   const q = useContainerMovements(depotId)
@@ -30,37 +26,52 @@ function Journal() {
   if (items.length === 0) return <p className="text-sm text-slate-500">Aucun mouvement.</p>
   return (
     <>
-      <ul className="divide-y divide-slate-100">
-        {items.map((m) => {
-          const doc = m.reference_type === 'sale' ? `/sales/${m.reference_id}` : m.reference_type === 'purchase' ? `/purchases/${m.reference_id}` : null
-          return (
-            <li key={m.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-              <div className="min-w-0">
-                <p className="font-medium">
-                  {MOVEMENT_LABEL[m.movement_type]} <span className="font-normal text-slate-600">· {m.container_name}</span>
-                </p>
-                <p className="text-xs text-slate-500">
-                  {dateTime(m.created_at)} · {m.user_name}
-                  <Party m={m} />
-                  {doc && m.document_number && (
-                    <>
-                      {' · '}
-                      <Link to={doc} className="whitespace-nowrap text-brand-700 underline">
-                        {m.document_number}
-                      </Link>
-                    </>
-                  )}
-                </p>
-                {m.reason && <p className="text-xs text-slate-600 italic">{m.reason}</p>}
-              </div>
-              <div className="shrink-0 text-right text-xs tabular-nums">
-                {m.empty_delta !== 0 && <p className={m.empty_delta > 0 ? 'text-emerald-700' : 'text-red-700'}>vides {signed(m.empty_delta)}</p>}
-                {m.party_delta !== 0 && <p className="text-slate-600">tiers {signed(m.party_delta)}</p>}
-              </div>
-            </li>
-          )
+      <ActivityList
+        label="Mouvements d'emballages"
+        items={items.map((m) => {
+          const doc =
+            m.reference_type === 'sale'
+              ? `/sales/${m.reference_id}`
+              : m.reference_type === 'purchase'
+                ? `/purchases/${m.reference_id}`
+                : null
+          const party = m.customer_name
+            ? `Client ${m.customer_name}`
+            : m.supplier_name
+              ? `Fournisseur ${m.supplier_name}`
+              : ''
+          const parts = [
+            m.empty_delta !== 0 && `${signed(m.empty_delta)} vides`,
+            m.party_delta !== 0 && `${signed(m.party_delta)} tiers`,
+          ].filter(Boolean)
+          return {
+            key: String(m.id),
+            title: (
+              <>
+                {MOVEMENT_LABEL[m.movement_type]} · {m.container_name}
+              </>
+            ),
+            meta: (
+              <>
+                {dateTime(m.created_at)}
+                {m.user_name && ` · ${m.user_name}`}
+                {party && ` · ${party}`}
+                {doc && m.document_number && (
+                  <>
+                    {' · '}
+                    <Link to={doc} className="whitespace-nowrap text-brand-700 underline">
+                      {m.document_number}
+                    </Link>
+                  </>
+                )}
+              </>
+            ),
+            note: m.reason || undefined,
+            amount: parts.join(' · '),
+            tone: m.empty_delta + m.party_delta < 0 ? 'out' : 'in',
+          }
         })}
-      </ul>
+      />
       {q.hasNextPage && (
         <Button variant="secondary" className="mt-2 w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
           Charger plus
@@ -80,22 +91,28 @@ function Catalog() {
       ) : q.isError ? (
         <ErrorBox message={errorMessage(q.error)} />
       ) : (
-        <ul className="divide-y divide-slate-100 text-sm">
-          {q.data.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-3 py-2">
-              <span>
-                {c.name} <span className="text-xs text-slate-500">{c.code}</span>
-                {!c.is_active && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Inactif</span>}
-              </span>
-              <span className="flex items-center gap-2">
-                <span className="tabular-nums">consigne {formatMoney(c.deposit_price)}</span>
-                <Button variant="ghost" aria-label={`Modifier ${c.name}`} onClick={() => setEdit(c)}>
-                  <Pencil className="size-4" aria-hidden />
-                </Button>
-              </span>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          bare
+          label="Catalogue des emballages"
+          rows={q.data}
+          rowKey={(c) => c.id}
+          onRowClick={setEdit}
+          columns={[
+            {
+              key: 'name',
+              header: 'Emballage',
+              primary: true,
+              cell: (c) => (
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{c.name}</span>
+                  {!c.is_active && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">Inactif</span>}
+                </span>
+              ),
+            },
+            { key: 'code', header: 'Code', cell: (c) => <span className="text-slate-600">{c.code}</span> },
+            { key: 'price', header: 'Prix de consigne', align: 'right', cell: (c) => formatMoney(c.deposit_price) },
+          ]}
+        />
       )}
       <Button variant="secondary" className="mt-2" onClick={() => setEdit('new')}>
         <Plus className="size-4" aria-hidden /> Emballage
@@ -143,20 +160,29 @@ export function ContainersPage() {
           <p className="text-sm text-slate-500">Aucun vide.</p>
         ) : (
           <>
-            <ul className="space-y-1 text-sm">
-              {balances.data.items.map((i) => (
-                <li key={i.container_id} className="flex justify-between">
-                  <span>{i.name}</span>
-                  <span className="tabular-nums">
-                    {formatInt(i.quantity)}
-                    {manager && <span className="text-slate-500"> · {formatMoney(i.deposit_value)}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <DataTable
+              bare
+              label="Vides au dépôt"
+              rows={balances.data.items}
+              rowKey={(i) => i.container_id}
+              columns={[
+                { key: 'name', header: 'Emballage', primary: true, cell: (i) => i.name },
+                { key: 'qty', header: 'Quantité', align: 'right', cell: (i) => formatInt(i.quantity) },
+                ...(manager
+                  ? [
+                      {
+                        key: 'value',
+                        header: 'Valeur de consigne',
+                        align: 'right' as const,
+                        cell: (i: (typeof balances.data.items)[number]) => formatMoney(i.deposit_value),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
             {manager && (
-              <p className="mt-2 flex justify-between border-t border-slate-100 pt-2 text-sm font-semibold">
-                <span>Valeur de consigne</span>
+              <p className="mt-3 flex justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm font-semibold">
+                <span>Valeur totale de consigne</span>
                 <span className="tabular-nums">{formatMoney(balances.data.total_deposit_value)}</span>
               </p>
             )}

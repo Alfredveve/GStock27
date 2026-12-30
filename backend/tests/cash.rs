@@ -51,7 +51,7 @@ async fn sell(
     qty: i64,
     payments: Value,
 ) -> R<(StatusCode, Value)> {
-    c.call(Method::POST, &format!("/depots/{depot}/sales"), token, Some(json!({
+    c.call(Method::POST, &format!("/depots/{depot}/sales"), token, Some(json!({"customer_id": common::WALK_IN, 
         "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": qty}], "payments": payments
     })))
     .await
@@ -64,6 +64,7 @@ fn cash(v: &Value) -> &str {
 #[sqlx::test]
 async fn session_lifecycle(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, pk) = setup(&c, &admin).await?;
     let (cashier_id, cashier) = c.user("caissier", Role::Staff).await?;
@@ -185,13 +186,46 @@ async fn session_lifecycle(db: PgPool) -> R {
         ),
         (Some("closed"), Some("9150"), Some("9100"), Some("-50"))
     );
-    let kinds: Vec<&str> = s["movements"]
+    // Journal paginé : plus récent d'abord ; page 2 de taille 2 = les deux entrées du milieu.
+    let (st, all) = c
+        .call(
+            Method::GET,
+            &format!("/cash-sessions/{sid}/movements"),
+            &cashier,
+            None,
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{all}");
+    let kinds: Vec<&str> = all["items"]
         .as_array()
         .ok_or("mv")?
         .iter()
         .filter_map(|m| m["movement_type"].as_str())
         .collect();
-    assert_eq!(kinds, ["opening_float", "sale", "cash_out", "cash_in"]);
+    assert_eq!(kinds, ["cash_in", "cash_out", "sale", "opening_float"]);
+    let (st, page) = c
+        .call(
+            Method::GET,
+            &format!("/cash-sessions/{sid}/movements?limit=2&offset=1"),
+            &cashier,
+            None,
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{page}");
+    assert_eq!(
+        (page["limit"].as_i64(), page["offset"].as_i64()),
+        (Some(2), Some(1))
+    );
+    let mid: Vec<&str> = page["items"]
+        .as_array()
+        .ok_or("page")?
+        .iter()
+        .filter_map(|m| m["movement_type"].as_str())
+        .collect();
+    assert_eq!(mid, ["cash_out", "sale"]);
+    // Totaux exacts par type, sur toute la session (indépendants de la pagination).
+    let totals = s["totals"].as_array().ok_or("totals")?;
+    assert_eq!(totals.len(), 4, "{s}");
 
     // Session clôturée : plus de mouvement, plus d'encaissement espèces.
     let (st, _) = c
@@ -239,6 +273,7 @@ async fn session_lifecycle(db: PgPool) -> R {
 #[sqlx::test]
 async fn cancel_refunds_from_canceller_session(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, pk) = setup(&c, &admin).await?;
     let (cashier_id, cashier) = c.user("caissier", Role::Staff).await?;
@@ -333,11 +368,15 @@ async fn cancel_refunds_from_canceller_session(db: PgPool) -> R {
         .call(Method::GET, "/cash-sessions/current", &admin, None)
         .await?;
     assert_eq!(cash(&s), "200");
-    let last = s["movements"]
-        .as_array()
-        .and_then(|m| m.last())
-        .cloned()
-        .unwrap_or_default();
+    let (_, mv) = c
+        .call(
+            Method::GET,
+            &format!("/cash-sessions/{}/movements?limit=1", id_of(&s)?),
+            &admin,
+            None,
+        )
+        .await?;
+    let last = mv["items"][0].clone();
     assert_eq!(
         (last["movement_type"].as_str(), last["amount"].as_str()),
         (Some("refund"), Some("-1000"))
@@ -357,6 +396,7 @@ async fn cancel_refunds_from_canceller_session(db: PgPool) -> R {
 #[sqlx::test]
 async fn session_visibility(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, _) = setup(&c, &admin).await?;
     let mut tokens = Vec::new();

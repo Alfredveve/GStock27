@@ -55,6 +55,30 @@ pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Customer>,
     .await
 }
 
+/// Verrou consultatif par numéro : sérialise la création des fiches de passage.
+pub async fn lock_phone(conn: &mut PgConnection, digits: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(format!("walk_in:{digits}"))
+        .execute(conn)
+        .await
+        .map(|_| ())
+}
+
+/// Fiche la plus ancienne dont le téléphone contient ces chiffres : (id, actif).
+pub async fn find_by_phone(
+    conn: &mut PgConnection,
+    digits: &str,
+) -> Result<Option<(Uuid, bool)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, is_active FROM customers \
+         WHERE regexp_replace(phone, '[^0-9]', '', 'g') = $1 \
+         ORDER BY created_at LIMIT 1",
+    )
+    .bind(digits)
+    .fetch_optional(conn)
+    .await
+}
+
 pub struct NewCustomer<'a> {
     pub code: &'a str,
     pub name: &'a str,

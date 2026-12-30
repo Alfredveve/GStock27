@@ -6,9 +6,18 @@ import {
   packagingForm,
   packagingPatch,
   parsePrice,
+  presetPack,
   productForm,
   productPatch,
 } from './forms'
+
+describe('presetPack', () => {
+  it('pré-remplit carton 12, casier 24 et pack 10, prix gros à saisir', () => {
+    expect(presetPack('carton')).toEqual({ name: 'carton', units: '12', barcode: '', priceWholesale: '' })
+    expect(presetPack('casier')).toMatchObject({ name: 'casier', units: '24' })
+    expect(presetPack('pack')).toMatchObject({ name: 'pack', units: '10' })
+  })
+})
 
 const pack: Packaging = {
   id: 'k1',
@@ -17,7 +26,7 @@ const pack: Packaging = {
   units_per_package: 24,
   is_base: false,
   barcode: null,
-  price_retail: '14500',
+  price_retail: null,
   price_wholesale: '13800.50',
   is_sellable: true,
   is_purchasable: true,
@@ -40,10 +49,10 @@ describe('packagingPatch', () => {
       value: {},
     })
     expect(
-      packagingPatch(pack, { ...packagingForm(pack), priceRetail: '15 000', priceWholesale: '', barcode: ' 123 ', isSellable: false }),
+      packagingPatch(pack, { ...packagingForm(pack), priceWholesale: '', barcode: ' 123 ', isSellable: false }),
     ).toEqual({
       ok: true,
-      value: { price_retail: '15000', price_wholesale: null, barcode: '123', is_sellable: false },
+      value: { price_wholesale: null, barcode: '123', is_sellable: false },
     })
   })
   it('refuse un prix invalide ou un nom vide', () => {
@@ -55,7 +64,7 @@ describe('packagingPatch', () => {
 describe('productPatch', () => {
   const p: Product = {
     id: 'p1', sku: 'BRA', name: 'Bière', category_id: 'c1', kind: 'service',
-    is_alcoholic: true, track_stock: false, is_active: true, packagings: [],
+    is_alcoholic: true, track_stock: false, is_active: true, margin_threshold: null, packagings: [],
   }
   it('catégorie vidée → null ; suivi de stock ignoré pour un service', () => {
     expect(productPatch(p, { ...productForm(p), categoryId: '', trackStock: true })).toEqual({
@@ -68,16 +77,16 @@ describe('productPatch', () => {
 describe('newProductPayload', () => {
   const base: NewProductForm = {
     sku: ' BRA-65 ', name: 'Bière 65cl', categoryId: '', kind: 'product', isAlcoholic: true,
-    base: { name: 'bouteille', barcode: '', priceRetail: '650', priceWholesale: '' },
-    packs: [{ name: 'casier', units: '24', barcode: '', priceRetail: '14 500', priceWholesale: '13800' }],
+    base: { name: 'bouteille', barcode: '', priceRetail: '650' },
+    packs: [{ name: 'casier', units: '24', barcode: '', priceWholesale: '13800' }],
   }
   it('construit la charge utile', () => {
     expect(newProductPayload(base)).toEqual({
       ok: true,
       value: {
         sku: 'BRA-65', name: 'Bière 65cl', category_id: undefined, kind: 'product', is_alcoholic: true,
-        base_unit: { name: 'bouteille', barcode: undefined, price_retail: '650', price_wholesale: undefined },
-        packagings: [{ name: 'casier', units_per_package: 24, barcode: undefined, price_retail: '14500', price_wholesale: '13800' }],
+        base_unit: { name: 'bouteille', barcode: undefined, price_retail: '650' },
+        packagings: [{ name: 'casier', units_per_package: 24, barcode: undefined, price_wholesale: '13800' }],
       },
     })
   })
@@ -94,5 +103,30 @@ describe('newProductPayload', () => {
       'packs.1.name': 'Nom déjà utilisé',
       'packs.1.units': 'Entier ≥ 2',
     })
+  })
+})
+
+describe('seuil de marge du produit', () => {
+  const p: Product = {
+    id: 'p1', sku: 'BRA', name: 'Bière', category_id: null, kind: 'product',
+    is_alcoholic: false, track_stock: true, is_active: true, margin_threshold: null, packagings: [],
+  }
+  it('vide → aucun changement ; valeur → patch ; vidée après définition → null', () => {
+    expect(productPatch(p, productForm(p))).toEqual({ ok: true, value: {} })
+    expect(productPatch(p, { ...productForm(p), marginThreshold: '12.5' })).toEqual({
+      ok: true,
+      value: { margin_threshold: '12.5' },
+    })
+    const set = { ...p, margin_threshold: '8' }
+    expect(productPatch(set, { ...productForm(set), marginThreshold: '' })).toEqual({
+      ok: true,
+      value: { margin_threshold: null },
+    })
+  })
+  it('refuse hors 0–100 % et plus de 4 décimales', () => {
+    for (const bad of ['101', '-1', '1.23456', 'abc']) {
+      const r = productPatch(p, { ...productForm(p), marginThreshold: bad })
+      expect(r.ok).toBe(false)
+    }
   })
 })

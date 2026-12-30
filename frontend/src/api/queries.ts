@@ -8,10 +8,12 @@ import {
 } from '@tanstack/react-query'
 import { ApiError, api } from '../lib/api'
 import { useCart } from '../features/pos/cart'
+import { sellableStock } from '../features/pos/availability'
 import { useAuth } from '../stores/auth'
 import { useCurrency } from '../stores/currency'
 import type { RefundMethod, SaleReturn } from '../features/sales/returns'
 import type {
+  MarginSettings,
   AccountingAccount,
   AccountingBalance,
   AccountingChecks,
@@ -58,6 +60,7 @@ import type {
   SaleStatus,
   SaleSummary,
   SalesReport,
+  ActivityMovement,
   StockMovement,
   AdminUser,
   PasswordResetRequest,
@@ -78,8 +81,15 @@ import type {
   PurchaseSummary,
   Supplier,
   SupplierLedgerEntry,
+  CashMovement,
+  DepotStockTotal,
+  ProductTotal,
   StockView,
   UserSummary,
+  NotificationPage,
+  ReplenishmentReport,
+  OverdueCustomer,
+  PaymentTerm,
 } from './types'
 
 export const keys = {
@@ -205,7 +215,7 @@ export function useStock(depotId: string | null, enabled = true) {
   return useQuery({
     queryKey: posKeys.stock(depotId ?? ''),
     queryFn: () => api.get<Page<StockView>>(`/depots/${depotId}/stock`, { limit: 200 }),
-    select: (p) => new Map(p.items.map((s) => [s.product_id, s.quantity_base])),
+    select: (p) => new Map(p.items.map((s) => [s.product_id, sellableStock(s.quantity_base, s.min_quantity_base)])),
     enabled: enabled && !!depotId,
     refetchInterval: 60_000,
   })
@@ -290,6 +300,7 @@ export function useCreateSale(depotId: string | null) {
 
 export const cashKeys = {
   session: (id: string) => ['cash-session', id] as const,
+  movements: (id: string) => ['cash-session', id, 'movements'] as const,
   open: (depotId: string) => ['cash-sessions', depotId, 'open'] as const,
   users: ['users'] as const,
 }
@@ -302,13 +313,31 @@ export function useCashSessionById(id: string | undefined) {
   })
 }
 
-/** Sessions ouvertes du dépôt (Admin/Superuser). */
+/** Journal d'une session, plus récent d'abord, par pages (« Charger plus »). */
+export function useCashMovements(id: string | undefined) {
+  return useInfiniteQuery({
+    queryKey: cashKeys.movements(id ?? ''),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<CashMovement>>(`/cash-sessions/${id}/movements`, { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    enabled: !!id,
+  })
+}
+
+/** Sessions ouvertes du dépôt (Admin/Superuser), par pages (« Charger plus »). */
 export function useOpenSessions(depotId: string | null, enabled: boolean) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: cashKeys.open(depotId ?? ''),
-    queryFn: () =>
-      api.get<Page<CashSessionRow>>(`/depots/${depotId}/cash-sessions`, { status: 'open', limit: 200 }),
-    select: (p) => p.items,
+    queryFn: ({ pageParam }) =>
+      api.get<Page<CashSessionRow>>(`/depots/${depotId}/cash-sessions`, {
+        status: 'open',
+        limit: LIST_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
     enabled: !!depotId && enabled,
     refetchInterval: 60_000,
   })
@@ -365,6 +394,8 @@ export interface SalesFilter {
   q?: string
   /** Début de période (ISO) ; fin ouverte. */
   from?: string
+  /** Fin de période (ISO, exclusive). */
+  to?: string
 }
 
 const SALES_PAGE = 30
@@ -378,6 +409,7 @@ export function useSalesHistory(depotId: string | null, f: SalesFilter) {
         status: f.status,
         q: f.q || undefined,
         from: f.from,
+        to: f.to,
         limit: SALES_PAGE,
         offset: pageParam,
       }),
@@ -415,13 +447,15 @@ export function useCancelSale(id: string) {
 
 export type QuoteFilterStatus = QuoteStatus | 'expired'
 
-export function useQuotes(depotId: string | null, f: { status?: QuoteFilterStatus; q?: string }) {
+export function useQuotes(depotId: string | null, f: { status?: QuoteFilterStatus; q?: string; from?: string; to?: string }) {
   return useInfiniteQuery({
     queryKey: ['quotes', depotId ?? '', f],
     queryFn: ({ pageParam }) =>
       api.get<Page<Quote>>(`/depots/${depotId}/quotes`, {
         status: f.status,
         q: f.q || undefined,
+        from: f.from,
+        to: f.to,
         limit: SALES_PAGE,
         offset: pageParam,
       }),
@@ -477,6 +511,7 @@ export interface ConvertQuoteInput {
   customer_id?: string
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
+  loss_override_reason?: string
 }
 
 /** Transformation en vente aux prix du devis (mêmes effets qu'une vente POS). */
@@ -498,11 +533,11 @@ export function useConvertQuote(depotId: string | null) {
 
 // --------------------------------------- Factures ---------------------------------------
 
-export function useInvoices(depotId: string | null, q: string) {
+export function useInvoices(depotId: string | null, q: string, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: ['invoices', depotId ?? '', q],
+    queryKey: ['invoices', depotId ?? '', q, range],
     queryFn: ({ pageParam }) =>
-      api.get<Page<Invoice>>(`/depots/${depotId}/invoices`, { q: q || undefined, limit: SALES_PAGE, offset: pageParam }),
+      api.get<Page<Invoice>>(`/depots/${depotId}/invoices`, { q: q || undefined, ...range, limit: SALES_PAGE, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last) =>
       last.items.length < last.limit ? undefined : last.offset + last.items.length,
@@ -528,11 +563,11 @@ export function useIssueInvoice(saleId: string) {
 export const downloadInvoice = (id: string) => api.download(`/invoices/${id}/pdf`)
 
 /** Avoirs du dépôt (émis automatiquement par les retours sur ventes facturées). */
-export function useCreditNotes(depotId: string | null, q: string, enabled = true) {
+export function useCreditNotes(depotId: string | null, q: string, enabled = true, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: ['credit-notes', depotId ?? '', q],
+    queryKey: ['credit-notes', depotId ?? '', q, range],
     queryFn: ({ pageParam }) =>
-      api.get<Page<CreditNote>>(`/depots/${depotId}/credit-notes`, { q: q || undefined, limit: SALES_PAGE, offset: pageParam }),
+      api.get<Page<CreditNote>>(`/depots/${depotId}/credit-notes`, { q: q || undefined, ...range, limit: SALES_PAGE, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last) =>
       last.items.length < last.limit ? undefined : last.offset + last.items.length,
@@ -594,6 +629,17 @@ export function useCategories() {
     queryFn: () => api.get<Page<Category>>('/categories', { limit: 200 }),
     select: (p) => p.items,
     staleTime: 5 * 60_000,
+  })
+}
+
+/** Catégories en gestion, par pages (« Charger plus »). Les listes de choix gardent `useCategories`. */
+export function useCategoriesPaged() {
+  return useInfiniteQuery({
+    queryKey: [...catalogKeys.categories, 'paged'],
+    queryFn: ({ pageParam }) => api.get<Page<Category>>('/categories', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
   })
 }
 
@@ -699,6 +745,15 @@ export function useSaveCategory() {
       v.id
         ? api.patch<Category>(`/categories/${v.id}`, { name: v.name, is_active: v.is_active })
         : api.post<Category>('/categories', { name: v.name }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: catalogKeys.categories }),
+  })
+}
+
+/** Suppression d'une catégorie : refusée (409) si des produits l'utilisent. */
+export function useDeleteCategory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.delete<void>(`/categories/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: catalogKeys.categories }),
   })
 }
@@ -816,23 +871,53 @@ export function useCustomerPayment(id: string) {
 
 // ------------------------------------ Stock ------------------------------------
 
+/** Tri de la liste de stock : par nom, ou par date de mise à jour (récente / ancienne d'abord). */
+export type StockSort = 'name' | 'updated_desc' | 'updated_asc'
+
 export const stockKeys = {
-  list: (depotId: string, search: string, lowOnly: boolean, negativeOnly = false) =>
-    ['stock', depotId, 'list', search, lowOnly, negativeOnly] as const,
+  list: (depotId: string, search: string, lowOnly: boolean, negativeOnly = false, soldFrom?: string, sort: StockSort = 'name') =>
+    ['stock', depotId, 'list', search, lowOnly, negativeOnly, soldFrom ?? '', sort] as const,
   movements: (depotId: string, productId?: string) =>
     ['stock-movements', depotId, productId ?? 'all'] as const,
 }
 
 const STOCK_PAGE = 50
 
-export function useStockList(depotId: string | null, search: string, lowOnly: boolean, negativeOnly = false) {
+/** Stock de tout le dépôt indexé par produit (catalogue) : toutes les pages, pas de filtre. */
+export function useDepotStockByProduct(depotId: string | null) {
+  return useQuery({
+    queryKey: ['stock', depotId ?? '', 'by-product'],
+    enabled: depotId !== null,
+    queryFn: async () => {
+      const byProduct = new Map<string, StockView>()
+      for (let offset = 0; ; ) {
+        const page = await api.get<Page<StockView>>(`/depots/${depotId}/stock`, { limit: 200, offset })
+        for (const s of page.items) byProduct.set(s.product_id, s)
+        if (page.items.length < page.limit) return byProduct
+        offset = page.offset + page.items.length
+      }
+    },
+  })
+}
+
+/** `soldFrom` : début de la période des quantités vendues (ISO) ; la fin est maintenant. */
+export function useStockList(
+  depotId: string | null,
+  search: string,
+  lowOnly: boolean,
+  negativeOnly = false,
+  soldFrom?: string,
+  sort: StockSort = 'name',
+) {
   return useInfiniteQuery({
-    queryKey: stockKeys.list(depotId ?? '', search, lowOnly, negativeOnly),
+    queryKey: stockKeys.list(depotId ?? '', search, lowOnly, negativeOnly, soldFrom, sort),
     queryFn: ({ pageParam }) =>
       api.get<Page<StockView>>(`/depots/${depotId}/stock`, {
         search: search || undefined,
         low_only: lowOnly || undefined,
         negative_only: negativeOnly || undefined,
+        from: soldFrom,
+        sort: sort === 'name' ? undefined : sort,
         limit: STOCK_PAGE,
         offset: pageParam,
       }),
@@ -844,6 +929,32 @@ export function useStockList(depotId: string | null, search: string, lowOnly: bo
   })
 }
 
+/** Totaux par produit sur les dépôts accessibles, avec détail par dépôt (recherche nom/SKU). */
+export function useProductTotals(search: string) {
+  return useInfiniteQuery({
+    queryKey: ['stock', 'totals', search],
+    queryFn: ({ pageParam }) =>
+      api.get<Page<ProductTotal>>('/stock/totals', {
+        search: search || undefined,
+        limit: STOCK_PAGE,
+        offset: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.items.length < last.limit ? undefined : last.offset + last.items.length,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Valeur et alertes de tous les produits, par dépôt accessible. */
+export function useDepotStockTotals() {
+  return useQuery({
+    queryKey: ['stock', 'depots'],
+    queryFn: () => api.get<DepotStockTotal[]>('/stock/depots'),
+    placeholderData: keepPreviousData,
+  })
+}
+
 /** Ligne de stock d'un produit (null si jamais stocké dans ce dépôt). */
 export function useStockItem(depotId: string | null, productId: string | undefined) {
   return useQuery({
@@ -852,6 +963,90 @@ export function useStockItem(depotId: string | null, productId: string | undefin
       api.get<Page<StockView>>(`/depots/${depotId}/stock`, { product_id: productId, limit: 1 }),
     select: (p) => p.items[0] ?? null,
     enabled: !!depotId && !!productId,
+  })
+}
+
+/**
+ * Derniers mouvements de tous les dépôts accessibles (cloche). Clé sous `stock-movements` :
+ * invalidée par chaque écriture de stock de cet appareil ; les autres postes et dépôts sont vus
+ * au prochain rafraîchissement (30 s).
+ */
+export function useStockActivity(enabled = true) {
+  return useQuery({
+    queryKey: ['stock-movements', 'activity'] as const,
+    queryFn: () => api.get<Page<ActivityMovement>>('/stock/activity', { limit: 100 }),
+    enabled,
+    refetchInterval: 30_000,
+  })
+}
+
+/**
+ * Notifications persistées de l'utilisateur (alertes stock faible, relances clients), tous dépôts.
+ * Rafraîchies toutes les 30 s ; le marquage de lecture les renvoie à jour.
+ */
+export function useNotifications(enabled = true) {
+  return useQuery({
+    queryKey: ['notifications'] as const,
+    queryFn: () => api.get<NotificationPage>('/notifications', { limit: 50 }),
+    enabled,
+    refetchInterval: 30_000,
+  })
+}
+
+export function useMarkNotificationRead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.post<void>(`/notifications/${id}/read`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+}
+
+export function useMarkAllNotificationsRead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.post<{ updated: number }>('/notifications/read-all'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+}
+
+/** Prévision de réapprovisionnement du dépôt (tout utilisateur du dépôt). */
+export function useReplenishment(depotId: string | null, horizonDays: number) {
+  return useQuery({
+    queryKey: ['stock', depotId, 'replenishment', horizonDays] as const,
+    queryFn: () =>
+      api.get<ReplenishmentReport>(`/depots/${depotId}/stock/replenishment`, { horizon_days: horizonDays }),
+    enabled: !!depotId,
+  })
+}
+
+/** Clients en retard (Admin, Superuser), du plus gros montant échu au plus petit. */
+/** Relances, par pages (« Charger plus »), du plus gros montant échu au plus petit. */
+export function useOverdueCustomers(enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ['receivables', 'overdue'] as const,
+    queryFn: ({ pageParam }) =>
+      api.get<Page<OverdueCustomer>>('/receivables/overdue', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    enabled,
+  })
+}
+
+/** Délai de paiement d'un client (Admin, Superuser). */
+export function usePaymentTerm(customerId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['receivables', 'term', customerId] as const,
+    queryFn: () => api.get<PaymentTerm>(`/customers/${customerId}/payment-term`),
+    enabled: enabled && !!customerId,
+  })
+}
+
+export function useSetPaymentTerm(customerId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (days: number | null) =>
+      api.put<PaymentTerm>(`/customers/${customerId}/payment-term`, { payment_term_days: days }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['receivables'] }),
   })
 }
 
@@ -915,6 +1110,9 @@ export const supplierKeys = {
 
 const nextOffset = (last: Page<unknown>) =>
   last.items.length < last.limit ? undefined : last.offset + last.items.length
+
+/** Taille de page des listes de gestion chargées par « Charger plus ». */
+const LIST_PAGE = 50
 
 export function useSupplierList(search: string, withBalance: boolean) {
   return useInfiniteQuery({
@@ -1004,13 +1202,14 @@ export const purchaseKeys = {
   detail: (id: string) => ['purchases', 'detail', id] as const,
 }
 
-export function usePurchases(depotId: string | null, q: string, supplierId?: string) {
+export function usePurchases(depotId: string | null, q: string, supplierId?: string, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: purchaseKeys.list(depotId ?? '', q, supplierId),
+    queryKey: [...purchaseKeys.list(depotId ?? '', q, supplierId), range],
     queryFn: ({ pageParam }) =>
       api.get<Page<PurchaseSummary>>(`/depots/${depotId}/purchases`, {
         q: q || undefined,
         supplier_id: supplierId,
+        ...range,
         limit: 30,
         offset: pageParam,
       }),
@@ -1065,13 +1264,14 @@ export const purchaseOrderKeys = {
   detail: (id: string) => ['purchase-orders', 'detail', id] as const,
 }
 
-export function usePurchaseOrders(depotId: string | null, status: PurchaseOrderFilter, q: string) {
+export function usePurchaseOrders(depotId: string | null, status: PurchaseOrderFilter, q: string, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: purchaseOrderKeys.list(depotId ?? '', status, q),
+    queryKey: [...purchaseOrderKeys.list(depotId ?? '', status, q), range],
     queryFn: ({ pageParam }) =>
       api.get<Page<PurchaseOrderSummary>>(`/depots/${depotId}/purchase-orders`, {
         status: status === 'all' ? undefined : status,
         q: q || undefined,
+        ...range,
         limit: 30,
         offset: pageParam,
       }),
@@ -1150,11 +1350,11 @@ export function useClosePurchaseOrder(id: string, action: 'close' | 'cancel') {
 
 export type TransferDirection = 'outgoing' | 'incoming'
 
-export function useTransfers(depotId: string | null, direction?: TransferDirection) {
+export function useTransfers(depotId: string | null, direction?: TransferDirection, range: { from?: string; to?: string } = {}) {
   return useInfiniteQuery({
-    queryKey: ['transfers', 'list', depotId ?? '', direction ?? 'all'],
+    queryKey: ['transfers', 'list', depotId ?? '', direction ?? 'all', range],
     queryFn: ({ pageParam }) =>
-      api.get<Page<Transfer>>(`/depots/${depotId}/transfers`, { direction, limit: 30, offset: pageParam }),
+      api.get<Page<Transfer>>(`/depots/${depotId}/transfers`, { direction, ...range, limit: 30, offset: pageParam }),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     placeholderData: keepPreviousData,
@@ -1332,6 +1532,17 @@ export function useUsers(enabled = true) {
   })
 }
 
+/** Tous les utilisateurs, par pages (« Charger plus ») : liste de gestion uniquement. */
+export function useUsersPaged() {
+  return useInfiniteQuery({
+    queryKey: ['users', 'paged'],
+    queryFn: ({ pageParam }) => api.get<Page<AdminUser>>('/users', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
+  })
+}
+
 export function useSaveUser(id?: string) {
   const qc = useQueryClient()
   return useMutation({
@@ -1409,12 +1620,14 @@ export function useRejectRegistration() {
   })
 }
 
-/** Tous les dépôts, inactifs compris (gestion) ; `useDepots` = actifs autorisés. */
+/** Tous les dépôts, inactifs compris (gestion), par pages ; `useDepots` = actifs autorisés. */
 export function useAllDepots() {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: [...keys.depots, 'all'],
-    queryFn: () => api.get<Page<DepotDetail>>('/depots', { limit: 200 }),
-    select: (p) => p.items,
+    queryFn: ({ pageParam }) => api.get<Page<DepotDetail>>('/depots', { limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: nextOffset,
+    select: (d) => d.pages.flatMap((p) => p.items),
   })
 }
 
@@ -1424,6 +1637,24 @@ export function useSaveDepot(id?: string) {
     mutationFn: (body: Record<string, unknown>) =>
       id ? api.patch<DepotDetail>(`/depots/${id}`, body) : api.post<DepotDetail>('/depots', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.depots }),
+  })
+}
+
+/** Seuil de marge minimale global (lecture : tout utilisateur connecté). */
+export function useMarginSettings() {
+  return useQuery({
+    queryKey: ['settings', 'margin'],
+    queryFn: () => api.get<MarginSettings>('/settings/margin'),
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** Admin : nouveau seuil global (en pourcentage, chaîne). */
+export function useSetMarginSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: MarginSettings) => api.put<MarginSettings>('/settings/margin', body),
+    onSuccess: (m) => qc.setQueryData(['settings', 'margin'], m),
   })
 }
 
@@ -1447,6 +1678,8 @@ export interface AuditFilter {
   depotId: string | null
   category?: string
   from?: string
+  /** Borne de fin exclusive (ISO) : `from` < `to` exigé par le serveur. */
+  to?: string
 }
 
 export function useAuditLogs(f: AuditFilter, enabled = true) {
@@ -1457,6 +1690,7 @@ export function useAuditLogs(f: AuditFilter, enabled = true) {
         depot_id: f.depotId ?? undefined,
         category: f.category,
         from: f.from,
+        to: f.to,
         limit: 50,
         offset: pageParam,
       }),
@@ -1604,6 +1838,8 @@ export interface ExpenseFilters {
   categoryId?: string
   status?: 'active' | 'cancelled'
   q?: string
+  from?: string
+  to?: string
 }
 
 export function useExpenses(depotId: string | null, f: ExpenseFilters) {
@@ -1614,6 +1850,8 @@ export function useExpenses(depotId: string | null, f: ExpenseFilters) {
       if (f.categoryId) p.set('category_id', f.categoryId)
       if (f.status) p.set('status', f.status)
       if (f.q?.trim()) p.set('q', f.q.trim())
+      if (f.from) p.set('from', f.from)
+      if (f.to) p.set('to', f.to)
       return api.get<Page<Expense>>(`/depots/${depotId}/expenses?${p}`)
     },
     initialPageParam: 0,
@@ -1835,10 +2073,15 @@ export function useImportApply() {
   })
 }
 
+/** Historique des reprises (Admin), par pages. La réponse est un tableau nu : fin = page incomplète. */
 export function useImports(kind?: ImportKind) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: importKeys.list(kind),
-    queryFn: () => api.get<DataImport[]>('/imports', { kind, limit: 50 }),
+    queryFn: ({ pageParam }) =>
+      api.get<DataImport[]>('/imports', { kind, limit: LIST_PAGE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) => (last.length < LIST_PAGE ? undefined : all.flat().length),
+    select: (d) => d.pages.flat(),
   })
 }
 

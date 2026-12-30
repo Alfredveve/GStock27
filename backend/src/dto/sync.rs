@@ -44,6 +44,9 @@ pub struct OfflineSale {
     pub price_type: PriceType,
     #[serde(default)]
     pub customer_id: Option<Uuid>,
+    /// Client de passage (hors ligne) : même règle que `POST /sales`.
+    #[serde(default)]
+    pub walk_in: Option<crate::dto::sale::WalkInCustomer>,
     pub lines: Vec<OfflineSaleLine>,
     pub payments: Vec<CreatePayment>,
     #[serde(default)]
@@ -180,6 +183,8 @@ pub struct SnapshotContainer {
 pub struct SnapshotStock {
     pub product_id: Uuid,
     pub quantity_base: i64,
+    /// Seuil de réserve (unité de base) : la caisse hors ligne ne vend pas sous ce niveau.
+    pub min_quantity_base: Option<i64>,
     pub balances: Vec<SnapshotBalance>,
 }
 

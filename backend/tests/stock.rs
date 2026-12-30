@@ -487,3 +487,76 @@ async fn thresholds_permissions_and_validation(db: PgPool) -> R {
     assert!(r.is_err());
     Ok(())
 }
+
+/// Activité multi-dépôts : Admin voit tous les dépôts actifs, Staff seulement les siens.
+#[sqlx::test]
+async fn activity_across_depots(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (d1, _, pk) = setup(&c, &admin).await?;
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            &admin,
+            Some(json!({"code": "D2", "name": "Annexe"})),
+        )
+        .await?;
+    let d2 = id_of(&d)?;
+    for (depot, key) in [(d1, "activity-1"), (d2, "activity-2")] {
+        let (st, r) = c
+            .call(
+                Method::POST,
+                &format!("/depots/{depot}/stock/adjustments"),
+                &admin,
+                Some(adj(
+                    key,
+                    json!([{"packaging_id": pk[0], "quantity": 3, "unit_cost": "100"}]),
+                )),
+            )
+            .await?;
+        assert_eq!(st, StatusCode::OK, "{r}");
+    }
+
+    let (st, all) = c.call(Method::GET, "/stock/activity", &admin, None).await?;
+    assert_eq!(st, StatusCode::OK, "{all}");
+    let codes: Vec<&str> = all["items"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|m| m["depot_code"].as_str()).collect())
+        .unwrap_or_default();
+    assert_eq!(codes, ["D2", "D1"], "plus récent d'abord : {all}");
+    assert_eq!(all["items"][0]["depot_name"], "Annexe");
+    assert_eq!(all["items"][0]["movement_type"], "adjustment");
+    assert_eq!(all["items"][0]["product_name"], "Bière");
+
+    let (seller, staff) = c.user("vendeur", Role::Staff).await?;
+    let (st, _) = c
+        .call(
+            Method::PATCH,
+            &format!("/users/{seller}"),
+            &admin,
+            Some(json!({"depot_ids": [d1]})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    let (st, own) = c.call(Method::GET, "/stock/activity", &staff, None).await?;
+    assert_eq!(st, StatusCode::OK, "{own}");
+    let codes: Vec<&str> = own["items"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|m| m["depot_code"].as_str()).collect())
+        .unwrap_or_default();
+    assert_eq!(codes, ["D1"], "dépôt non autorisé masqué : {own}");
+
+    let (st, lim) = c
+        .call(Method::GET, "/stock/activity?limit=1", &admin, None)
+        .await?;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(lim["items"].as_array().map(Vec::len), Some(1));
+    let (st, _) = c
+        .call(Method::GET, "/stock/activity?depot_id=x", &admin, None)
+        .await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "paramètre inconnu refusé");
+    let (st, _) = c.call(Method::GET, "/stock/activity", "", None).await?;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    Ok(())
+}

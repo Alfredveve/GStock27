@@ -1,7 +1,7 @@
 use gstock27_backend::{
     config::Config,
     routes,
-    services::{auth_service, jwt::JwtKeys, report_service},
+    services::{auth_service, jwt::JwtKeys, receivable_service, report_service},
     state::AppState,
 };
 use sqlx::postgres::PgPoolOptions;
@@ -49,6 +49,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(async move {
         if let Err(e) = report_service::warm_timezones(&warm).await {
             tracing::warn!(error = %e, "préchargement des fuseaux horaires impossible");
+        }
+    });
+    // Relances clients en retard : contrôle toutes les heures (idempotent dans la journée).
+    let reminders = state.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            tick.tick().await;
+            match receivable_service::remind_overdue(&reminders).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(count = n, "relances clients créées"),
+                Err(e) => tracing::warn!(error = %e, "relances clients impossibles"),
+            }
         }
     });
     let app = match &config.static_dir {

@@ -1,4 +1,4 @@
-import { DataTable } from '../components/DataTable'
+import { ActivityList } from '../components/ActivityList'
 import { ArrowLeft, HandCoins, Pencil, Phone, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -20,52 +20,39 @@ function Ledger({ supplierId }: { supplierId: string }) {
   if (entries.length === 0) return <p className="text-sm text-slate-500">Aucune opération.</p>
   return (
     <>
-      <DataTable
-        bare
+      <ActivityList
         label="Historique du compte"
-        rows={entries}
-        rowKey={(e) => String(e.id)}
-        columns={[
-          { key: 'date', header: 'Date', cell: (e) => <span className="whitespace-nowrap">{dateTime(e.created_at)}</span> },
-          {
-            key: 'op',
-            header: 'Opération',
-            primary: true,
-            cell: (e) => (
-              <span className="font-medium">
+        items={entries.map((e) => {
+          const debt = e.entry_type === 'purchase'
+          const ref = e.reference_type == null ? e.reference_id : e.note
+          return {
+            key: String(e.id),
+            title: (
+              <>
                 {e.entry_type === 'purchase' ? 'Achat' : 'Paiement'}
                 {e.payment_method && ` · ${PAYMENT_LABEL[e.payment_method]}`}
-              </span>
+              </>
             ),
-          },
-          {
-            key: 'doc',
-            header: 'Pièce',
-            cell: (e) =>
-              e.purchase_number && e.reference_id ? (
-                <Link to={`/purchases/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
-                  {e.purchase_number}
-                </Link>
-              ) : (
-                (() => { const ref = e.reference_type == null ? e.reference_id : e.note; return e.entry_type !== 'purchase' && ref ? `réf. ${ref}` : '—' })()
-              ),
-          },
-          { key: 'user', header: 'Par', hideOnMobile: true, cell: (e) => e.user_name },
-          {
-            key: 'amount',
-            header: 'Montant',
-            align: 'right',
-            cell: (e) => {
-              const debt = e.entry_type === 'purchase'
-              return (
-                <span className={debt ? 'font-semibold text-red-700' : 'font-semibold text-emerald-700'}>
-                  {debt ? '+' : '−'}
-                  {formatMoney(e.amount.replace(/^-/, ''))}
-                </span>
-              )
-            },
-          },
-        ]}
+            meta: (
+              <>
+                {dateTime(e.created_at)}
+                {e.user_name && ` · ${e.user_name}`}
+                {e.purchase_number && e.reference_id ? (
+                  <>
+                    {' · '}
+                    <Link to={`/purchases/${e.reference_id}`} className="whitespace-nowrap text-brand-700 underline">
+                      {e.purchase_number}
+                    </Link>
+                  </>
+                ) : (
+                  e.entry_type !== 'purchase' && ref && ` · réf. ${ref}`
+                )}
+              </>
+            ),
+            amount: `${debt ? '+' : '−'}${formatMoney(e.amount.replace(/^-/, ''))}`,
+            tone: debt ? 'out' : 'in',
+          }
+        })}
       />
       {q.hasNextPage && (
         <Button variant="secondary" className="mt-2 w-full" loading={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>
@@ -124,7 +111,7 @@ function SupplierView({ supplier }: { supplier: Supplier }) {
       </header>
       <Card>
         <p className="text-[0.8125rem] font-semibold text-slate-500">{sign < 0 ? 'Avance versée' : 'Dû au fournisseur'}</p>
-        <p className={sign > 0 ? 'text-2xl font-bold tabular-nums text-red-700' : 'text-2xl font-bold tabular-nums'}>
+        <p className={sign > 0 ? 'text-lg font-bold tabular-nums text-red-700' : 'text-lg font-bold tabular-nums'}>
           {formatMoney(sign < 0 ? subtractDecimal('0', supplier.balance) : supplier.balance)}
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">

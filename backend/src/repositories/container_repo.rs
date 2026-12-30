@@ -89,10 +89,16 @@ pub async fn composition_for(
     .await
 }
 
+/// Vide la composition d'un conditionnement. Datée dans la même transaction : la composition
+/// n'a pas d'horodatage propre, c'est l'emballage parent que le pull `sync/pull` renvoie.
 pub async fn clear_composition(
     conn: &mut PgConnection,
     packaging_id: Uuid,
 ) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE product_packagings SET updated_at = now() WHERE id = $1")
+        .bind(packaging_id)
+        .execute(&mut *conn)
+        .await?;
     sqlx::query("DELETE FROM packaging_containers WHERE packaging_id = $1")
         .bind(packaging_id)
         .execute(conn)

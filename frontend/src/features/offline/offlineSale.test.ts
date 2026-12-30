@@ -65,7 +65,7 @@ const snap = {
     },
     { id: 'eau', sku: 'EAU', name: 'Eau', track_stock: true, packagings: [] },
   ],
-  stock: [{ product_id: 'prod', quantity_base: -6, balances: [] }],
+  stock: [{ product_id: 'prod', quantity_base: -6, min_quantity_base: null, balances: [] }],
   customers: [{ id: 'c1', code: 'C1', name: 'Awa', phone: '620', containers: [] }],
   containers: [],
 } as unknown as SyncSnapshot

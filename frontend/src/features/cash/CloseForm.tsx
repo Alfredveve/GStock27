@@ -9,6 +9,7 @@ import { formatMoney, mulDecimalInt, parseAmountInput, subtractDecimal } from '.
 import { useCurrency } from '../../stores/currency'
 import { countTotal, differenceKind } from './summary'
 import { DifferenceBadge } from './DifferenceBadge'
+import { MoneyInput } from '../../components/MoneyInput'
 
 /**
  * Clôture : comptage des espèces (billetage ou saisie directe). L'écart affiché est indicatif ;
@@ -102,7 +103,7 @@ export function CloseForm({
       ) : (
         <label className="block space-y-1">
           <span className="text-sm font-medium">Espèces comptées</span>
-          <input
+          <MoneyInput
             autoFocus
             inputMode="decimal"
             value={typed}

@@ -30,14 +30,17 @@ Les règles métier (stock, caisse, ventes, comptabilité…) sont dans `CLAUDE.
 | Charge utile + validation | `frontend/src/features/treasury/treasury.ts::expensePayload` (+ `treasury.test.ts`) |
 | Formulaire | `frontend/src/features/treasury/ExpenseForm.tsx` |
 | Liste | `frontend/src/components/DataTable.tsx` (utilisé par `pages/SalesPage.tsx`) |
+| Liste filtrée + détail en feuille | `frontend/src/pages/AuditPage.tsx` (`Chips`, `DataTable` + `onRowClick`, `Sheet`) |
+| Lecture multi-dépôts | `GET /stock/activity` : `stock_service::activity` → `stock_repo::recent_activity` (Admin = tous les dépôts actifs, sinon `user_depots`) |
 
 ## Avant de rendre la main
 
-1. Backend modifié : `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test` ; route ajoutée ou changée → `cargo run --bin openapi > openapi.json` (sinon `tests/openapi.rs` échoue).
-2. Frontend modifié : `npm run build`, `npm run lint`, `npx vitest run` ; écran modifié → contrôle visuel à 1440 px et 390 px.
+1. Backend modifié : `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test` ; route ajoutée ou changée → `cargo run --bin openapi > openapi.json` (sinon `tests/openapi.rs` échoue). Si `target/` est verrouillé par le serveur de dev de l'utilisateur (« Accès refusé », os error 5) : ne pas l'arrêter, compiler dans un dossier séparé (`CARGO_TARGET_DIR=<dossier temporaire>`).
+2. Frontend modifié : `npm run build`, `npm run lint`, `npx vitest run` ; écran modifié → contrôle visuel à 1440 px et 390 px **sur la base de scan** (instance 8082 lancée avec `backend/.env.scan`, jamais la base de travail), données de test créées pour l'occasion puis annulées par l'opération inverse.
 3. Fichiers en LF (`git ls-files --eol -m | grep crlf` vide) ; écrire depuis Python avec `newline=''`.
-4. `graphify update .`
-5. Pas de commit sans demande explicite.
+4. Arrêter les serveurs qu'on a lancés (par identifiant de tâche/processus), supprimer les fichiers de session temporaires, puis `graphify update .`
+5. Pas de commit sans demande explicite ; « commiter si tout passe » = relancer les tests **juste avant** le commit (un fichier a pu changer depuis le dernier passage).
+6. Route d'API ajoutée ou modifiée → scan HawkScan (`stackhawk.yml`, instance de scan, `python backend/scripts/seed_scan.py --har` pour inclure la nouvelle lecture) ; changement purement visuel : pas de scan, le dire.
 
 ## Erreurs fréquentes
 
@@ -52,3 +55,10 @@ Les règles métier (stock, caisse, ventes, comptabilité…) sont dans `CLAUDE.
 | clé d'idempotence fixe pour tout le formulaire | nouvelle clé à chaque modification de saisie |
 | nouvelle couleur Tailwind (`bg-[#…]`, `blue-*`) | palette existante (`brand-*`, `slate-*`, états `red/amber/emerald`) |
 | `<button>` sans `type` dans un formulaire | `Button` (défaut `type="button"`), soumission `type="submit"` |
+| montant affiché sans devise, ou devise ajoutée à la main | `formatMoney` (ajoute le libellé du store) ; `formatAmount` si le libellé est déjà ailleurs |
+| `<input inputMode="decimal">` brut pour un montant | `MoneyInput` (`components/MoneyInput.tsx`) ou `Field` du catalogue |
+| colonne de montants d'un export sans devise | `Table { currency: Some(label), … }` (`export_service::column_header`) |
+| nouveau code d'action d'audit ou type d'élément | libellé dans `features/audit/audit.ts` (`ACTION_LABEL`, `ENTITY_LABEL`, `CATEGORIES`) |
+| effet de bord pendant le rendu (`localStorage`, `Date.now()`, mutation) | `useEffect` ; lint `react(purity)` le signale |
+| dates ISO comparées comme du texte | `Date.parse(a) - Date.parse(b)` (`Z` ≠ `+00:00`, microsecondes) |
+| clé d'idempotence de test trop courte | 8 à 100 caractères (`"activity-1"`, pas `"act-1"`) |

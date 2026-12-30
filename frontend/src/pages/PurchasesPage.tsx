@@ -1,4 +1,6 @@
 import { DataTable } from '../components/DataTable'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -20,8 +22,8 @@ const TABS = [
 const action =
   'inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700'
 
-function PurchaseList({ depotId, q }: { depotId: string | null; q: string }) {
-  const list = usePurchases(depotId, q)
+function PurchaseList({ depotId, q, range }: { depotId: string | null; q: string; range: { from?: string; to?: string } }) {
+  const list = usePurchases(depotId, q, undefined, range)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   if (list.isPending) return <Spinner />
   if (list.isError) return <ErrorBox message={errorMessage(list.error)} />
@@ -80,6 +82,8 @@ export function PurchasesPage() {
   const [status, setStatus] = useState<PurchaseOrderFilter>('pending')
   const [q, setQ] = useState('')
   const query = useDeferredValue(q.trim())
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
+  const range = rangeBounds(dates)
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -130,7 +134,12 @@ export function PurchasesPage() {
           </select>
         )}
       </div>
-      {tab === 'orders' ? <OrderList depotId={depotId} status={status} q={query} /> : <PurchaseList depotId={depotId} q={query} />}
+      <DateRange value={dates} onChange={setDates} />
+      {tab === 'orders' ? (
+        <OrderList depotId={depotId} status={status} q={query} range={range} />
+      ) : (
+        <PurchaseList depotId={depotId} q={query} range={range} />
+      )}
     </div>
   )
 }

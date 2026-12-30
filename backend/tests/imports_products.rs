@@ -24,8 +24,8 @@ fn file(lines: &[&str]) -> Vec<u8> {
 
 fn base_file() -> Vec<u8> {
     file(&[
-        "BIERE;Bière 65 cl;Bières;produit;oui;bouteille;1;;650;600;oui;oui;",
-        "BIERE;Bière 65 cl;Bières;produit;oui;casier;24;;15 600,50;15000;oui;oui;",
+        "BIERE;Bière 65 cl;Bières;produit;oui;bouteille;1;;650;;oui;oui;",
+        "BIERE;Bière 65 cl;Bières;produit;oui;casier;24;;;15 600,50;oui;oui;",
         "EAU;Eau 1,5 L;Eaux;produit;non;bouteille;1;;400;;oui;oui;",
     ])
 }
@@ -94,7 +94,8 @@ async fn apply_creates_products(db: PgPool) -> R {
     assert_eq!(p["is_alcoholic"], true);
     let casier = packaging(p, "casier");
     assert_eq!(casier["units_per_package"], 24);
-    assert_eq!(casier["price_retail"], "15600.5");
+    assert_eq!(casier["price_wholesale"], "15600.5");
+    assert_eq!(casier["price_retail"], Value::Null);
     assert_eq!(packaging(p, "bouteille")["is_base"], true);
     assert_eq!(products(&c, &admin, "EAU").await?.len(), 1);
     assert!(
@@ -123,7 +124,7 @@ async fn reimport_updates_prices(db: PgPool) -> R {
         )
         .await?;
     assert_eq!(st, StatusCode::OK);
-    let again = file(&["biere;Bière 65 cl;Bières;produit;oui;casier;24;;16000;;;;"]);
+    let again = file(&["biere;Bière 65 cl;Bières;produit;oui;casier;24;;;16000;;;;"]);
     let (st, v) = c
         .upload(
             "/imports/products?mode=apply&idempotency_key=import-k2",
@@ -138,9 +139,9 @@ async fn reimport_updates_prices(db: PgPool) -> R {
     let list = products(&c, &admin, "BIERE").await?;
     assert_eq!(list.len(), 1);
     let casier = packaging(&list[0], "casier");
-    assert_eq!(casier["price_retail"], "16000");
-    // Prix gros vide : inchangé.
-    assert_eq!(casier["price_wholesale"], "15000");
+    assert_eq!(casier["price_wholesale"], "16000");
+    // Prix détail absent sur un conditionnement non-unité : inchangé.
+    assert_eq!(casier["price_retail"], Value::Null);
     Ok(())
 }
 
@@ -156,7 +157,7 @@ async fn units_immutable(db: PgPool) -> R {
     )
     .await?;
     let bad = file(&[
-        "BIERE;Bière 65 cl;Bières;produit;oui;casier;12;;99;;;;",
+        "BIERE;Bière 65 cl;Bières;produit;oui;casier;12;;;99;;;;",
         "BIERE;Bière 65 cl;Bières;produit;oui;pack;1;;99;;;;",
     ]);
     let (st, v) = c
@@ -191,7 +192,7 @@ async fn units_immutable(db: PgPool) -> R {
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
     let casier = packaging(&products(&c, &admin, "BIERE").await?[0], "casier").clone();
     assert_eq!(casier["units_per_package"], 24);
-    assert_eq!(casier["price_retail"], "15600.5");
+    assert_eq!(casier["price_wholesale"], "15600.5");
     Ok(())
 }
 

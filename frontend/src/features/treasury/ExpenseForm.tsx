@@ -6,8 +6,10 @@ import { formatMoney } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
 import { Field, input } from './fields'
 import { expensePayload, type ExpenseForm as Form } from './treasury'
+import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `depense-${crypto.randomUUID()}`
+const newKey = () => `depense-${newUuid()}`
 
 export function ExpenseForm({ onDone }: { onDone: (id: string) => void }) {
   const depotId = useAuth((s) => s.depotId)
@@ -45,7 +47,7 @@ export function ExpenseForm({ onDone }: { onDone: (id: string) => void }) {
         </select>
       </Field>
       <Field label="Montant">
-        <input value={f.amount} inputMode="decimal" onChange={(e) => set({ amount: e.target.value })} className={input} />
+        <MoneyInput value={f.amount} inputMode="decimal" onChange={(e) => set({ amount: e.target.value })} className={input} />
       </Field>
       <Field label="Bénéficiaire">
         <input value={f.payee} maxLength={120} onChange={(e) => set({ payee: e.target.value })} className={input} />

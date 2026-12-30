@@ -2,11 +2,17 @@ import clsx from 'clsx'
 import { Search } from 'lucide-react'
 import { type KeyboardEvent, useDeferredValue, useState } from 'react'
 import { usePosProducts, usePosStock } from '../offline/posData'
-import type { Packaging, Product } from '../../api/types'
+import { useOffline } from '../offline/useOffline'
+import type { Packaging, PriceType, Product } from '../../api/types'
 import { ErrorBox, Spinner } from '../../components/ui'
 import { errorMessage } from '../../lib/api'
 import { formatInt, formatMoney } from '../../lib/money'
-import { useCart } from './cart'
+import { packagingCap } from './availability'
+import { priceTypeOf, useCart } from './cart'
+
+/** Prix affiché pour un conditionnement au type courant (mixte : détail pour l'unité, gros sinon). */
+const packagingPrice = (k: Packaging, priceType: PriceType) =>
+  priceTypeOf(k.units_per_package, priceType) === 'retail' ? k.price_retail : k.price_wholesale
 
 function sellable(p: Product): Packaging[] {
   return p.packagings.filter((k) => k.is_active && k.is_sellable)
@@ -17,8 +23,26 @@ export function ProductGrid() {
   const deferred = useDeferredValue(search.trim())
   const products = usePosProducts(deferred)
   const stock = usePosStock()
+  const { online } = useOffline()
+  const lines = useCart((s) => s.lines)
   const priceType = useCart((s) => s.priceType)
   const add = useCart((s) => s.add)
+
+  // En ligne : plafond cumulé du stock, toutes lignes du produit confondues. Hors ligne, la règle
+  // existante reste en vigueur (la survente d'un stock positif y est permise).
+  const isShort = (p: Product, k: Packaging): boolean => {
+    if (!online) {
+      const qty = stock.data?.get(p.id) ?? 0
+      return p.track_stock && qty < k.units_per_package
+    }
+    const cap = packagingCap(
+      lines,
+      stock.data,
+      { productId: p.id, packagingId: k.id, quantity: 0, unitsPerPackage: k.units_per_package },
+      p.track_stock,
+    )
+    return cap !== null && cap < 1
+  }
 
   const addPackaging = (p: Product, k: Packaging) =>
     add({
@@ -27,6 +51,7 @@ export function ProductGrid() {
       productName: p.name,
       packagingName: k.name,
       unitsPerPackage: k.units_per_package,
+      trackStock: p.track_stock,
       prices: { retail: k.price_retail, wholesale: k.price_wholesale },
     })
 
@@ -37,6 +62,9 @@ export function ProductGrid() {
     for (const p of products.data ?? []) {
       const k = sellable(p).find((x) => x.barcode === code)
       if (k) {
+        // Même règle que la grille : sans prix au type courant, ou sans stock disponible, rien n'est ajouté.
+        const price = packagingPrice(k, priceType)
+        if (price === null || isShort(p, k)) return
         addPackaging(p, k)
         setSearch('')
         return
@@ -89,8 +117,8 @@ export function ProductGrid() {
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {packs.map((k) => {
-                    const price = priceType === 'retail' ? k.price_retail : k.price_wholesale
-                    const short = p.track_stock && qty < k.units_per_package
+                    const price = packagingPrice(k, priceType)
+                    const short = isShort(p, k)
                     return (
                       <button
                         key={k.id}

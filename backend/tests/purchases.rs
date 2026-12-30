@@ -72,6 +72,7 @@ fn dec(v: &Value) -> Decimal {
 #[sqlx::test]
 async fn supplier_crud_and_rights(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, staff) = c.user("caissier", Role::Staff).await?;
 
@@ -134,6 +135,7 @@ async fn supplier_crud_and_rights(db: PgPool) -> R {
 #[sqlx::test]
 async fn purchase_receipt_debt_and_payments(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, staff) = c.user("caissier", Role::Staff).await?;
     let (depot, product, pk, supplier) = setup(&c, &admin).await?;

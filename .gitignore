@@ -4,3 +4,7 @@
 /backups/
 # Paquets d'installation (deploy/package.ps1)
 /release/
+
+# Playwright (sorties des tests e2e)
+frontend/playwright-report/
+frontend/test-results/

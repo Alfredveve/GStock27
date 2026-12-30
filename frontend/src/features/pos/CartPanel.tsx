@@ -1,14 +1,18 @@
-import clsx from 'clsx'
 import { FileText, Package, Percent, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Stepper } from '../../components/Stepper'
 import { Button } from '../../components/ui'
 import { formatMoney, parseAmountInput } from '../../lib/money'
 import { isManager, useAuth } from '../../stores/auth'
-import { type CartLine, unitPrice, useCart } from './cart'
+import { usePosStock } from '../offline/posData'
+import { useOffline } from '../offline/useOffline'
+import { packagingCap } from './availability'
+import { PRICE_TYPE_LABEL, type CartLine, priceTypeOf, unitPrice, useCart } from './cart'
 import { CustomerPicker } from './CustomerPicker'
+import { PriceTypeSwitch } from './PriceTypeSwitch'
 import { discountValid, isZero, lineGross, lineNet } from './totals'
 import { useCartSummary } from './useCartSummary'
+import { MoneyInput } from '../../components/MoneyInput'
 
 /** Remise en montant sur une ligne (Admin/Superuser) ; le serveur revérifie le rôle. */
 function DiscountEditor({ line }: { line: CartLine }) {
@@ -32,7 +36,7 @@ function DiscountEditor({ line }: { line: CartLine }) {
   return (
     <label className="flex items-center gap-1 text-xs text-slate-600">
       Remise
-      <input
+      <MoneyInput
         autoFocus
         inputMode="decimal"
         aria-label={`Remise ${line.productName} ${line.packagingName}`}
@@ -62,18 +66,23 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
   const quote = useCart((s) => s.quote)
   const priceType = useCart((s) => s.priceType)
   const customer = useCart((s) => s.customer)
-  const setPriceType = useCart((s) => s.setPriceType)
   const setQuantity = useCart((s) => s.setQuantity)
   const setReturned = useCart((s) => s.setReturned)
   const clear = useCart((s) => s.clear)
   const sum = useCartSummary()
   const manager = isManager(useAuth((s) => s.user))
+  const stock = usePosStock()
+  const { online } = useOffline()
+  // Plafond en ligne : quantité maximale de cette ligne, sans dépasser le stock du produit.
+  const cap = (l: CartLine) =>
+    packagingCap(lines, stock.data, { ...l, quantity: 0 }, l.trackStock !== false)
 
   const isQuote = mode === 'quote'
   const frozen = quote !== null
   const canCheckout =
     lines.length > 0 &&
     sum.total !== null &&
+    // Vente : client optionnel (sinon passage, saisi à l'encaissement) ; devis : client requis à la transformation (CheckoutDialog).
     (isQuote ? !frozen : !sum.returnedInvalid && !sum.containersLoading)
 
   return (
@@ -90,23 +99,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
         </div>
       )}
       <div className="flex items-center justify-between gap-2">
-        <div role="group" aria-label="Type de prix" className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-          {(['retail', 'wholesale'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={priceType === t}
-              disabled={frozen}
-              onClick={() => setPriceType(t)}
-              className={clsx(
-                'min-h-9 rounded-md px-3 text-sm',
-                priceType === t ? 'bg-brand-600 text-white' : 'text-slate-600',
-              )}
-            >
-              {t === 'retail' ? 'Détail' : 'Gros'}
-            </button>
-          ))}
-        </div>
+        <PriceTypeSwitch />
         {lines.length > 0 && !frozen && (
           <Button variant="ghost" onClick={clear} aria-label="Vider le panier">
             <Trash2 className="size-4" aria-hidden /> Vider
@@ -114,7 +107,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
         )}
       </div>
 
-      <CustomerPicker />
+      <CustomerPicker quote={isQuote} />
 
       <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {lines.length === 0 && (
@@ -134,7 +127,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
                     {l.packagingName}
                     {l.unitsPerPackage > 1 && ` ×${l.unitsPerPackage}`} ·{' '}
                     {price === null ? (
-                      <span className="text-red-600">pas de prix {priceType === 'retail' ? 'détail' : 'gros'}</span>
+                      <span className="text-red-600">pas de prix {PRICE_TYPE_LABEL[priceTypeOf(l.unitsPerPackage, priceType)]}</span>
                     ) : (
                       formatMoney(price)
                     )}
@@ -158,6 +151,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
                   <Stepper
                     label={`quantité ${l.productName} ${l.packagingName}`}
                     value={l.quantity}
+                    max={online ? (cap(l) ?? undefined) : undefined}
                     onChange={(v) => setQuantity(l.packagingId, v)}
                   />
                 )}
@@ -192,8 +186,7 @@ export function CartPanel({ onCheckout, mode = 'sale' }: { onCheckout: () => voi
           </ul>
           {sum.returnedInvalid && (
             <p className="mt-2 text-xs text-red-600">
-              Client anonyme : pas plus de vides rendus que d'emballages vendus. Associez un client
-              ou utilisez le remboursement de consigne.
+              Pas plus de vides rendus que d'emballages vendus.
             </p>
           )}
         </section>

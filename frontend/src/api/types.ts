@@ -78,6 +78,17 @@ export interface Dashboard {
     cost: string
     returns: string
   }[]
+  /** Actions en attente (« À traiter »), instantané hors période. */
+  todo: TodoCounts
+}
+
+/** Compteurs d'actions en attente ; comptes et demandes à 0 hors Admin. */
+export interface TodoCounts {
+  quotes_expiring: number
+  purchase_orders_open: number
+  inventories_open: number
+  password_requests: number
+  pending_accounts: number
 }
 
 export interface SalesReport {
@@ -97,7 +108,11 @@ export interface SalesReport {
 }
 
 export type PaymentMethod = 'cash' | 'mobile_money' | 'card' | 'bank_transfer' | 'credit'
-export type PriceType = 'retail' | 'wholesale'
+/** Type de prix d'une vente ou d'un devis ; `mixed` = chaque ligne à son prix (détail unité, gros sinon). */
+export type PriceType = 'retail' | 'wholesale' | 'mixed'
+
+/** Prix stockés par conditionnement (le mode mixte n'a pas de prix propre). */
+export type UnitPriceType = 'retail' | 'wholesale'
 
 export interface Packaging {
   id: string
@@ -128,11 +143,21 @@ export interface Product {
   is_alcoholic: boolean
   track_stock: boolean
   is_active: boolean
+  /** Seuil de marge propre au produit (%) ; `null` = seuil global. */
+  margin_threshold: string | null
   /** Triés par facteur croissant (unité de base en premier). */
   packagings: Packaging[]
 }
 
 export interface StockBalance {
+  packaging_id: string
+  name: string
+  units_per_package: number
+  quantity: number
+}
+
+/** Quantité vendue nette des retours sur la période, en conditionnements. */
+export interface SoldBalance {
   packaging_id: string
   name: string
   units_per_package: number
@@ -148,6 +173,8 @@ export interface StockView {
   quantity_base: number
   /** Stock physique par conditionnement (non nuls, du plus grand au plus petit). */
   balances: StockBalance[]
+  /** Ventes nettes des retours sur la période demandée (liste seulement). */
+  sold: SoldBalance[]
   stock_value: string
   /** CUMP par unité de base (null si stock nul). */
   avg_cost: string | null
@@ -157,6 +184,37 @@ export interface StockView {
   /** Stock négatif : à régulariser. */
   to_regularize: boolean
   updated_at: string
+}
+
+/** Part d'un produit dans un dépôt (GET /stock/totals). */
+export interface DepotTotal {
+  depot_id: string
+  depot_code: string
+  depot_name: string
+  quantity_base: number
+  stock_value: string
+}
+
+/** Total d'un produit sur les dépôts accessibles (GET /stock/totals). */
+export interface ProductTotal {
+  product_id: string
+  sku: string
+  name: string
+  /** Somme des dépôts listés, en unité de base. */
+  quantity_base: number
+  stock_value: string
+  depots: DepotTotal[]
+}
+
+/** Valeur totale de tous les produits d'un dépôt, avec alertes (GET /stock/depots). */
+export interface DepotStockTotal {
+  depot_id: string
+  depot_code: string
+  depot_name: string
+  stock_value: string
+  products_in_stock: number
+  low_stock_count: number
+  to_regularize: number
 }
 
 export type StockMovementType =
@@ -187,6 +245,13 @@ export interface StockMovement {
   product_name: string
   packaging_name: string
   user_name: string | null
+}
+
+/** Mouvement de l'activité multi-dépôts (`GET /stock/activity`). */
+export interface ActivityMovement extends StockMovement {
+  depot_id: string
+  depot_code: string
+  depot_name: string
 }
 
 export interface Customer {
@@ -239,10 +304,17 @@ export interface CashSessionRow {
   closing_note: string | null
 }
 
-/** Session détaillée : espèces attendues en temps réel et journal. */
+/** Total d'un type de mouvement sur la session (calculé par le serveur sur toute la session). */
+export interface CashTotal {
+  movement_type: CashMovementType
+  count: number
+  total: string
+}
+
+/** Session détaillée : espèces attendues en temps réel et totaux (le journal est paginé). */
 export interface CashSession extends CashSessionRow {
   current_cash: string
-  movements: CashMovement[]
+  totals: CashTotal[]
 }
 
 export interface UserSummary {
@@ -279,6 +351,8 @@ export interface SaleSummary {
   seller_name: string
   customer_id: string | null
   customer_name: string | null
+  /** Client de passage (fiche par téléphone). */
+  walk_in: boolean
   subtotal: string
   discount_total: string
   total: string
@@ -310,6 +384,10 @@ export interface SaleResponse {
   paid_total: string
   change_due: string
   created_at: string
+  /** Avertissements de marge (prix catalogue sous le seuil), sans blocage. */
+  margin_warnings?: MarginWarning[]
+  /** Ventes à perte dérogées par un Admin (ligne, coût et prix). */
+  loss_overrides?: MarginWarning[]
   /** Vente encaissée hors ligne puis synchronisée. */
   is_offline?: boolean
   offline_ref?: string | null
@@ -442,9 +520,33 @@ export interface CreateSale {
   idempotency_key: string
   price_type: PriceType
   customer_id?: string
+  /** Client de passage (sans compte) : téléphone obligatoire. Exclusif de `customer_id`. */
+  walk_in?: WalkIn
   lines: { packaging_id: string; quantity: number; discount?: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
+  /** Motif de dérogation à la vente à perte (Admin). */
+  loss_override_reason?: string
+}
+
+export interface WalkIn {
+  /** Chiffres seuls (6 à 15). */
+  phone: string
+  name?: string
+}
+
+/** Avertissement de marge renvoyé par le serveur (sans blocage). */
+export interface MarginWarning {
+  name: string
+  product_id?: string
+  packaging_id?: string
+  unit_price?: string
+  line_cost?: string
+  threshold_percent?: string
+}
+
+export interface MarginSettings {
+  min_margin_percent: string
 }
 
 export type LedgerEntryType = 'sale_credit' | 'payment' | 'sale_cancel' | 'sale_return'
@@ -528,6 +630,8 @@ export interface PurchaseLine {
 }
 
 export interface PurchaseDetail extends PurchaseSummary {
+  /** Renvoyés à la création seulement : CUMP sous le seuil de marge après achat. */
+  margin_warnings?: MarginWarning[]
   lines: PurchaseLine[]
   ledger: SupplierLedgerEntry[]
   containers: { id: number; container_id: string; movement_type: string; empty_delta: number; party_delta: number }[]
@@ -865,6 +969,7 @@ export interface ExpenseSummary {
 export interface OfflineSale {
   price_type: PriceType
   customer_id?: string
+  walk_in?: WalkIn
   lines: { packaging_id: string; quantity: number; discount?: string; unit_price: string }[]
   payments: { method: PaymentMethod; amount: string }[]
   containers_returned: { container_id: string; quantity: number }[]
@@ -932,7 +1037,12 @@ export interface SyncSnapshot {
     }[]
   }[]
   containers: { id: string; name: string; deposit_price: string }[]
-  stock: { product_id: string; quantity_base: number; balances: { packaging_id: string; quantity: number }[] }[]
+  stock: {
+    product_id: string
+    quantity_base: number
+    min_quantity_base: number | null
+    balances: { packaging_id: string; quantity: number }[]
+  }[]
   customers: { id: string; code: string; name: string; phone: string | null; containers: SyncQty[] }[]
 }
 
@@ -1124,4 +1234,69 @@ export interface DataImport {
   row_count: number
   summary: ImportReport['summary']
   created_at: string
+}
+
+/** Notification persistée (`GET /notifications`), propre à l'utilisateur connecté. */
+export interface AppNotification {
+  id: string
+  depot_id: string | null
+  kind: 'low_stock' | 'overdue_receivable'
+  title: string
+  message: string
+  /** Chemin interne (ex. `/stock`, `/customers/{id}`), ou `null`. */
+  link: string | null
+  read_at: string | null
+  created_at: string
+}
+
+export interface NotificationPage {
+  unread_count: number
+  items: AppNotification[]
+  limit: number
+  offset: number
+}
+
+/** Client en retard (`GET /receivables/overdue`) : dette non soldée au-delà de son délai de paiement. */
+export interface OverdueCustomer {
+  customer_id: string
+  code: string
+  name: string
+  balance: string
+  payment_term_days: number
+  overdue_amount: string
+  /** Jour de la dette échue la plus ancienne (AAAA-MM-JJ). */
+  oldest_overdue_date: string
+}
+
+/** Délai de paiement d'un client ; `null` = aucun suivi d'échéance. */
+export interface PaymentTerm {
+  customer_id: string
+  payment_term_days: number | null
+}
+
+/** Prévision de réapprovisionnement (`GET /depots/{id}/stock/replenishment`), unités de base. */
+export interface ReplenishmentItem {
+  product_id: string
+  sku: string
+  name: string
+  current_base: number
+  min_quantity_base: number | null
+  /** Quantité vendue nette sur la fenêtre. */
+  sold_base: number
+  /** Vrai si le stock ne couvre pas l'horizon. */
+  needs_reorder: boolean
+  /** Conditionnements actifs, du plus grand au plus petit (base incluse). */
+  packagings: ReplenishmentPackaging[]
+}
+
+export interface ReplenishmentPackaging {
+  name: string
+  units_per_package: number
+  is_base: boolean
+}
+
+export interface ReplenishmentReport {
+  window_days: number
+  horizon_days: number
+  items: ReplenishmentItem[]
 }

@@ -8,8 +8,9 @@ import { useAuth } from '../../stores/auth'
 import { CashOutAlert } from '../cash/CashOutAlert'
 import { useCashOut } from '../cash/useCashOut'
 import { monthLabel } from './commission'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `commission-${crypto.randomUUID()}`
+const newKey = () => `commission-${newUuid()}`
 
 /** Versement en espèces du solde dû (partie entière), confirmation en deux temps. */
 export function PayForm({ row, month, onDone }: { row: CommissionRow; month: string; onDone: () => void }) {

@@ -3,3 +3,4 @@
 .env.scan
 __pycache__/
 scan-reads.har
+target-test/

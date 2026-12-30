@@ -1,3 +1,4 @@
+import { newUuid } from '../../lib/uuid'
 /**
  * Identité locale de l'appareil : identifiant, libellé de poste de caisse (ex. `CAISSE2`) et
  * séquence des tickets hors ligne. Réglage propre à l'appareil (localStorage).
@@ -34,7 +35,7 @@ function read(): DeviceState {
   } catch {
     // Stockage illisible : nouvel identifiant.
   }
-  const fresh: DeviceState = { id: crypto.randomUUID().replaceAll('-', ''), label: null, seq: 0 }
+  const fresh: DeviceState = { id: newUuid().replaceAll('-', ''), label: null, seq: 0 }
   write(fresh)
   return fresh
 }

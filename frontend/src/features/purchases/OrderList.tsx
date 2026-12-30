@@ -21,8 +21,18 @@ export function OrderBadge({ status }: { status: PurchaseOrderStatus }) {
 }
 
 /** Commandes du dépôt ; « En cours » = ouvertes ou partiellement reçues. */
-export function OrderList({ depotId, status, q }: { depotId: string | null; status: PurchaseOrderFilter; q: string }) {
-  const list = usePurchaseOrders(depotId, status, q)
+export function OrderList({
+  depotId,
+  status,
+  q,
+  range,
+}: {
+  depotId: string | null
+  status: PurchaseOrderFilter
+  q: string
+  range: { from?: string; to?: string }
+}) {
+  const list = usePurchaseOrders(depotId, status, q, range)
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   if (list.isPending) return <Spinner />
   if (list.isError) return <ErrorBox message={errorMessage(list.error)} />

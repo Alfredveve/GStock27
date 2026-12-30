@@ -9,10 +9,12 @@ import { PAYMENT_LABEL } from '../../lib/format'
 import { formatMoney } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
 import { checkPayment } from './credit'
+import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
 type Method = Exclude<PaymentMethod, 'credit'>
 const METHODS: Method[] = ['cash', 'mobile_money', 'card', 'bank_transfer']
-const newKey = () => `reglement-${crypto.randomUUID()}`
+const newKey = () => `reglement-${newUuid()}`
 
 const REASON = {
   invalid: 'Montant invalide (4 décimales max).',
@@ -63,7 +65,7 @@ export function PaymentForm({ customer, onDone }: { customer: Customer; onDone: 
       </p>
       <label className="block text-sm font-medium">
         Montant
-        <input
+        <MoneyInput
           inputMode="decimal"
           value={amount}
           onChange={(e) => change(setAmount)(e.target.value)}

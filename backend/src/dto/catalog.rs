@@ -91,6 +91,9 @@ pub struct UpdateProduct {
     pub is_alcoholic: Option<bool>,
     pub track_stock: Option<bool>,
     pub is_active: Option<bool>,
+    /// Seuil de marge du produit (%, Admin). Absent = inchangé, `null` = revenir au seuil global.
+    #[serde(default, deserialize_with = "money::patch")]
+    pub margin_threshold: Option<Option<Decimal>>,
 }
 
 /// `units_per_package` est immuable (le stock en dépend) : désactiver et recréer si besoin.
@@ -104,6 +107,9 @@ pub struct UpdatePackaging {
     pub price_retail: Option<Option<Decimal>>,
     #[serde(default, deserialize_with = "money::patch")]
     pub price_wholesale: Option<Option<Decimal>>,
+    /// Motif exigé (Admin) quand le nouveau prix est sous le seuil de marge ; audité.
+    #[serde(default)]
+    pub margin_reason: Option<String>,
     pub is_sellable: Option<bool>,
     pub is_purchasable: Option<bool>,
     pub is_active: Option<bool>,

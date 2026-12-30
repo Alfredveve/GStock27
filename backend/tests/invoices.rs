@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 fn sale(key: &str, pk: &str, n: i64, customer: Option<&str>, method: &str, amount: &str) -> Value {
-    let mut s = json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+    let mut s = json!({"customer_id": common::WALK_IN, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
                        "payments": [{"method": method, "amount": amount}]});
     if let Some(c) = customer {
         s["customer_id"] = json!(c);
@@ -20,6 +20,7 @@ fn sale(key: &str, pk: &str, n: i64, customer: Option<&str>, method: &str, amoun
 #[sqlx::test]
 async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, other) = c.user("chef", Role::Superuser).await?;
     let (_, d) = c
@@ -56,7 +57,7 @@ async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
     )
     .await?;
     let (_, cu) = c
-        .call(Method::POST, "/customers", &admin, Some(json!({"code": "C1", "name": "Bar du Port", "credit_limit": "10000", "address": "Quai 3"})))
+        .call(Method::POST, "/customers", &admin, Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar du Port", "credit_limit": "10000", "address": "Quai 3"})))
         .await?;
     let customer = id_of(&cu)?.to_string();
     let sales = format!("/depots/{depot}/sales");
@@ -94,15 +95,11 @@ async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
     let inv = |s: &Value| -> R<String> { Ok(format!("/sales/{}/invoice", id_of(s)?)) };
     let year = Utc::now().format("%Y");
 
-    // Superuser sans accès au dépôt : 404 ; vente anonyme sans client : 400.
+    // Superuser sans accès au dépôt : 404.
     let (st, _) = c
         .call(Method::POST, &inv(&s1)?, &other, Some(json!({})))
         .await?;
     assert_eq!(st, StatusCode::NOT_FOUND);
-    let (st, _) = c
-        .call(Method::POST, &inv(&s2)?, &admin, Some(json!({})))
-        .await?;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "client requis");
 
     let (st, f1) = c
         .call(Method::POST, &inv(&s1)?, &admin, Some(json!({})))
@@ -130,14 +127,9 @@ async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
         "une facture par vente"
     );
 
-    // Vente anonyme facturée à un client ; numéro suivant, sans trou.
+    // Vente sans client explicite (client WALK_IN porté par la vente) ; numéro suivant, sans trou.
     let (st, f2) = c
-        .call(
-            Method::POST,
-            &inv(&s2)?,
-            &admin,
-            Some(json!({"customer_id": customer})),
-        )
+        .call(Method::POST, &inv(&s2)?, &admin, Some(json!({})))
         .await?;
     assert_eq!(st, StatusCode::CREATED, "{f2}");
     assert_eq!(
@@ -245,6 +237,7 @@ async fn invoices_are_numbered_frozen_and_printable(db: PgPool) -> R {
 #[sqlx::test]
 async fn returns_on_invoiced_sales_issue_frozen_credit_notes(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, other) = c.user("chef", Role::Superuser).await?;
     let (_, d) = c
@@ -286,7 +279,7 @@ async fn returns_on_invoiced_sales_issue_frozen_credit_notes(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar du Port", "credit_limit": "10000"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar du Port", "credit_limit": "10000"})),
         )
         .await?;
     let customer = id_of(&cu)?.to_string();
@@ -472,6 +465,7 @@ async fn returns_on_invoiced_sales_issue_frozen_credit_notes(db: PgPool) -> R {
 #[sqlx::test]
 async fn invoice_and_credit_note_keep_issue_currency(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, d) = c
         .call(
@@ -511,7 +505,7 @@ async fn invoice_and_credit_note_keep_issue_currency(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar", "credit_limit": "10000"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar", "credit_limit": "10000"})),
         )
         .await?;
     let customer = id_of(&cu)?.to_string();
@@ -614,6 +608,7 @@ async fn invoice_and_credit_note_keep_issue_currency(db: PgPool) -> R {
 #[sqlx::test]
 async fn invoice_pdf_keeps_issue_currency(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, pk, customer) = invoice_shop(&c, &admin).await?;
     let sales = format!("/depots/{depot}/sales");
@@ -683,8 +678,12 @@ async fn invoice_pdf_keeps_issue_currency(db: PgPool) -> R {
     let t1 = pdf_text(format!("/invoices/{}/pdf", id_of(&f1)?)).await?;
     assert!(t1.contains("Montants en FCFA."), "facture 1");
     assert!(!t1.contains("Montants en GNF."), "facture 1");
+    for h in ["Prix unitaire (FCFA)", "Montant (FCFA)"] {
+        assert!(t1.contains(h), "en-tête {h} complet : {t1}");
+    }
     let t2 = pdf_text(format!("/invoices/{}/pdf", id_of(&f2)?)).await?;
     assert!(t2.contains("Montants en GNF."), "facture 2");
+    assert!(t2.contains("Prix unitaire (GNF)"), "{t2}");
 
     let (st, r) = c
         .call(
@@ -701,6 +700,9 @@ async fn invoice_pdf_keeps_issue_currency(db: PgPool) -> R {
     let av = r["credit_note_id"].as_str().ok_or("avoir")?;
     let t3 = pdf_text(format!("/credit-notes/{av}/pdf")).await?;
     assert!(t3.contains("Montants en GNF."), "avoir");
+    for h in ["Prix unitaire (GNF)", "Montant (GNF)"] {
+        assert!(t3.contains(h), "en-tête {h} complet : {t3}");
+    }
     Ok(())
 }
 
@@ -744,7 +746,7 @@ async fn invoice_shop(c: &Ctx, admin: &str) -> R<(uuid::Uuid, String, String)> {
             Method::POST,
             "/customers",
             admin,
-            Some(json!({"code": "C1", "name": "Bar", "credit_limit": "10000"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar", "credit_limit": "10000"})),
         )
         .await?;
     Ok((depot, pk, id_of(&cu)?.to_string()))

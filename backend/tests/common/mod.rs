@@ -21,6 +21,22 @@ use uuid::Uuid;
 
 pub type R<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
+/// Client « passager » de test (nom et téléphone obligatoires, règle de traçabilité des ventes).
+/// Créé par `walk_in` dans chaque base de test qui enregistre des ventes.
+pub const WALK_IN: &str = "00000000-0000-4000-8000-00000000c0de";
+
+/// Insère le client passager `WALK_IN` (idempotent).
+pub async fn walk_in(db: &sqlx::PgPool) -> R {
+    sqlx::query(
+        "INSERT INTO customers (id, code, name, phone) \
+         VALUES ('00000000-0000-4000-8000-00000000c0de', 'PASSAGER', 'Passager', '0600000000') \
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 pub struct Ctx {
     pub app: Router,
     pub jwt: Arc<JwtKeys>,

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use utoipa::IntoParams;
 use utoipa::ToSchema;
 
-use crate::models::report::TopProduct;
+use crate::models::report::{TodoCounts, TopProduct};
 
 /// Période `[from, to[`. Défauts : tableau de bord = jour courant (fuseau `tz`) ;
 /// rapports = 30 derniers jours. `tz` : nom IANA (défaut UTC).
@@ -102,6 +102,8 @@ pub struct Dashboard {
     pub payables: CountValue,
     pub containers: ContainersSummary,
     pub top_products: Vec<TopProduct>,
+    /// Actions en attente (« À traiter »), instantané hors période.
+    pub todo: TodoCounts,
 }
 
 #[derive(Debug, Serialize)]

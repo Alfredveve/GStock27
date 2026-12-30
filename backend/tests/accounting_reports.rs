@@ -18,6 +18,7 @@ async fn get(c: &Ctx, token: &str, uri: &str) -> R<Value> {
 #[sqlx::test]
 async fn ledger_opening_and_running_balance(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     sell(
@@ -110,6 +111,7 @@ async fn ledger_opening_and_running_balance(db: PgPool) -> R {
 #[sqlx::test]
 async fn balance_totals_equal(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, sup) = c.user("sup", Role::Superuser).await?;
     let sh = shop(&c, &admin).await?;
@@ -161,7 +163,7 @@ async fn balance_totals_equal(db: PgPool) -> R {
     let rows = b["rows"].as_array().ok_or("lignes")?;
     assert!(
         rows.iter()
-            .any(|r| r["account"] == "411" && r["auxiliary"] == "COMPTOIR"),
+            .any(|r| r["account"] == "411" && r["auxiliary"] == "PASSAGER"),
         "{b}"
     );
     assert!(
@@ -181,6 +183,7 @@ async fn balance_totals_equal(db: PgPool) -> R {
 #[sqlx::test]
 async fn checks_list_surplus_and_suspense(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = depot_setup(&c, &admin, 100, "50000").await?;
     let session = open_session(&c, &admin, sh.depot, "0").await?;
@@ -225,6 +228,7 @@ async fn checks_list_surplus_and_suspense(db: PgPool) -> R {
 #[sqlx::test]
 async fn journal_csv_format(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     sell(
@@ -285,6 +289,7 @@ async fn journal_csv_format(db: PgPool) -> R {
 #[sqlx::test]
 async fn balance_pdf_and_xlsx(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, sup) = c.user("sup", Role::Superuser).await?;
     let sh = shop(&c, &admin).await?;
@@ -308,6 +313,8 @@ async fn balance_pdf_and_xlsx(db: PgPool) -> R {
     );
     let text = pdf_text(&body);
     assert!(text.contains("Montants en FCFA."), "{text}");
+    assert!(text.contains("(FCFA)"), "devise dans les en-têtes : {text}");
+    assert!(!text.contains("..."), "aucun en-tête tronqué : {text}");
     assert!(text.contains("Provisoire"), "{text}");
     let (s, _, body) = c
         .raw("/accounting/balance/export?format=xlsx", &admin)
@@ -320,7 +327,7 @@ async fn balance_pdf_and_xlsx(db: PgPool) -> R {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let (s, headers, body) = c
         .raw(
-            "/accounting/ledger/export?format=pdf&account=411&auxiliary=COMPTOIR",
+            "/accounting/ledger/export?format=pdf&account=411&auxiliary=PASSAGER",
             &admin,
         )
         .await?;
@@ -346,6 +353,7 @@ async fn balance_pdf_and_xlsx(db: PgPool) -> R {
 #[sqlx::test]
 async fn ledger_rejects_malformed_account(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     for account in ["411%0D%0ASet-cookie%3A+x%3D1", "41A", "4", "1234567890123"] {
         let (s, v) = c
@@ -377,6 +385,7 @@ async fn ledger_rejects_malformed_account(db: PgPool) -> R {
 #[sqlx::test]
 async fn checks_flag_party_code_renamed_after_close(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     sell(
@@ -455,6 +464,7 @@ async fn checks_flag_party_code_renamed_after_close(db: PgPool) -> R {
 #[sqlx::test]
 async fn ledger_and_balance_flag_open_months(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let sh = shop(&c, &admin).await?;
     sell(

@@ -4,7 +4,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::report::{
-    CountAmount, MethodTotal, ReportRow, ReturnTotals, SalesTotals, StockTotals, TopProduct,
+    CountAmount, MethodTotal, ReportRow, ReturnTotals, SalesTotals, StockTotals, TodoCounts,
+    TopProduct,
 };
 
 /// Noms des fuseaux connus du serveur. Coûteux (lecture de la base tz à chaque appel) :
@@ -133,6 +134,34 @@ pub async fn stock_totals(db: &PgPool, depot_id: Uuid) -> Result<StockTotals, sq
          FROM stock_items si WHERE depot_id = $1",
     )
     .bind(depot_id)
+    .fetch_one(db)
+    .await
+}
+
+/// Actions en attente. `admin` : comptes et demandes de mot de passe (tous dépôts), sinon 0.
+/// Échéances de devis calculées au jour du fuseau `tz`.
+pub async fn todo_counts(
+    db: &PgPool,
+    depot_id: Uuid,
+    tz: &str,
+    admin: bool,
+) -> Result<TodoCounts, sqlx::Error> {
+    sqlx::query_as::<_, TodoCounts>(
+        "SELECT \
+            (SELECT count(*) FROM quotes WHERE depot_id = $1 AND status = 'open' \
+                AND valid_until BETWEEN (now() AT TIME ZONE $2)::date \
+                                    AND (now() AT TIME ZONE $2)::date + 7) AS quotes_expiring, \
+            (SELECT count(*) FROM purchase_orders WHERE depot_id = $1 \
+                AND status IN ('open', 'partially_received')) AS purchase_orders_open, \
+            (SELECT count(*) FROM inventories WHERE depot_id = $1 AND status = 'open') AS inventories_open, \
+            CASE WHEN $3 THEN (SELECT count(*) FROM password_reset_requests WHERE status = 'open') ELSE 0 END \
+                AS password_requests, \
+            CASE WHEN $3 THEN (SELECT count(*) FROM users WHERE pending_approval) ELSE 0 END \
+                AS pending_accounts",
+    )
+    .bind(depot_id)
+    .bind(tz)
+    .bind(admin)
     .fetch_one(db)
     .await
 }

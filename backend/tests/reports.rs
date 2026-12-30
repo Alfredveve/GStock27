@@ -18,13 +18,14 @@ fn dec(v: &Value) -> Decimal {
 }
 
 fn sale(key: &str, pk: &str, n: i64, method: &str, amount: &str) -> Value {
-    json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+    json!({"customer_id": common::WALK_IN, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
            "payments": [{"method": method, "amount": amount}]})
 }
 
 #[sqlx::test]
 async fn dashboard_and_sales_report(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (staff_id, staff) = c.user("vendeur", Role::Staff).await?;
     let (_, sup) = c.user("chef", Role::Superuser).await?;
@@ -111,7 +112,9 @@ async fn dashboard_and_sales_report(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar", "credit_limit": "5000"})),
+            Some(
+                json!({"phone": "0600000000", "code": "C1", "name": "Bar", "credit_limit": "5000"}),
+            ),
         )
         .await?;
     let mut credit = sale("vente-000004", &pk, 4, "credit", "2600");
@@ -352,6 +355,58 @@ async fn dashboard_and_sales_report(db: PgPool) -> R {
         (st, e["error"]["code"].as_str()),
         (StatusCode::BAD_REQUEST, Some("BAD_REQUEST")),
         "group_by requis, erreur JSON uniforme"
+    );
+    Ok(())
+}
+
+/// « À traiter » : instantané à zéro sur un dépôt neuf ; comptes en attente visibles par l'Admin seul.
+#[sqlx::test]
+async fn dashboard_todo_counts(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (sup_id, sup) = c.user("superviseur", Role::Superuser).await?;
+    let (_, d) = c
+        .call(
+            Method::POST,
+            "/depots",
+            &admin,
+            Some(json!({"code": "D1", "name": "Central"})),
+        )
+        .await?;
+    let depot = id_of(&d)?;
+    c.call(
+        Method::PATCH,
+        &format!("/users/{sup_id}"),
+        &admin,
+        Some(json!({"depot_ids": [depot]})),
+    )
+    .await?;
+    let (st, _) = c
+        .call(
+            Method::POST,
+            "/auth/register",
+            "",
+            Some(json!({"username": "recrue", "full_name": "Nouvelle Recrue", "password": "motdepasse1"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "inscription");
+
+    let dash = format!("/depots/{depot}/dashboard");
+    let (st, b) = c.call(Method::GET, &dash, &admin, None).await?;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    let t = &b["todo"];
+    assert_eq!(t["quotes_expiring"], 0, "{b}");
+    assert_eq!(t["purchase_orders_open"], 0, "{b}");
+    assert_eq!(t["inventories_open"], 0, "{b}");
+    assert_eq!(t["password_requests"], 0, "{b}");
+    assert_eq!(t["pending_accounts"], 1, "{b}");
+
+    let (st, b) = c.call(Method::GET, &dash, &sup, None).await?;
+    assert_eq!(st, StatusCode::OK, "{b}");
+    assert_eq!(
+        b["todo"]["pending_accounts"], 0,
+        "Superuser ne voit pas les comptes : {b}"
     );
     Ok(())
 }

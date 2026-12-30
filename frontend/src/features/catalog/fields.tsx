@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { useCategories } from '../../api/queries'
+import { MoneyInput } from '../../components/MoneyInput'
 
 export function Field({
   label,
@@ -8,10 +9,11 @@ export function Field({
   className,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string }) {
+  const Input = props.inputMode === 'decimal' ? MoneyInput : 'input'
   return (
     <label className={clsx('block text-sm font-medium', className)}>
       {label}
-      <input
+      <Input
         {...props}
         aria-invalid={!!error}
         className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-normal outline-brand-500 aria-invalid:border-red-400"

@@ -25,9 +25,9 @@ export function contentTypeFor(file: File): string | null {
 export function summaryLines(report: ImportReport, currencyLabel: string): string[] {
   const s = report.summary
   const out = [`${s.created} créé(s), ${s.updated} mis à jour`]
-  if (s.customer_balance != null) out.push(`Soldes clients repris : ${formatMoney(s.customer_balance)} ${currencyLabel}`)
-  if (s.supplier_balance != null) out.push(`Soldes fournisseurs repris : ${formatMoney(s.supplier_balance)} ${currencyLabel}`)
-  if (s.stock_value != null) out.push(`Valeur du stock repris : ${formatMoney(s.stock_value)} ${currencyLabel}`)
+  if (s.customer_balance != null) out.push(`Soldes clients repris : ${formatMoney(s.customer_balance, currencyLabel)}`)
+  if (s.supplier_balance != null) out.push(`Soldes fournisseurs repris : ${formatMoney(s.supplier_balance, currencyLabel)}`)
+  if (s.stock_value != null) out.push(`Valeur du stock repris : ${formatMoney(s.stock_value, currencyLabel)}`)
   if (s.container_quantity != null) out.push(`Emballages repris : ${s.container_quantity}`)
   return out
 }

@@ -52,6 +52,7 @@ export function customerPayload(f: CustomerForm, manager: boolean, orig?: Custom
   const errors: Record<string, string> = {}
   if (!f.code.trim()) errors.code = 'Code requis'
   if (!f.name.trim()) errors.name = 'Nom requis'
+  if (!f.phone.trim()) errors.phone = 'Téléphone requis (traçabilité des ventes)'
   const limit = parseAmountInput(f.creditLimit || '0')
   if (manager && limit === null) errors.creditLimit = 'Montant invalide (≥ 0, 4 décimales max)'
   if (Object.keys(errors).length) return { ok: false, errors }

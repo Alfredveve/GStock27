@@ -56,7 +56,7 @@ export interface PaymentEntry {
 
 export type SettleResult =
   | { ok: true; paid: string; change: string; credit: string; remaining: '0' }
-  | { ok: false; reason: 'invalid' | 'insufficient' | 'change_not_cash' | 'credit_without_customer'; paid: string; remaining: string }
+  | { ok: false; reason: 'invalid' | 'insufficient' | 'credit_without_customer' | 'non_cash_over_due'; paid: string; remaining: string }
 
 /**
  * Lignes de paiement saisies → paiements envoyés. Une ligne vide ou à 0 n'est pas un
@@ -79,6 +79,7 @@ export function settle(due: string, payments: PaymentEntry[], hasCustomer: boole
   let paid = '0'
   let cash = '0'
   let credit = '0'
+  let nonCash = '0'
   let invalid = false
   for (const p of payments) {
     if (p.amount === null || compareDecimal(p.amount, '0') <= 0) {
@@ -87,6 +88,7 @@ export function settle(due: string, payments: PaymentEntry[], hasCustomer: boole
     }
     paid = addDecimal(paid, p.amount)
     if (p.method === 'cash') cash = addDecimal(cash, p.amount)
+    else nonCash = addDecimal(nonCash, p.amount)
     if (p.method === 'credit') credit = addDecimal(credit, p.amount)
   }
   const diff = subtractDecimal(paid, due) ?? '0'
@@ -96,7 +98,12 @@ export function settle(due: string, payments: PaymentEntry[], hasCustomer: boole
     return { ok: false, reason: 'credit_without_customer', paid, remaining }
   }
   if (compareDecimal(diff, '0') < 0) return { ok: false, reason: 'insufficient', paid, remaining }
-  if (compareDecimal(diff, cash) > 0) return { ok: false, reason: 'change_not_cash', paid, remaining }
+  // Hors espèces = au plus le reste dû après les espèces. Sinon le trop-perçu serait une erreur de
+  // saisie (ex. 2 000 000 espèces + 2 000 000 mobile money), pas de la monnaie. Une monnaie rendue
+  // ne peut donc venir que de la part espèces (contrôle serveur `change_not_cash` équivalent).
+  const afterCash = subtractDecimal(due, cash)
+  const openForNonCash = afterCash !== null && compareDecimal(afterCash, '0') > 0 ? afterCash : '0'
+  if (compareDecimal(nonCash, openForNonCash) > 0) return { ok: false, reason: 'non_cash_over_due', paid, remaining }
   return { ok: true, paid, change: diff, credit, remaining: '0' }
 }
 

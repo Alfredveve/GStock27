@@ -1,8 +1,11 @@
+use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::stock::{BalanceRow, Movement, StockItemRow};
+use crate::models::stock::{
+    ActivityMovement, BalanceRow, Movement, ReplenishmentRow, SoldRow, StockItemRow,
+};
 
 /// Crée la ligne `stock_items` si besoin puis la verrouille (`FOR UPDATE`) :
 /// toutes les opérations sur (dépôt, produit) sont sérialisées par ce verrou.
@@ -21,6 +24,29 @@ pub async fn lock_item(
     .await?;
     sqlx::query_as(
         "SELECT quantity_base, stock_value FROM stock_items \
+         WHERE depot_id = $1 AND product_id = $2 FOR UPDATE",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .fetch_one(conn)
+    .await
+}
+
+/// Verrou du stock (comme `lock_item`) : renvoie (quantity_base, seuil d'alerte / réserve).
+pub async fn lock_level(
+    conn: &mut PgConnection,
+    depot_id: Uuid,
+    product_id: Uuid,
+) -> Result<(i64, Option<i64>), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO stock_items (depot_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query_as(
+        "SELECT quantity_base, min_quantity_base FROM stock_items \
          WHERE depot_id = $1 AND product_id = $2 FOR UPDATE",
     )
     .bind(depot_id)
@@ -210,6 +236,8 @@ pub struct ItemFilter<'a> {
     pub low_only: bool,
     /// Stock négatif (ventes hors ligne sans stock) : à régulariser.
     pub negative_only: bool,
+    /// Tri par date de mise à jour : `desc`, `asc`, ou vide (tri par nom).
+    pub updated_order: &'a str,
 }
 
 pub async fn list_items(
@@ -229,7 +257,9 @@ pub async fn list_items(
            AND ($6::text IS NULL OR p.name ILIKE $6 ESCAPE '\\' OR p.sku ILIKE $6 ESCAPE '\\') \
            AND (NOT $7 OR si.quantity_base < 0 OR EXISTS (SELECT 1 FROM stock_balances b \
                 WHERE b.depot_id = si.depot_id AND b.product_id = si.product_id AND b.quantity < 0)) \
-         ORDER BY p.name, p.id LIMIT $4 OFFSET $5",
+         ORDER BY CASE WHEN $8::text = 'desc' THEN si.updated_at END DESC NULLS LAST, \
+                  CASE WHEN $8::text = 'asc' THEN si.updated_at END ASC NULLS LAST, \
+                  p.name, p.id LIMIT $4 OFFSET $5",
     )
     .bind(depot_id)
     .bind(f.product_id)
@@ -238,6 +268,81 @@ pub async fn list_items(
     .bind(offset)
     .bind(f.like)
     .bind(f.negative_only)
+    .bind(f.updated_order)
+    .fetch_all(db)
+    .await
+}
+
+/// Quantités vendues nettes des retours par conditionnement, sur `[from, to[`, pour les produits
+/// donnés. Mêmes règles que le tableau de bord : ventes `completed`, retours à leur date.
+pub async fn sold_for(
+    db: &PgPool,
+    depot_id: Uuid,
+    product_ids: &[Uuid],
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<SoldRow>, sqlx::Error> {
+    sqlx::query_as::<_, SoldRow>(
+        "SELECT x.product_id, x.packaging_id, k.name, k.units_per_package, \
+                SUM(x.qty)::bigint AS quantity \
+         FROM ( \
+           SELECT l.product_id, l.packaging_id, l.quantity AS qty \
+           FROM sale_lines l JOIN sales s ON s.id = l.sale_id \
+           WHERE s.depot_id = $1 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4 \
+             AND l.product_id = ANY($2) \
+           UNION ALL \
+           SELECT rl.product_id, rl.packaging_id, -rl.quantity \
+           FROM sale_return_lines rl JOIN sale_returns r ON r.id = rl.return_id \
+           WHERE r.depot_id = $1 AND r.created_at >= $3 AND r.created_at < $4 \
+             AND rl.product_id = ANY($2) \
+         ) x JOIN product_packagings k ON k.id = x.packaging_id \
+         GROUP BY x.product_id, x.packaging_id, k.name, k.units_per_package \
+         HAVING SUM(x.qty) <> 0 \
+         ORDER BY x.product_id, k.units_per_package DESC, k.name",
+    )
+    .bind(depot_id)
+    .bind(product_ids)
+    .bind(from)
+    .bind(to)
+    .fetch_all(db)
+    .await
+}
+
+/// Produits du dépôt vendus sur `[from, to[` (ventes `completed` moins retours à leur date),
+/// en unité de base, avec leur stock courant. Ne renvoie que les produits à quantité vendue > 0.
+pub async fn replenishment_rows(
+    db: &PgPool,
+    depot_id: Uuid,
+    product_id: Option<Uuid>,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<ReplenishmentRow>, sqlx::Error> {
+    sqlx::query_as::<_, ReplenishmentRow>(
+        "WITH moves AS ( \
+           SELECT l.product_id, l.packaging_id, l.quantity AS qty \
+           FROM sale_lines l JOIN sales s ON s.id = l.sale_id \
+           WHERE s.depot_id = $1 AND s.status = 'completed' AND s.created_at >= $3 AND s.created_at < $4 \
+           UNION ALL \
+           SELECT rl.product_id, rl.packaging_id, -rl.quantity \
+           FROM sale_return_lines rl JOIN sale_returns r ON r.id = rl.return_id \
+           WHERE r.depot_id = $1 AND r.created_at >= $3 AND r.created_at < $4 \
+         ), sold AS ( \
+           SELECT m.product_id, SUM(m.qty * k.units_per_package)::bigint AS sold_base \
+           FROM moves m JOIN product_packagings k ON k.id = m.packaging_id \
+           GROUP BY m.product_id \
+         ) \
+         SELECT si.product_id, p.sku, p.name, si.quantity_base, si.min_quantity_base, sold.sold_base \
+         FROM stock_items si \
+         JOIN products p ON p.id = si.product_id \
+         JOIN sold ON sold.product_id = si.product_id \
+         WHERE si.depot_id = $1 AND sold.sold_base > 0 \
+           AND ($2::uuid IS NULL OR si.product_id = $2) \
+         ORDER BY p.name, p.id",
+    )
+    .bind(depot_id)
+    .bind(product_id)
+    .bind(from)
+    .bind(to)
     .fetch_all(db)
     .await
 }
@@ -287,6 +392,35 @@ pub async fn list_movements(
     .await
 }
 
+/// Derniers mouvements des dépôts accessibles : tous si `all_depots` (Admin), sinon ceux de
+/// `user_depots`. Dépôts inactifs exclus.
+pub async fn recent_activity(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+    limit: i64,
+) -> Result<Vec<ActivityMovement>, sqlx::Error> {
+    sqlx::query_as::<_, ActivityMovement>(
+        "SELECT m.id, m.operation_id, m.depot_id, m.product_id, m.packaging_id, m.movement_type, \
+                m.quantity, m.quantity_base, m.value_delta, m.reference_type, m.reference_id, \
+                m.user_id, m.reason, m.created_at, p.name AS product_name, \
+                k.name AS packaging_name, u.full_name AS user_name, \
+                d.code AS depot_code, d.name AS depot_name \
+         FROM stock_movements m \
+         JOIN depots d ON d.id = m.depot_id AND d.is_active \
+         JOIN products p ON p.id = m.product_id \
+         JOIN product_packagings k ON k.id = m.packaging_id \
+         LEFT JOIN users u ON u.id = m.user_id \
+         WHERE $2 OR m.depot_id IN (SELECT depot_id FROM user_depots WHERE user_id = $1) \
+         ORDER BY m.id DESC LIMIT $3",
+    )
+    .bind(user_id)
+    .bind(all_depots)
+    .bind(limit)
+    .fetch_all(db)
+    .await
+}
+
 /// Conditionnement + infos produit nécessaires aux contrôles d'une ligne de mouvement.
 #[derive(Debug, sqlx::FromRow)]
 pub struct PackagingInfo {
@@ -321,4 +455,121 @@ pub async fn depot_is_active(
         .bind(depot_id)
         .fetch_optional(conn)
         .await
+}
+
+/// Total d'un produit sur les dépôts visibles (lignes agrégées, sans détail par dépôt).
+#[derive(Debug, sqlx::FromRow)]
+pub struct ProductTotalRow {
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub quantity_base: i64,
+    pub stock_value: Decimal,
+}
+
+/// Synthèse d'un dépôt visible : valeur de tous ses produits et alertes.
+#[derive(Debug, sqlx::FromRow)]
+pub struct DepotSummaryRow {
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub depot_name: String,
+    pub stock_value: Decimal,
+    pub products_in_stock: i64,
+    pub low_stock_count: i64,
+    pub to_regularize: i64,
+}
+
+/// Synthèse par dépôt visible (dépôts actifs ; Admin = tous, sinon `user_depots`).
+pub async fn depot_summaries(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+) -> Result<Vec<DepotSummaryRow>, sqlx::Error> {
+    sqlx::query_as::<_, DepotSummaryRow>(
+        "SELECT d.id AS depot_id, d.code AS depot_code, d.name AS depot_name, \
+                COALESCE(sum(si.stock_value), 0) AS stock_value, \
+                count(si.product_id) FILTER (WHERE si.quantity_base > 0) AS products_in_stock, \
+                count(si.product_id) FILTER (WHERE si.min_quantity_base IS NOT NULL \
+                                               AND si.quantity_base <= si.min_quantity_base) AS low_stock_count, \
+                count(si.product_id) FILTER (WHERE si.quantity_base < 0 OR EXISTS (SELECT 1 FROM stock_balances b \
+                    WHERE b.depot_id = si.depot_id AND b.product_id = si.product_id \
+                      AND b.quantity < 0)) AS to_regularize \
+         FROM depots d LEFT JOIN stock_items si ON si.depot_id = d.id \
+         WHERE d.is_active AND ($1 OR d.id IN (SELECT depot_id FROM user_depots WHERE user_id = $2)) \
+         GROUP BY d.id, d.code, d.name \
+         ORDER BY d.code",
+    )
+    .bind(all_depots)
+    .bind(user_id)
+    .fetch_all(db)
+    .await
+}
+
+/// Solde d'un produit dans un dépôt visible.
+#[derive(Debug, sqlx::FromRow)]
+pub struct DepotTotalRow {
+    pub product_id: Uuid,
+    pub depot_id: Uuid,
+    pub depot_code: String,
+    pub depot_name: String,
+    pub quantity_base: i64,
+    pub stock_value: Decimal,
+}
+
+/// Totaux par produit (page), sur les dépôts visibles : actifs, et pour les non-Admin ceux de
+/// `user_depots`.
+pub async fn product_totals(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+    like: Option<&str>,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<ProductTotalRow>, sqlx::Error> {
+    sqlx::query_as::<_, ProductTotalRow>(
+        "WITH visible AS (SELECT d.id FROM depots d WHERE d.is_active \
+             AND ($1 OR d.id IN (SELECT depot_id FROM user_depots WHERE user_id = $2))) \
+         SELECT p.id AS product_id, p.sku, p.name, \
+                SUM(si.quantity_base)::BIGINT AS quantity_base, \
+                SUM(si.stock_value) AS stock_value \
+         FROM stock_items si \
+         JOIN visible v ON v.id = si.depot_id \
+         JOIN products p ON p.id = si.product_id \
+         WHERE ($3::text IS NULL OR p.name ILIKE $3 ESCAPE '\\' OR p.sku ILIKE $3 ESCAPE '\\') \
+         GROUP BY p.id, p.sku, p.name \
+         ORDER BY p.name, p.id \
+         LIMIT $4 OFFSET $5",
+    )
+    .bind(all_depots)
+    .bind(user_id)
+    .bind(like)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(db)
+    .await
+}
+
+/// Détail par dépôt visible des produits donnés (mêmes règles de visibilité).
+pub async fn depot_totals(
+    db: &PgPool,
+    user_id: Uuid,
+    all_depots: bool,
+    product_ids: &[Uuid],
+) -> Result<Vec<DepotTotalRow>, sqlx::Error> {
+    sqlx::query_as::<_, DepotTotalRow>(
+        "WITH visible AS (SELECT d.id FROM depots d WHERE d.is_active \
+             AND ($1 OR d.id IN (SELECT depot_id FROM user_depots WHERE user_id = $2))) \
+         SELECT si.product_id, d.id AS depot_id, d.code AS depot_code, d.name AS depot_name, \
+                si.quantity_base, si.stock_value \
+         FROM stock_items si \
+         JOIN visible v ON v.id = si.depot_id \
+         JOIN depots d ON d.id = si.depot_id \
+         WHERE si.product_id = ANY($3) \
+         ORDER BY d.code",
+    )
+    .bind(all_depots)
+    .bind(user_id)
+    .bind(product_ids)
+    .fetch_all(db)
+    .await
 }

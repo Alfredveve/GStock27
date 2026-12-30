@@ -15,6 +15,7 @@ use crate::{
     dto::accounting::{
         BalanceParams, BalanceRow, BalanceTotals, BalanceView, ChecksParams, ChecksView, EntryView,
         LedgerLineView, LedgerParams, LedgerView, LineView, PartyMismatchView, PeriodView,
+        StockReconciliationView,
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
@@ -625,6 +626,7 @@ pub async fn checks(state: &AppState, auth: &AuthUser, p: ChecksParams) -> AppRe
     let customers = chart.account(AccountRole::Customers, None).number;
     let suppliers = chart.account(AccountRole::Suppliers, None).number;
     let opening = chart.account(AccountRole::OpeningBalance, None).number;
+    let stock = chart.account(AccountRole::Stock, None).number;
     let suspense_entries = entries(&mut conn, tz, first)
         .await?
         .1
@@ -638,6 +640,29 @@ pub async fn checks(state: &AppState, auth: &AuthUser, p: ChecksParams) -> AppRe
         offline_shortages: repo::offline_shortages(&mut conn, start, end).await?,
         party_mismatches: party_mismatches(&mut conn, tz, &customers, &suppliers).await?,
         opening_balance: opening_balance(&mut conn, tz, first, &opening).await?,
+        stock_reconciliation: stock_reconciliation(&mut conn, tz, first, end, &stock).await?,
+    })
+}
+
+/// Contrôle stock / compta : compte de stock cumulé jusqu'à la fin de `first` contre les
+/// mouvements de stock créés avant `end`, et soldes actuels contre l'ensemble des mouvements.
+async fn stock_reconciliation(
+    conn: &mut PgConnection,
+    tz: &str,
+    first: NaiveDate,
+    end: DateTime<Utc>,
+    account: &str,
+) -> AppResult<StockReconciliationView> {
+    let accounting_balance = opening_balance(conn, tz, first, account).await?;
+    let movements_value = repo::stock_movements_value_before(conn, end).await?;
+    let stock_value = repo::stock_items_value_total(conn).await?;
+    let movements_total = repo::stock_movements_value_total(conn).await?;
+    Ok(StockReconciliationView {
+        accounting_balance,
+        movements_value,
+        stock_value,
+        movements_total,
+        balanced: accounting_balance == movements_value && stock_value == movements_total,
     })
 }
 

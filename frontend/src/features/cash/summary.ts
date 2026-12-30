@@ -1,5 +1,5 @@
-import type { CashMovement, CashMovementType } from '../../api/types'
-import { addDecimal, compareDecimal, mulDecimalInt } from '../../lib/money'
+import type { CashMovementType, CashTotal } from '../../api/types'
+import { compareDecimal, mulDecimalInt, addDecimal } from '../../lib/money'
 
 export const MOVEMENT_LABEL: Record<CashMovementType, string> = {
   opening_float: 'Fonds de caisse',
@@ -21,14 +21,13 @@ export interface SummaryRow {
   total: string
 }
 
-/** Totaux exacts par type de mouvement (ordre fixe : entrées puis sorties). */
-export function summarize(movements: CashMovement[]): SummaryRow[] {
-  const acc = new Map<CashMovementType, SummaryRow>()
-  for (const m of movements) {
-    const row = acc.get(m.movement_type) ?? { type: m.movement_type, count: 0, total: '0' }
-    acc.set(m.movement_type, { ...row, count: row.count + 1, total: addDecimal(row.total, m.amount) })
-  }
-  return ORDER.flatMap((t) => acc.get(t) ?? [])
+/** Totaux serveur par type de mouvement, dans un ordre fixe (entrées puis sorties). */
+export function orderTotals(totals: CashTotal[]): SummaryRow[] {
+  const byType = new Map(totals.map((t) => [t.movement_type, t]))
+  return ORDER.flatMap((type) => {
+    const t = byType.get(type)
+    return t ? [{ type, count: t.count, total: t.total }] : []
+  })
 }
 
 /** Total du billetage (coupure × nombre), exact. */

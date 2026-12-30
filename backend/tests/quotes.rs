@@ -20,6 +20,7 @@ fn quote(key: &str, pk: &str, qty: i64, discount: Option<&str>) -> Value {
 #[sqlx::test]
 async fn quote_prices_are_guaranteed_until_conversion(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (staff_id, staff) = c.user("vendeur", Role::Staff).await?;
     let (_, d) = c
@@ -114,7 +115,20 @@ async fn quote_prices_are_guaranteed_until_conversion(db: PgPool) -> R {
     assert_eq!(st, StatusCode::OK);
     let id1 = id_of(&q1)?;
     let convert = format!("/quotes/{id1}/convert");
-    let pay = |key: &str| json!({"idempotency_key": key, "payments": [{"method": "cash", "amount": "7000"}]});
+    let pay = |key: &str| json!({"customer_id": common::WALK_IN, "idempotency_key": key, "payments": [{"method": "cash", "amount": "7000"}]});
+    // Pas de conversion sans client, même avec paiement comptant.
+    let (st, e) = c
+        .call(
+            Method::POST,
+            &convert,
+            &staff,
+            Some(json!({"idempotency_key": "conv-sans-client", "payments": [{"method": "cash", "amount": "7000"}]})),
+        )
+        .await?;
+    assert_eq!(
+        (st, e["error"]["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("CUSTOMER_REQUIRED"))
+    );
     let (st, e) = c
         .call(Method::POST, &convert, &staff, Some(pay("conv-000001")))
         .await?;

@@ -487,6 +487,33 @@ pub async fn expenses_in_period(
     .await
 }
 
+/// Σ `value_delta` de tous les mouvements de stock créés avant `end` (tous dépôts, tous types).
+pub async fn stock_movements_value_before(
+    conn: &mut PgConnection,
+    end: DateTime<Utc>,
+) -> Result<Decimal, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(SUM(value_delta), 0) FROM stock_movements WHERE created_at < $1",
+    )
+    .bind(end)
+    .fetch_one(conn)
+    .await
+}
+
+/// Σ `value_delta` de tous les mouvements de stock, à ce jour.
+pub async fn stock_movements_value_total(conn: &mut PgConnection) -> Result<Decimal, sqlx::Error> {
+    sqlx::query_scalar("SELECT COALESCE(SUM(value_delta), 0) FROM stock_movements")
+        .fetch_one(conn)
+        .await
+}
+
+/// Σ `stock_value` des soldes de stock actuels (tous dépôts).
+pub async fn stock_items_value_total(conn: &mut PgConnection) -> Result<Decimal, sqlx::Error> {
+    sqlx::query_scalar("SELECT COALESCE(SUM(stock_value), 0) FROM stock_items")
+        .fetch_one(conn)
+        .await
+}
+
 /// Σ `value_delta` des mouvements de stock du mois, par dépôt (sommes non nulles).
 pub async fn stock_variation_in_period(
     conn: &mut PgConnection,

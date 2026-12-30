@@ -1,6 +1,7 @@
 //! Stock par dépôt. `add_stock` / `remove_stock` sont les primitives transactionnelles
 //! réutilisées par les ventes, réceptions, transferts : toujours appelées dans une
 //! `sqlx::Transaction`, elles verrouillent (dépôt, produit) et journalisent les mouvements.
+use chrono::Utc;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
@@ -11,21 +12,29 @@ use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, like_pattern, money, required_text},
         stock::{
-            AdjustmentRequest, MovementListParams, StockListParams, StockView, ThresholdRequest,
+            ActivityParams, AdjustmentRequest, DepotStockTotalView, DepotTotalView,
+            MovementListParams, ProductTotalView, ReplenishmentPackaging, ReplenishmentParams,
+            ReplenishmentReport, ReplenishmentView, SoldView, StockListParams, StockView,
+            ThresholdRequest, TotalsParams,
         },
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
     models::{
-        stock::{BalanceRow, Movement, MovementType, StockItemRow},
+        stock::{ActivityMovement, BalanceRow, Movement, MovementType, SoldRow, StockItemRow},
         user::Role,
     },
     repositories::{
         audit_repo::{self, AuditEntry},
+        catalog_repo,
         idempotency_repo::{self, Claim},
+        report_repo,
         stock_repo::{self as repo, NewMovement, PackagingInfo},
     },
-    services::unpack::{self, Bal, PlanError},
+    services::{
+        notification_service, report_service,
+        unpack::{self, Bal, PlanError},
+    },
     state::AppState,
 };
 
@@ -372,9 +381,17 @@ async fn remove_inner(
     } else {
         Decimal::ZERO
     };
-    let value_out = covered_value
-        .checked_add(shortage_value)
+    let new_q = q.checked_sub(qb).ok_or_else(overflow)?;
+    // La valeur restante est arrondie une seule fois (stock_value) ; la valeur sortie est
+    // ensuite déduite de ce solde stocké, pour que Σ value_delta reste égal à stock_value.
+    let new_v = v
+        .checked_sub(
+            covered_value
+                .checked_add(shortage_value)
+                .ok_or_else(overflow)?,
+        )
         .ok_or_else(overflow)?;
+    let value_out = v.checked_sub(new_v).ok_or_else(overflow)?;
     movements.push(
         ctx.record(
             conn,
@@ -389,9 +406,15 @@ async fn remove_inner(
         )
         .await?,
     );
-    let new_q = q.checked_sub(qb).ok_or_else(overflow)?;
-    let new_v = v.checked_sub(value_out).ok_or_else(overflow)?;
     repo::set_item_totals(conn, ctx.depot_id, pk.product_id, new_q, new_v).await?;
+    // Alerte à chaque franchissement du seuil vers le bas (pas tant que le stock y reste).
+    let item = repo::item_tx(conn, ctx.depot_id, pk.product_id).await?;
+    if let Some(min) = item
+        .min_quantity_base
+        .filter(|min| q > *min && new_q <= *min)
+    {
+        notification_service::low_stock_tx(conn, ctx.depot_id, &item.name, new_q, min).await?;
+    }
     Ok(Removal {
         movements,
         shortage_base,
@@ -399,7 +422,7 @@ async fn remove_inner(
     })
 }
 
-fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
+fn view(item: StockItemRow, balances: Vec<BalanceRow>, sold: Vec<SoldRow>) -> StockView {
     let avg_cost = (item.quantity_base > 0)
         .then(|| {
             item.stock_value
@@ -419,6 +442,15 @@ fn view(item: StockItemRow, balances: Vec<BalanceRow>) -> StockView {
         name: item.name,
         quantity_base: item.quantity_base,
         balances: balances.into_iter().map(Into::into).collect(),
+        sold: sold
+            .into_iter()
+            .map(|s| SoldView {
+                packaging_id: s.packaging_id,
+                name: s.name,
+                units_per_package: s.units_per_package,
+                quantity: s.quantity,
+            })
+            .collect(),
         stock_value: item.stock_value.normalize(),
         avg_cost,
         min_quantity_base: item.min_quantity_base,
@@ -440,7 +472,7 @@ async fn view_tx(
         .filter(|b| b.quantity != 0)
         .collect();
     balances.reverse(); // du plus grand au plus petit
-    Ok(view(item, balances))
+    Ok(view(item, balances, Vec::new()))
 }
 
 pub async fn ensure_active_depot(conn: &mut PgConnection, depot_id: Uuid) -> AppResult<()> {
@@ -496,6 +528,16 @@ pub async fn list(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| like_pattern(&s.chars().take(100).collect::<String>()));
+    let updated_order = match p.sort.as_deref() {
+        None | Some("name") => "",
+        Some("updated_desc") => "desc",
+        Some("updated_asc") => "asc",
+        Some(_) => {
+            return Err(AppError::BadRequest(
+                "tri inconnu : name, updated_desc ou updated_asc".into(),
+            ));
+        }
+    };
     let items = repo::list_items(
         &state.db,
         depot_id,
@@ -504,27 +546,104 @@ pub async fn list(
             like: like.as_deref(),
             low_only: p.low_only,
             negative_only: p.negative_only,
+            updated_order,
         },
         limit,
         offset,
     )
     .await?;
     let ids: Vec<Uuid> = items.iter().map(|i| i.product_id).collect();
+    let to = p.to.unwrap_or_else(Utc::now);
+    let from = match p.from {
+        Some(f) => f,
+        None => report_repo::day_start(&state.db, &state.business_tz).await?,
+    };
+    report_service::check_period(from, to)?;
     let mut by_product: HashMap<Uuid, Vec<BalanceRow>> = HashMap::new();
     for b in repo::balances_for(&state.db, depot_id, &ids).await? {
         by_product.entry(b.product_id).or_default().push(b);
+    }
+    let mut sold_by_product: HashMap<Uuid, Vec<SoldRow>> = HashMap::new();
+    for s in repo::sold_for(&state.db, depot_id, &ids, from, to).await? {
+        sold_by_product.entry(s.product_id).or_default().push(s);
     }
     let items = items
         .into_iter()
         .map(|i| {
             let b = by_product.remove(&i.product_id).unwrap_or_default();
-            view(i, b)
+            let s = sold_by_product.remove(&i.product_id).unwrap_or_default();
+            view(i, b, s)
         })
         .collect();
     Ok(Page {
         items,
         limit,
         offset,
+    })
+}
+
+/// Fenêtre d'historique de la prévision de réapprovisionnement, en jours.
+pub const REPLENISHMENT_WINDOW_DAYS: i64 = 90;
+const DEFAULT_HORIZON_DAYS: i64 = 30;
+const MAX_HORIZON_DAYS: i64 = 365;
+
+/// Prévision de réapprovisionnement d'un dépôt (lecture, tout utilisateur ayant accès au dépôt).
+pub async fn replenishment(
+    state: &AppState,
+    auth: &AuthUser,
+    depot_id: Uuid,
+    p: ReplenishmentParams,
+) -> AppResult<ReplenishmentReport> {
+    auth.ensure_depot_access(state, depot_id).await?;
+    let horizon = p.horizon_days.unwrap_or(DEFAULT_HORIZON_DAYS);
+    if !(1..=MAX_HORIZON_DAYS).contains(&horizon) {
+        return Err(AppError::BadRequest(
+            "horizon_days doit être entre 1 et 365".into(),
+        ));
+    }
+    let to = Utc::now();
+    let from = to - chrono::Duration::days(REPLENISHMENT_WINDOW_DAYS);
+    let rows = repo::replenishment_rows(&state.db, depot_id, p.product_id, from, to).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
+    let mut by_product: HashMap<Uuid, Vec<ReplenishmentPackaging>> = HashMap::new();
+    for pk in catalog_repo::packagings_for(&state.db, &ids).await? {
+        if !pk.is_active {
+            continue;
+        }
+        by_product
+            .entry(pk.product_id)
+            .or_default()
+            .push(ReplenishmentPackaging {
+                name: pk.name,
+                units_per_package: i64::from(pk.units_per_package),
+                is_base: pk.is_base,
+            });
+    }
+    let window = i128::from(REPLENISHMENT_WINDOW_DAYS);
+    let horizon_wide = i128::from(horizon);
+    let mut items: Vec<ReplenishmentView> = rows
+        .into_iter()
+        .map(|r| {
+            let mut packagings = by_product.remove(&r.product_id).unwrap_or_default();
+            packagings.sort_by_key(|a| std::cmp::Reverse(a.units_per_package));
+            ReplenishmentView {
+                needs_reorder: i128::from(r.quantity_base) * window
+                    < i128::from(r.sold_base) * horizon_wide,
+                product_id: r.product_id,
+                sku: r.sku,
+                name: r.name,
+                current_base: r.quantity_base,
+                min_quantity_base: r.min_quantity_base,
+                sold_base: r.sold_base,
+                packagings,
+            }
+        })
+        .collect();
+    items.sort_by_key(|i| !i.needs_reorder);
+    Ok(ReplenishmentReport {
+        window_days: REPLENISHMENT_WINDOW_DAYS,
+        horizon_days: horizon,
+        items,
     })
 }
 
@@ -542,6 +661,97 @@ pub async fn movements(
         items,
         limit,
         offset,
+    })
+}
+
+/// Totaux de stock par produit sur tous les dépôts accessibles (Admin : dépôts actifs, sinon
+/// `user_depots` actifs), avec le détail par dépôt. Lecture seule, tout utilisateur connecté.
+pub async fn totals(
+    state: &AppState,
+    auth: &AuthUser,
+    p: TotalsParams,
+) -> AppResult<Page<ProductTotalView>> {
+    let limit = p.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = p.offset.unwrap_or(0).max(0);
+    let like = p
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| like_pattern(&s.chars().take(100).collect::<String>()));
+    let all = auth.role == Role::Admin;
+    let rows =
+        repo::product_totals(&state.db, auth.id(), all, like.as_deref(), limit, offset).await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
+    let mut by_product: std::collections::HashMap<Uuid, Vec<DepotTotalView>> =
+        std::collections::HashMap::new();
+    if !ids.is_empty() {
+        for d in repo::depot_totals(&state.db, auth.id(), all, &ids).await? {
+            by_product
+                .entry(d.product_id)
+                .or_default()
+                .push(DepotTotalView {
+                    depot_id: d.depot_id,
+                    depot_code: d.depot_code,
+                    depot_name: d.depot_name,
+                    quantity_base: d.quantity_base,
+                    stock_value: d.stock_value,
+                });
+        }
+    }
+    let items = rows
+        .into_iter()
+        .map(|r| ProductTotalView {
+            depots: by_product.remove(&r.product_id).unwrap_or_default(),
+            product_id: r.product_id,
+            sku: r.sku,
+            name: r.name,
+            quantity_base: r.quantity_base,
+            stock_value: r.stock_value,
+        })
+        .collect();
+    Ok(Page {
+        items,
+        limit,
+        offset,
+    })
+}
+
+/// Valeur et alertes par dépôt accessible (tous produits confondus).
+pub async fn depot_summaries(
+    state: &AppState,
+    auth: &AuthUser,
+) -> AppResult<Vec<DepotStockTotalView>> {
+    let all = auth.role == Role::Admin;
+    let rows = repo::depot_summaries(&state.db, auth.id(), all).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| DepotStockTotalView {
+            depot_id: r.depot_id,
+            depot_code: r.depot_code,
+            depot_name: r.depot_name,
+            stock_value: r.stock_value,
+            products_in_stock: r.products_in_stock,
+            low_stock_count: r.low_stock_count,
+            to_regularize: r.to_regularize,
+        })
+        .collect())
+}
+
+/// Activité récente de stock de tous les dépôts accessibles (Admin : tous les dépôts actifs),
+/// du plus récent au plus ancien. Lecture seule, tout utilisateur connecté.
+pub async fn activity(
+    state: &AppState,
+    auth: &AuthUser,
+    p: ActivityParams,
+) -> AppResult<Page<ActivityMovement>> {
+    let limit = p.limit.unwrap_or(100).clamp(1, 200);
+    let items =
+        repo::recent_activity(&state.db, auth.id(), auth.role == Role::Admin, limit).await?;
+    Ok(Page {
+        items,
+        limit,
+        offset: 0,
     })
 }
 

@@ -7,11 +7,14 @@ use axum::{
 use uuid::Uuid;
 
 use crate::{
-    dto::sync::{SyncPush, SyncPushResponse, SyncSnapshot},
+    dto::{
+        sync::{SyncPush, SyncPushResponse, SyncSnapshot},
+        sync_pull::{SyncPullPage, SyncPullParams},
+    },
     errors::{AppError, AppResult},
-    extract::AppJson,
+    extract::{AppJson, AppQuery},
     middleware::auth::AuthUser,
-    services::sync_service as svc,
+    services::{sync_pull_service as pull_svc, sync_service as svc},
     state::AppState,
 };
 
@@ -58,4 +61,23 @@ pub async fn snapshot(
             .into_response());
     }
     Ok(([(header::ETAG, etag_value), cache], Json(snap)).into_response())
+}
+
+/// GET /api/v1/depots/{depot_id}/sync/pull — modifications depuis un curseur (pierres tombales
+/// comprises). Appels successifs tant que `has_more` vaut vrai, puis le dernier curseur reçu.
+#[utoipa::path(
+    get, path = "/depots/{depot_id}/sync/pull", tag = "sync", params(("depot_id" = Uuid, Path), SyncPullParams),
+    responses((status = 200, description = "Page de modifications", body = SyncPullPage), (status = 400, description = "Curseur ou limite invalide"), (status = 403, description = "Pas d'accès au dépôt"))
+)]
+pub async fn pull(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(depot_id): Path<Uuid>,
+    AppQuery(p): AppQuery<SyncPullParams>,
+) -> AppResult<Json<SyncPullPage>> {
+    auth.ensure_depot_access(&state, depot_id).await?;
+    let limit = p.limit.unwrap_or(pull_svc::DEFAULT_LIMIT);
+    pull_svc::pull(&state.db, depot_id, p.cursor.as_deref(), limit)
+        .await
+        .map(Json)
 }

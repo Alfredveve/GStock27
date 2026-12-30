@@ -1,6 +1,6 @@
 import { DataTable } from '../components/DataTable'
 import { useImports } from '../api/queries'
-import { Card, ErrorBox, Spinner } from '../components/ui'
+import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { ImportPanel } from '../features/imports/ImportPanel'
 import { kindLabel, summaryLines } from '../features/imports/imports'
 import { errorMessage } from '../lib/api'
@@ -50,6 +50,11 @@ export function ImportsPage() {
               },
             ]}
           />
+        )}
+        {history.hasNextPage && (
+          <Button variant="secondary" className="mt-3 w-full" loading={history.isFetchingNextPage} onClick={() => history.fetchNextPage()}>
+            Charger plus
+          </Button>
         )}
       </Card>
     </div>

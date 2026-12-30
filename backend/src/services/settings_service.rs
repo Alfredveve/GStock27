@@ -7,7 +7,7 @@ use std::str::FromStr;
 use crate::{
     dto::{
         common::{money, required_text},
-        settings::{Currency, SetCurrency},
+        settings::{Currency, MarginSettings, SetCurrency, SetMarginSettings},
     },
     errors::{AppError, AppResult},
     middleware::auth::AuthUser,
@@ -16,6 +16,7 @@ use crate::{
         audit_repo::{self, AuditEntry},
         settings_repo,
     },
+    services::margin,
     state::AppState,
 };
 
@@ -95,5 +96,49 @@ fn validate(req: SetCurrency) -> AppResult<Currency> {
         label,
         decimals: req.decimals,
         denominations,
+    })
+}
+
+/// Seuil de marge minimale global (tout utilisateur connecté).
+pub async fn margin(state: &AppState) -> AppResult<MarginSettings> {
+    let mut conn = state.db.acquire().await?;
+    let min_margin_percent = settings_repo::margin(&mut conn).await?;
+    Ok(MarginSettings { min_margin_percent })
+}
+
+/// Admin : nouveau seuil global (0 à 100 %, 4 décimales), audité `settings.margin` (avant / après).
+pub async fn set_margin(
+    state: &AppState,
+    auth: &AuthUser,
+    req: SetMarginSettings,
+) -> AppResult<MarginSettings> {
+    auth.require_role(&[Role::Admin])?;
+    let percent = req.min_margin_percent.normalize();
+    if !margin::is_valid_threshold(percent) {
+        return Err(AppError::BadRequest(
+            "seuil de marge : de 0 à 100 %, 4 décimales maximum".into(),
+        ));
+    }
+    let mut tx = state.db.begin().await?;
+    let old = settings_repo::lock_margin(&mut tx).await?;
+    settings_repo::set_margin(&mut tx, percent).await?;
+    audit_repo::insert(
+        &mut tx,
+        AuditEntry {
+            user_id: Some(auth.id()),
+            depot_id: None,
+            action: "settings.margin",
+            entity_type: "settings",
+            entity_id: Some("margin".into()),
+            old_values: Some(json!({ "min_margin_percent": old })),
+            new_values: Some(json!({ "min_margin_percent": percent })),
+            reason: None,
+            ip_address: None,
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(MarginSettings {
+        min_margin_percent: percent,
     })
 }

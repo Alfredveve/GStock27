@@ -39,6 +39,8 @@ pub struct Product {
     pub is_alcoholic: bool,
     pub track_stock: bool,
     pub is_active: bool,
+    /// Seuil de marge propre au produit (%) ; `None` = seuil global.
+    pub margin_threshold: Option<Decimal>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

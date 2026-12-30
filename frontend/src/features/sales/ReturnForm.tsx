@@ -7,8 +7,9 @@ import { formatInt, formatMoney } from '../../lib/money'
 import { CashOutAlert } from '../cash/CashOutAlert'
 import { useCashOut } from '../cash/useCashOut'
 import { REFUND_LABEL, returnPayload, type RefundMethod, type ReturnDrafts } from './returns'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `retour-${crypto.randomUUID()}`
+const newKey = () => `retour-${newUuid()}`
 const input = 'block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 outline-brand-500 aria-invalid:border-red-400'
 
 /**

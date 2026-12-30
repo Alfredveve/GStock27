@@ -77,6 +77,10 @@ pub async fn category(conn: &mut PgConnection, id: Uuid) -> Result<Option<Expens
 - En JSON, montants = **chaînes** : `#[serde(deserialize_with = "money::opt")]` / `money::patch` (PATCH : absent / `null` / valeur).
 - Division seulement côté affichage ; le serveur renvoie les sommes.
 
+Exports (Excel/PDF) : `Cell::Money(Decimal)` jusqu'au rendu ; `Table.currency = Some(libellé)` ajoute « (libellé) » à l'en-tête de chaque colonne contenant un `Cell::Money` (`export_service::column_header`) ; vérifier dans un test PDF (`common::pdf_text`) que l'en-tête est complet (pas de « ... ») et élargir la colonne sinon.
+
+Lecture sur plusieurs dépôts : jamais de liste de dépôts fournie par le client ; filtrer en SQL sur les droits (`$2 OR depot_id IN (SELECT depot_id FROM user_depots WHERE user_id = $1)` avec `$2 = role == Admin`), dépôts inactifs exclus, limite bornée (`clamp`).
+
 ## Erreurs
 
 - Code métier : `AppResult<T>` et `?`. Zéro `.unwrap()` / `.expect()` hors tests.

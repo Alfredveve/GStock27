@@ -123,6 +123,8 @@ async fn apply(
         idempotency_key: op.operation_id.to_string(),
         price_type: op.sale.price_type,
         customer_id: op.sale.customer_id,
+        walk_in: op.sale.walk_in,
+        loss_override_reason: None,
         lines: op
             .sale
             .lines
@@ -277,6 +279,7 @@ pub async fn snapshot(
             balances: balances.remove(&s.product_id).unwrap_or_default(),
             product_id: s.product_id,
             quantity_base: s.quantity_base,
+            min_quantity_base: s.min_quantity_base,
         })
         .collect();
 

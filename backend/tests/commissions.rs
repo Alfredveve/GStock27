@@ -11,6 +11,7 @@ use uuid::Uuid;
 #[sqlx::test]
 async fn commission_rates(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (seller, seller_token) = c.user("vendeur", Role::Staff).await?;
     let (_, other) = c.user("autre", Role::Staff).await?;
@@ -155,7 +156,7 @@ async fn sell(
             &format!("/depots/{depot}/sales"),
             token,
             Some(
-                json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": qty}],
+                json!({"customer_id": common::WALK_IN, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": qty}],
                         "payments": [{"method": "cash", "amount": format!("{}", qty * 1000)}]}),
             ),
         )
@@ -252,6 +253,7 @@ async fn last_month_activity(
 #[sqlx::test]
 async fn commission_statement(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (admin_id, admin) = c.user("admin", Role::Admin).await?;
     let (depot, seller, token, month) = last_month_activity(&c, admin_id, &admin).await?;
     let url = format!("/depots/{depot}/commissions/{seller}?month={month}");
@@ -309,6 +311,7 @@ async fn commission_statement(db: PgPool) -> R {
 #[sqlx::test]
 async fn commission_cancel_next_month(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (admin_id, admin) = c.user("admin", Role::Admin).await?;
     let (depot, pk, seller, token) = shop(&c, &admin).await?;
     rate_at(&c, seller, admin_id, "10", "2000-01-01").await?;
@@ -351,6 +354,7 @@ async fn commission_cancel_next_month(db: PgPool) -> R {
 #[sqlx::test]
 async fn commission_payout(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (admin_id, admin) = c.user("admin", Role::Admin).await?;
     let (depot, seller, token, month) = last_month_activity(&c, admin_id, &admin).await?;
     let url = format!("/depots/{depot}/commissions/{seller}/payouts");
@@ -492,6 +496,7 @@ async fn cash(c: &Ctx, token: &str) -> R<String> {
 #[sqlx::test]
 async fn commission_payout_in_usd_pays_cents(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (admin_id, admin) = c.user("admin", Role::Admin).await?;
     let (depot, seller, _, month) = last_month_activity(&c, admin_id, &admin).await?;
     let (st, _) = c

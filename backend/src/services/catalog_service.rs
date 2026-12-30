@@ -1,3 +1,4 @@
+use rust_decimal::Decimal;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
@@ -19,7 +20,9 @@ use crate::{
     repositories::{
         audit_repo::{self, AuditEntry},
         catalog_repo::{self as repo, NewPackaging, NewProduct, ProductFilter},
+        settings_repo,
     },
+    services::margin,
     state::AppState,
 };
 
@@ -100,6 +103,36 @@ pub async fn create_category(
     .await?;
     tx.commit().await?;
     Ok(c)
+}
+
+/// Suppression d'une catégorie jamais utilisée par un produit (sinon 409, comme les comptes).
+pub async fn delete_category(state: &AppState, auth: &AuthUser, id: Uuid) -> AppResult<()> {
+    auth.require_role(CATALOG_WRITERS)?;
+    let mut tx = state.db.begin().await?;
+    let old = repo::find_category_for_update(&mut tx, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("catégorie introuvable".into()))?;
+    let used = repo::count_products_in_category(&mut tx, id).await?;
+    if used > 0 {
+        return Err(AppError::Conflict(format!(
+            "catégorie utilisée par {used} produit(s) : suppression impossible"
+        )));
+    }
+    repo::delete_category(&mut tx, id).await?;
+    audit_repo::insert(
+        &mut tx,
+        audit(
+            auth,
+            "category.delete",
+            "category",
+            id,
+            Some(json!(old)),
+            None,
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn update_category(
@@ -199,6 +232,27 @@ pub async fn get_product(state: &AppState, id: Uuid) -> AppResult<ProductRespons
         .ok_or_else(|| AppError::Internal("produit perdu".into()))
 }
 
+/// Règle de prix : le prix Détail s'applique à l'unité de base, le prix Gros aux
+/// conditionnements non-unité (carton, casier, pack). Appliquée aussi par la contrainte
+/// SQL `packagings_price_by_unit` (migration 0028).
+pub(crate) fn check_price_by_unit(
+    is_base: bool,
+    price_retail: Option<Decimal>,
+    price_wholesale: Option<Decimal>,
+) -> AppResult<()> {
+    if is_base && price_wholesale.is_some() {
+        return Err(AppError::BadRequest(
+            "l'unité de base n'a qu'un prix détail (pas de prix gros)".into(),
+        ));
+    }
+    if !is_base && price_retail.is_some() {
+        return Err(AppError::BadRequest(
+            "un conditionnement non-unité n'a qu'un prix gros (pas de prix détail)".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn new_packaging<'a>(
     product_id: Uuid,
     name: &'a str,
@@ -210,14 +264,17 @@ fn new_packaging<'a>(
             "units_per_package doit être ≥ 2 (l'unité de base a déjà le facteur 1)".into(),
         ));
     }
+    let price_retail = money::validate_opt("price_retail", req.price_retail)?;
+    let price_wholesale = money::validate_opt("price_wholesale", req.price_wholesale)?;
+    check_price_by_unit(false, price_retail, price_wholesale)?;
     Ok(NewPackaging {
         product_id,
         name,
         units_per_package: req.units_per_package,
         is_base: false,
         barcode,
-        price_retail: money::validate_opt("price_retail", req.price_retail)?,
-        price_wholesale: money::validate_opt("price_wholesale", req.price_wholesale)?,
+        price_retail,
+        price_wholesale,
         is_sellable: req.is_sellable.unwrap_or(true),
         is_purchasable: req.is_purchasable.unwrap_or(true),
     })
@@ -247,6 +304,7 @@ pub async fn create_product(
     let base_retail = money::validate_opt("base_unit.price_retail", req.base_unit.price_retail)?;
     let base_wholesale =
         money::validate_opt("base_unit.price_wholesale", req.base_unit.price_wholesale)?;
+    check_price_by_unit(true, base_retail, base_wholesale)?;
 
     // Normalise et contrôle les doublons de noms avant d'écrire (message clair plutôt qu'un 409 SQL).
     let mut seen = HashSet::from([base_name.to_lowercase()]);
@@ -324,12 +382,23 @@ pub async fn update_product(
     req: UpdateProduct,
 ) -> AppResult<ProductResponse> {
     auth.require_role(CATALOG_WRITERS)?;
+    if req.margin_threshold.is_some() {
+        auth.require_role(&[Role::Admin])?;
+    }
     let mut tx = state.db.begin().await?;
     let old = repo::find_product_for_update(&mut tx, id)
         .await?
         .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
 
     let mut new = old.clone();
+    if let Some(v) = req.margin_threshold {
+        if v.is_some_and(|t| !margin::is_valid_threshold(t)) {
+            return Err(AppError::BadRequest(
+                "seuil de marge : de 0 à 100 %, 4 décimales maximum".into(),
+            ));
+        }
+        new.margin_threshold = v.map(|t| t.normalize());
+    }
     if let Some(v) = &req.sku {
         new.sku = required_text("sku", v, SKU_MAX)?;
     }
@@ -445,26 +514,57 @@ pub async fn update_packaging(
         new.is_active = v;
     }
 
+    check_price_by_unit(new.is_base, new.price_retail, new.price_wholesale)?;
+
+    // Prix sous le seuil de marge : Admin + motif (audité). CUMP agrégé sur tous les dépôts.
+    let price_moved =
+        old.price_retail != new.price_retail || old.price_wholesale != new.price_wholesale;
+    let margin_reason = req
+        .margin_reason
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .map(str::to_owned);
+    if price_moved {
+        let product = repo::find_product(&mut tx, product_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("produit introuvable".into()))?;
+        let (qty, value) = repo::stock_totals(&mut tx, product_id).await?;
+        let global = settings_repo::margin(&mut tx).await?;
+        let threshold = margin::effective_threshold(product.margin_threshold, global);
+        let units = i64::from(new.units_per_package);
+        let below = [new.price_retail, new.price_wholesale]
+            .into_iter()
+            .flatten()
+            .any(|price| margin::packaging_below_threshold(price, units, qty, value, threshold));
+        if below {
+            auth.require_role(&[Role::Admin])?;
+            if margin_reason.is_none() {
+                return Err(AppError::MarginBelowThreshold(format!(
+                    "prix sous le seuil de marge ({threshold} %) : motif requis"
+                )));
+            }
+        }
+    }
+
     let saved = repo::update_packaging(&mut tx, &new).await?;
     repo::touch_product(&mut tx, product_id).await?;
     let price_changed =
         old.price_retail != saved.price_retail || old.price_wholesale != saved.price_wholesale;
-    audit_repo::insert(
-        &mut tx,
-        audit(
-            auth,
-            if price_changed {
-                "packaging.price_change"
-            } else {
-                "packaging.update"
-            },
-            "packaging",
-            id,
-            Some(json!(old)),
-            Some(json!(saved)),
-        ),
-    )
-    .await?;
+    let mut entry = audit(
+        auth,
+        if price_changed {
+            "packaging.price_change"
+        } else {
+            "packaging.update"
+        },
+        "packaging",
+        id,
+        Some(json!(old)),
+        Some(json!(saved)),
+    );
+    entry.reason = margin_reason.as_deref();
+    audit_repo::insert(&mut tx, entry).await?;
     tx.commit().await?;
     Ok(saved)
 }

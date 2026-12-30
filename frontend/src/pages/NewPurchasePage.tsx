@@ -9,8 +9,9 @@ import { cashOutOf, purchasePayload, totals, type PurchaseForm } from '../featur
 import { errorMessage } from '../lib/api'
 import { formatMoney } from '../lib/money'
 import { useAuth } from '../stores/auth'
+import { newUuid } from '../lib/uuid'
 
-const newKey = () => `achat-${crypto.randomUUID()}`
+const newKey = () => `achat-${newUuid()}`
 
 /**
  * Réception d'un achat (Admin/Superuser) : entrée en stock au coût saisi, paiements partiels
@@ -51,7 +52,13 @@ export function NewPurchasePage() {
         if (!r.ok) return setErrors(r.errors)
         setErrors({})
         if (cash.blocked) return
-        create.mutate({ idempotency_key: key, ...r.value }, { onSuccess: (p) => navigate(`/purchases/${p.id}`, { replace: true }) })
+        create.mutate(
+          { idempotency_key: key, ...r.value },
+          {
+            onSuccess: (p) =>
+              navigate(`/purchases/${p.id}`, { replace: true, state: { marginWarnings: p.margin_warnings ?? [] } }),
+          },
+        )
       }}
     >
       <Link to="/purchases" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-brand-700">

@@ -10,8 +10,10 @@ import { parseCount } from '../stock/stock'
 import { receiptForm, receiptPayload, type ReceiptForm as Form } from './order'
 import { INPUT, NotesField, PaymentsCard, ReturnsCard } from './PurchaseFields'
 import { cashOutOf } from './purchase'
+import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
-const newKey = () => `reception-${crypto.randomUUID()}`
+const newKey = () => `reception-${newUuid()}`
 
 /**
  * Réception d'une commande : quantités préremplies au reste à livrer (vide ou 0 = non reçue),
@@ -76,7 +78,7 @@ export function ReceiptForm({ order }: { order: PurchaseOrderDetail }) {
                   </label>
                   <label className="block text-sm font-medium">
                     Coût unitaire réel
-                    <input
+                    <MoneyInput
                       inputMode="decimal"
                       value={l.unitCost}
                       onChange={(e) => updateLine(i, { unitCost: e.target.value })}

@@ -59,6 +59,8 @@ pub struct Table {
     pub summary: Vec<Vec<Cell>>,
     /// Texte libre en fin de document (PDF : sous le tableau ; Excel : sous le tableau).
     pub notes: Vec<String>,
+    /// Libellé de la devise : ajouté à l'en-tête des colonnes de montants (« Montant (GNF) »).
+    pub currency: Option<String>,
     /// PDF A4 portrait (documents) plutôt que paysage (rapports).
     pub portrait: bool,
     /// En-tête de document commercial (remplace titre et sous-titres en PDF).
@@ -167,9 +169,12 @@ fn render_xlsx(t: &Table) -> AppResult<Vec<u8>> {
     row += 1;
     for (i, c) in t.columns.iter().enumerate() {
         let col = u16::try_from(i).map_err(|_| AppError::Internal("trop de colonnes".into()))?;
-        ws.write_string_with_format(row, col, c.header, &header)
+        let text = column_header(t, i);
+        ws.write_string_with_format(row, col, &text, &header)
             .map_err(xlsx_err)?;
-        ws.set_column_width(col, f64::from(c.width_mm) / 2.0)
+        // Largeur suffisante pour l'en-tête complet (devise comprise).
+        let chars = text.chars().count() as f64 + 2.0;
+        ws.set_column_width(col, (f64::from(c.width_mm) / 2.0).max(chars))
             .map_err(xlsx_err)?;
     }
     let write_row = |ws: &mut rust_xlsxwriter::Worksheet,
@@ -468,6 +473,24 @@ enum RowKind {
     Summary,
 }
 
+/// Colonne de montants : au moins une cellule `Money` (lignes, total ou récapitulatif).
+fn money_column(t: &Table, i: usize) -> bool {
+    t.rows
+        .iter()
+        .chain(t.totals.iter())
+        .chain(t.summary.iter())
+        .any(|r| matches!(r.get(i), Some(Cell::Money(_))))
+}
+
+/// En-tête affiché : celui de la colonne, suivi de la devise pour une colonne de montants.
+pub fn column_header(t: &Table, i: usize) -> String {
+    let header = t.columns.get(i).map_or("", |c| c.header);
+    match &t.currency {
+        Some(cur) if money_column(t, i) => format!("{header} ({cur})"),
+        _ => header.to_string(),
+    }
+}
+
 /// Colonne numérique (en-tête aligné à droite) : aucune cellule texte dans les lignes.
 fn numeric_column(t: &Table, i: usize) -> bool {
     !t.rows
@@ -479,8 +502,8 @@ fn draw_header(ops: &mut Vec<Op>, t: &Table, y: f32) {
     rect(ops, MARGIN, y - 2.1, table_width(t), ROW_H, TINT);
     let st = Style { size: 8.5, ..BOLD };
     let mut x = MARGIN;
-    for (i, (col, w)) in t.columns.iter().zip(col_widths(t)).enumerate() {
-        let s = fit(col.header, w - 4.0, st.size);
+    for (i, w) in col_widths(t).into_iter().enumerate() {
+        let s = fit(&column_header(t, i), w - 4.0, st.size);
         if numeric_column(t, i) {
             text_right(ops, x + w - 2.0, y, s, st);
         } else {
@@ -789,6 +812,7 @@ mod tests {
                 Cell::Money(Decimal::ONE),
             ]],
             notes: vec!["Mention".into()],
+            currency: None,
             portrait: false,
             header: None,
         }

@@ -95,6 +95,16 @@
     color: var(--color-brand-950);
   }
 
+  /* Fiche d'audit à imprimer : la page est masquée, seule la copie d'impression (portail sur body) reste. */
+  @media print {
+    body:has([data-audit-print]) > #root {
+      display: none !important;
+    }
+    [data-audit-print] {
+      zoom: 0.8;
+    }
+  }
+
   /* Reçu de caisse ouvert : seul le ticket est imprimé (imprimante 80 mm ou A4). */
   @media print {
     body:has([data-receipt-dialog]) #root,

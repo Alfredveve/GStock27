@@ -123,6 +123,7 @@ async fn snapshot_lists_catalog_stock_customers(db: PgPool) -> R {
 #[sqlx::test]
 async fn snapshot_304_when_unchanged(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, bouteille) = shop(&c, &admin).await?;
     let uri = format!("/depots/{depot}/sync/snapshot");
@@ -155,7 +156,7 @@ async fn snapshot_304_when_unchanged(db: PgPool) -> R {
             Method::POST,
             &format!("/depots/{depot}/sales"),
             &admin,
-            Some(json!({
+            Some(json!({"customer_id": common::WALK_IN,
                 "idempotency_key": "vente-snap-01",
                 "lines": [{"packaging_id": bouteille, "quantity": 1}],
                 "payments": [{"method": "cash", "amount": "650"}]
@@ -175,6 +176,7 @@ async fn snapshot_304_when_unchanged(db: PgPool) -> R {
 #[sqlx::test]
 async fn snapshot_requires_depot_access(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (_, staff) = c.user("vendeur", Role::Staff).await?;
     let (depot, _) = shop(&c, &admin).await?;
@@ -193,6 +195,7 @@ async fn snapshot_requires_depot_access(db: PgPool) -> R {
 #[sqlx::test]
 async fn snapshot_includes_currency(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, _) = shop(&c, &admin).await?;
     let uri = format!("/depots/{depot}/sync/snapshot");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionLabel, changes, display, entityLink } from './audit'
+import { actionLabel, changes, display, entityLabel, entityLink } from './audit'
 
 describe('audit', () => {
   it('libellés et affichage', () => {
@@ -14,6 +14,12 @@ describe('audit', () => {
     ])
     expect(entityLink('quote', 'q1')).toBe('/quotes/q1')
     expect(entityLink('invoice', 'i1')).toBeNull()
+    expect(entityLink('purchase_order', 'p1')).toBe('/purchase-orders/p1')
+    expect([actionLabel('purchase_order.cancel'), actionLabel('settings.currency')]).toEqual([
+      'Annulation de commande fournisseur',
+      'Changement de devise',
+    ])
+    expect([entityLabel('stock_operation'), entityLabel('inconnu')]).toEqual(['Opération de stock', 'inconnu'])
     expect([display(null), display('a'), display(2), display(false), display({ a: 1 })]).toEqual(['—', 'a', '2', 'false', '{"a":1}'])
   })
   it('avant/après : clés modifiées seulement', () => {

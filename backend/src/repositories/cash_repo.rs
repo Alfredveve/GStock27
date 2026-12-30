@@ -2,7 +2,7 @@ use rust_decimal::Decimal;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::models::cash::{CashMovement, CashSession};
+use crate::models::cash::{CashMovement, CashSession, CashTotal};
 
 pub async fn insert_session(
     conn: &mut PgConnection,
@@ -102,14 +102,33 @@ pub async fn balance(conn: &mut PgConnection, session_id: Uuid) -> Result<Decima
         .await
 }
 
-pub async fn movements(
-    conn: &mut PgConnection,
+/// Journal paginé d'une session, plus récent d'abord (`id` croissant = ordre d'écriture).
+pub async fn movements_page(
+    db: &PgPool,
     session_id: Uuid,
+    limit: i64,
+    offset: i64,
 ) -> Result<Vec<CashMovement>, sqlx::Error> {
     sqlx::query_as::<_, CashMovement>(
         "SELECT id, session_id, depot_id, movement_type, amount, reference_type, reference_id, \
                 user_id, reason, created_at \
-         FROM cash_movements WHERE session_id = $1 ORDER BY id",
+         FROM cash_movements WHERE session_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
+    )
+    .bind(session_id)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(db)
+    .await
+}
+
+/// Totaux (nombre, somme) par type de mouvement, sur toute la session.
+pub async fn totals(
+    conn: &mut PgConnection,
+    session_id: Uuid,
+) -> Result<Vec<CashTotal>, sqlx::Error> {
+    sqlx::query_as::<_, CashTotal>(
+        "SELECT movement_type, count(*) AS count, COALESCE(sum(amount), 0) AS total \
+         FROM cash_movements WHERE session_id = $1 GROUP BY movement_type",
     )
     .bind(session_id)
     .fetch_all(conn)

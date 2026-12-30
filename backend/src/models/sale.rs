@@ -9,6 +9,9 @@ use uuid::Uuid;
 pub enum PriceType {
     Retail,
     Wholesale,
+    /// Vente mixte : chaque ligne au prix de son conditionnement (détail pour l'unité de base,
+    /// gros pour les autres). Porté par la vente, jamais par une ligne.
+    Mixed,
 }
 
 impl PriceType {
@@ -16,6 +19,16 @@ impl PriceType {
         match self {
             Self::Retail => "retail",
             Self::Wholesale => "wholesale",
+            Self::Mixed => "mixed",
+        }
+    }
+
+    /// Type de prix effectivement appliqué à une ligne de conditionnement `is_base`.
+    pub fn for_line(self, is_base: bool) -> PriceType {
+        match self {
+            Self::Mixed if is_base => Self::Retail,
+            Self::Mixed => Self::Wholesale,
+            other => other,
         }
     }
 }
@@ -66,6 +79,8 @@ pub struct Sale {
     pub cancel_reason: Option<String>,
     pub cash_session_id: Option<Uuid>,
     pub customer_id: Option<Uuid>,
+    /// Client de passage (fiche créée par téléphone) : pas de grand livre ni de solde de vides.
+    pub walk_in: bool,
     /// Consigne d'emballages facturée (vente anonyme), hors total et hors marge.
     pub deposit_total: Decimal,
     /// Vente encaissée hors ligne puis synchronisée.
@@ -141,6 +156,8 @@ pub struct SaleSummary {
     pub cancelled_at: Option<DateTime<Utc>>,
     /// Référence du ticket provisoire d'une vente hors ligne.
     pub offline_ref: Option<String>,
+    /// Client de passage (fiche par téléphone).
+    pub walk_in: bool,
 }
 
 /// Noms affichés d'une vente (détail).

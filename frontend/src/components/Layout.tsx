@@ -14,6 +14,7 @@ import {
   LogOut,
   Package,
   ReceiptText,
+  BellRing,
   HandCoins,
   ScrollText,
   Settings,
@@ -78,6 +79,7 @@ function useNav(): NavItem[] {
           { to: '/purchases', label: 'Achats', icon: Truck, end: false, group: 'stock' },
           { to: '/suppliers', label: 'Fournisseurs', icon: Factory, end: false, group: 'stock' },
           { to: '/catalog', label: 'Catalogue', icon: Package, end: false, group: 'stock' },
+          { to: '/relances', label: 'Relances', icon: BellRing, end: false, group: 'manage' },
           { to: '/treasury', label: 'Trésorerie', icon: Landmark, end: false, group: 'manage' },
           { to: '/commissions', label: 'Commissions', icon: HandCoins, end: false, group: 'manage' },
           { to: '/audit', label: "Journal d'audit", icon: ScrollText, end: false, group: 'manage' },
@@ -382,7 +384,7 @@ export function Layout() {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-3 pb-24 md:px-8 md:py-7">
-          <div className="mx-auto w-full max-w-7xl">
+          <div className="mx-auto w-full max-w-6xl">
             <div className="md:hidden print:hidden">
               <OfflineStatus className="mb-3 justify-end" />
             </div>

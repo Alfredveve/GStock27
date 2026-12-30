@@ -9,9 +9,11 @@ import { useAuth } from '../../stores/auth'
 import { CashOutAlert } from '../cash/CashOutAlert'
 import { useCashOut } from '../cash/useCashOut'
 import { checkPayment } from '../customers/credit'
+import { MoneyInput } from '../../components/MoneyInput'
+import { newUuid } from '../../lib/uuid'
 
 const METHODS: NonCreditMethod[] = ['cash', 'mobile_money', 'card', 'bank_transfer']
-const newKey = () => `reglement-fournisseur-${crypto.randomUUID()}`
+const newKey = () => `reglement-fournisseur-${newUuid()}`
 const REASON = {
   invalid: 'Montant invalide (4 décimales max).',
   zero: 'Le montant doit être positif.',
@@ -50,7 +52,7 @@ export function SupplierPaymentForm({ supplier, onDone }: { supplier: Supplier; 
       </p>
       <label className="block text-sm font-medium">
         Montant
-        <input
+        <MoneyInput
           inputMode="decimal"
           value={amount}
           onChange={(e) => change(setAmount)(e.target.value)}

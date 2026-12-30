@@ -60,6 +60,38 @@ pub struct BalanceRow {
     pub quantity: i64,
 }
 
+/// Quantité vendue nette d'un conditionnement sur une période (ventes − retours).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SoldRow {
+    pub product_id: Uuid,
+    pub packaging_id: Uuid,
+    pub name: String,
+    pub units_per_package: i32,
+    pub quantity: i64,
+}
+
+/// Produit vendu sur la fenêtre de prévision, avec son stock courant (unité de base).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ReplenishmentRow {
+    pub product_id: Uuid,
+    pub sku: String,
+    pub name: String,
+    pub quantity_base: i64,
+    pub min_quantity_base: Option<i64>,
+    /// Quantité vendue nette sur la fenêtre, en unité de base (ventes − retours).
+    pub sold_base: i64,
+}
+
+/// Mouvement avec son dépôt (activité multi-dépôts).
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct ActivityMovement {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub movement: Movement,
+    pub depot_code: String,
+    pub depot_name: String,
+}
+
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct Movement {
     pub id: i64,

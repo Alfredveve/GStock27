@@ -6,7 +6,7 @@
 #   3. set -a && . backend/.env.scan && set +a && hawk scan stackhawk.yml
 # Le scan crée/modifie des données (ventes, stock, caisse...) : jamais sur la base de travail.
 app:
-  applicationId: ${HAWK_APP_ID:ec0ba38d-1e62-46a2-9d8d-bf48d6362fe7}
+  applicationId: ${HAWK_APP_ID:cfea1abc-e793-4be7-8109-5c18fd0e3a4f}
   env: ${APP_ENV:Development}
   host: ${APP_HOST:http://localhost:8081}
   # Spécification générée par le code (utoipa) : `cargo run --bin openapi > openapi.json`.

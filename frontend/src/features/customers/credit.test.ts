@@ -26,29 +26,40 @@ describe('checkPayment', () => {
 
 describe('customerPayload', () => {
   it('correctif minimal ; vendeur sans plafond ni activation', () => {
-    const f = { ...customerForm(c), phone: '', address: ' Rue 12 ', creditLimit: '60000', isActive: false }
+    const f = { ...customerForm(c), phone: ' 0701 ', address: ' Rue 12 ', creditLimit: '60000', isActive: false }
     expect(customerPayload(f, true, c)).toEqual({
       ok: true,
-      value: { phone: '', address: 'Rue 12', credit_limit: '60000', is_active: false },
+      value: { phone: '0701', address: 'Rue 12', credit_limit: '60000', is_active: false },
     })
-    expect(customerPayload(f, false, c)).toEqual({ ok: true, value: { phone: '', address: 'Rue 12' } })
+    expect(customerPayload(f, false, c)).toEqual({ ok: true, value: { phone: '0701', address: 'Rue 12' } })
+    expect(customerPayload({ ...customerForm(c), phone: '' }, false, c)).toEqual({
+      ok: false,
+      errors: { phone: 'Téléphone requis (traçabilité des ventes)' },
+    })
     expect(customerPayload({ ...customerForm(c), creditLimit: '50000.00' }, true, c)).toEqual({ ok: true, value: {} })
   })
   it('code : modifiable par un gérant seulement (auxiliaire comptable)', () => {
     const f = { ...customerForm(c), code: 'C9', name: 'Maquis 2' }
     expect(customerPayload(f, true, c)).toEqual({ ok: true, value: { code: 'C9', name: 'Maquis 2' } })
     expect(customerPayload(f, false, c)).toEqual({ ok: true, value: { name: 'Maquis 2' } })
-    expect(customerPayload({ ...customerForm(), code: 'C2', name: 'Bar' }, false)).toEqual({
+    expect(customerPayload({ ...customerForm(), code: 'C2', name: 'Bar', phone: '622000000' }, false)).toEqual({
       ok: true,
-      value: { code: 'C2', name: 'Bar' },
+      value: { code: 'C2', name: 'Bar', phone: '622000000' },
     })
   })
   it('création : champs vides omis, plafond 0 omis', () => {
-    expect(customerPayload({ ...customerForm(), code: 'C2', name: 'Bar' }, true)).toEqual({
+    expect(customerPayload({ ...customerForm(), code: 'C2', name: 'Bar', phone: '622000000' }, true)).toEqual({
       ok: true,
-      value: { code: 'C2', name: 'Bar' },
+      value: { code: 'C2', name: 'Bar', phone: '622000000' },
     })
     const r = customerPayload({ ...customerForm(), creditLimit: '-5' }, true)
-    expect(r.ok === false && Object.keys(r.errors).sort()).toEqual(['code', 'creditLimit', 'name'])
+    expect(r.ok === false && Object.keys(r.errors).sort()).toEqual(['code', 'creditLimit', 'name', 'phone'])
+  })
+  it('téléphone obligatoire, à la création comme à la modification', () => {
+    const r = customerPayload({ ...customerForm(), code: 'C3', name: 'Bar', phone: '  ' }, true)
+    expect(r.ok === false && r.errors.phone).toBeTruthy()
+    const c = { id: 'x', code: 'C1', name: 'Maquis', phone: null } as Parameters<typeof customerPayload>[2]
+    const m = customerPayload({ ...customerForm(c), name: 'Maquis 2' }, false, c)
+    expect(m.ok === false && m.errors.phone).toBeTruthy()
   })
 })

@@ -145,6 +145,7 @@ pub async fn sales(
     ]);
 
     let period = &report.period;
+    let currency = crate::services::settings_service::get(state).await?.label;
     let table = Table {
         title: title.into(),
         subtitle: vec![
@@ -161,9 +162,8 @@ pub async fn sales(
         rows,
         totals: Some(totals),
         summary: vec![],
-        notes: vec![export_service::amounts_note(
-            &crate::services::settings_service::get(state).await?.label,
-        )],
+        notes: vec![export_service::amounts_note(&currency)],
+        currency: Some(currency),
         portrait: false,
         header: None,
     };
@@ -208,6 +208,7 @@ pub async fn stock(
         ]);
     }
     let now = chrono::Utc::now();
+    let currency = crate::services::settings_service::get(state).await?.label;
     let table = Table {
         title: if p.low_only {
             "Stock sous seuil d'alerte"
@@ -236,9 +237,8 @@ pub async fn stock(
             Cell::Money(value),
         ]),
         summary: vec![],
-        notes: vec![export_service::amounts_note(
-            &crate::services::settings_service::get(state).await?.label,
-        )],
+        notes: vec![export_service::amounts_note(&currency)],
+        currency: Some(currency),
         portrait: false,
         header: None,
     };

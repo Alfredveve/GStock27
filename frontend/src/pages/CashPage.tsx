@@ -1,9 +1,11 @@
-import { ChevronRight, ShoppingCart } from 'lucide-react'
+import { ShoppingCart } from 'lucide-react'
 import { Link } from 'react-router'
 import { useCashSession, useOpenSessions, useUserNames } from '../api/queries'
-import { Card, ErrorBox, Spinner } from '../components/ui'
+import { DataTable } from '../components/DataTable'
+import { Button, Card, ErrorBox, Spinner } from '../components/ui'
 import { SessionView } from '../features/cash/SessionView'
 import { errorMessage } from '../lib/api'
+import { dateTime } from '../lib/format'
 import { formatMoney } from '../lib/money'
 import { isManager, useAuth } from '../stores/auth'
 
@@ -20,24 +22,27 @@ function DepotSessions({ excludeId }: { excludeId?: string }) {
       {others.length === 0 ? (
         <p className="text-sm text-slate-500">Aucune.</p>
       ) : (
-        <ul className="divide-y divide-slate-100">
-          {others.map((s) => (
-            <li key={s.id}>
-              <Link to={`/cash/${s.id}`} className="flex items-center justify-between gap-2 py-2 text-sm hover:text-brand-700">
-                <span>
-                  {names.data?.get(s.user_id) ?? 'Vendeur'}{' '}
-                  <span className="text-xs text-slate-500">
-                    depuis {new Date(s.opened_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
-                  </span>
-                </span>
-                <span className="flex items-center gap-1 text-slate-500">
-                  fonds {formatMoney(s.opening_float)}
-                  <ChevronRight className="size-4" aria-hidden />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          bare
+          label="Autres caisses ouvertes"
+          rows={others}
+          rowKey={(s) => s.id}
+          rowLink={(s) => `/cash/${s.id}`}
+          columns={[
+            { key: 'seller', header: 'Vendeur', primary: true, cell: (s) => names.data?.get(s.user_id) ?? 'Vendeur' },
+            {
+              key: 'opened',
+              header: 'Ouverte le',
+              cell: (s) => <span className="whitespace-nowrap tabular-nums">{dateTime(s.opened_at)}</span>,
+            },
+            { key: 'float', header: 'Fond de caisse', align: 'right', cell: (s) => formatMoney(s.opening_float) },
+          ]}
+        />
+      )}
+      {sessions.hasNextPage && (
+        <Button variant="secondary" className="mt-3 w-full" loading={sessions.isFetchingNextPage} onClick={() => sessions.fetchNextPage()}>
+          Charger plus
+        </Button>
       )}
     </Card>
   )

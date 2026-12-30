@@ -6,11 +6,13 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use uuid::Uuid;
 
+use crate::services::margin;
 use crate::{
     dto::{
         common::{DEFAULT_LIMIT, MAX_LIMIT, Page, money, required_text},
         sale::{
             CancelSale, CreatePayment, CreateSale, SaleListParams, SaleResponse, SaleStatusParam,
+            WalkInCustomer,
         },
     },
     errors::{AppError, AppResult},
@@ -27,7 +29,8 @@ use crate::{
         idempotency_repo::{self, Claim},
         quote_repo,
         sale_repo::{self as repo, NewLine, NewSale, SaleFilter, SellablePackaging},
-        stock_repo::PackagingInfo,
+        settings_repo,
+        stock_repo::{self, PackagingInfo},
     },
     services::{
         cash_service,
@@ -83,6 +86,15 @@ pub fn settle(
             paid.normalize(),
             total.normalize()
         )));
+    }
+    // Hors espèces = au plus le reste dû après les espèces : un trop-perçu n'est jamais un
+    // paiement hors espèces, seulement de la monnaie rendue sur la part espèces.
+    let non_cash = paid - cash;
+    let open_for_non_cash = (total - cash).max(Decimal::ZERO);
+    if non_cash > open_for_non_cash {
+        return Err(AppError::BadRequest(
+            "paiement hors espèces supérieur au reste dû après les espèces".into(),
+        ));
     }
     let change = paid - total;
     if change > cash {
@@ -167,6 +179,25 @@ fn delta(
     }
 }
 
+/// Client de passage : téléphone ramené aux chiffres (6 à 15), nom facultatif (200 caractères).
+fn walk_in_identity(w: &WalkInCustomer) -> AppResult<(String, Option<String>)> {
+    let valid_chars = w
+        .phone
+        .chars()
+        .all(|c| c.is_ascii_digit() || " +-.()".contains(c));
+    let digits: String = w.phone.chars().filter(|c| c.is_ascii_digit()).collect();
+    if !valid_chars || !(6..=15).contains(&digits.len()) {
+        return Err(AppError::WalkInPhoneRequired);
+    }
+    let name = w
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| n.chars().take(200).collect::<String>());
+    Ok((digits, name))
+}
+
 fn validate_payments(payments: &[CreatePayment]) -> AppResult<Vec<(PaymentMethod, Decimal)>> {
     if payments.len() > MAX_PAYMENTS {
         return Err(AppError::BadRequest(format!(
@@ -242,6 +273,16 @@ pub(crate) async fn create_inner(
         }
         discounts.push(d);
     }
+    let walk_in = match (req.customer_id, req.walk_in.as_ref()) {
+        (Some(_), Some(_)) => {
+            return Err(AppError::BadRequest(
+                "customer_id et walk_in sont exclusifs".into(),
+            ));
+        }
+        (None, None) => return Err(AppError::CustomerRequired),
+        (None, Some(w)) => Some(walk_in_identity(w)?),
+        (Some(_), None) => None,
+    };
     let payments = validate_payments(&req.payments)?;
     let credit = credit_total(&payments);
     if credit > Decimal::ZERO && req.customer_id.is_none() {
@@ -316,9 +357,10 @@ pub(crate) async fn create_inner(
                 .copied()
                 .ok_or_else(|| AppError::Internal("ligne de devis manquante".into()))?,
             None => (
-                match req.price_type {
+                match req.price_type.for_line(pk.is_base) {
                     PriceType::Retail => pk.price_retail,
                     PriceType::Wholesale => pk.price_wholesale,
+                    PriceType::Mixed => None,
                 }
                 .ok_or_else(|| {
                     AppError::BadRequest(format!("prix non défini pour : {}", pk.name))
@@ -337,7 +379,7 @@ pub(crate) async fn create_inner(
                     && catalog_repo::price_seen_since(
                         &mut tx,
                         pk.packaging_id,
-                        req.price_type,
+                        req.price_type.for_line(pk.is_base),
                         sent,
                         Utc::now() - chrono::Duration::hours(OFFLINE_PRICE_WINDOW_HOURS),
                     )
@@ -408,6 +450,13 @@ pub(crate) async fn create_inner(
         repo::depot_code(&mut tx, depot_id).await?
     );
     let operation_id = Uuid::new_v4();
+    // Client de passage : fiche par téléphone, créée si absente (ordre : stock avant ce verrou).
+    let walk_in_id = match &walk_in {
+        Some((digits, name)) => {
+            Some(customer_service::walk_in_customer(&mut tx, digits, name.as_deref()).await?)
+        }
+        None => None,
+    };
     let sale_id = repo::insert_sale(
         &mut tx,
         NewSale {
@@ -422,8 +471,9 @@ pub(crate) async fn create_inner(
             change_due,
             stock_operation_id: operation_id,
             notes: notes.as_deref(),
-            customer_id: req.customer_id,
+            customer_id: req.customer_id.or(walk_in_id),
             deposit_total,
+            walk_in: walk_in.is_some(),
         },
     )
     .await?;
@@ -443,6 +493,30 @@ pub(crate) async fn create_inner(
         repo::set_offline(&mut tx, sale_id, &o.offline_ref, o.client_created_at).await?;
     }
 
+    // Seuil de réserve : la vente ne peut pas faire descendre le stock sous le seuil du produit,
+    // Admin compris. Verrou par produit, dans l'ordre des produits (comme les sorties ci-dessous).
+    let mut sold_by_product: BTreeMap<Uuid, (i64, String)> = BTreeMap::new();
+    for p in priced.iter().filter(|p| p.pk.track_stock) {
+        let base = p
+            .quantity
+            .checked_mul(i64::from(p.pk.units_per_package))
+            .ok_or_else(overflow)?;
+        let entry = sold_by_product
+            .entry(p.pk.product_id)
+            .or_insert_with(|| (0, p.pk.product_name.clone()));
+        entry.0 = entry.0.checked_add(base).ok_or_else(overflow)?;
+    }
+    for (product_id, (sold_base, name)) in &sold_by_product {
+        let (quantity_base, threshold) =
+            stock_repo::lock_level(&mut tx, depot_id, *product_id).await?;
+        if let Some(min) = threshold.filter(|min| quantity_base - sold_base < *min) {
+            let sellable = (quantity_base - min).max(0);
+            return Err(AppError::BelowThreshold(format!(
+                "seuil atteint pour « {name} » : {sellable} unité(s) vendable(s) au-dessus du seuil de {min} (stock {quantity_base})"
+            )));
+        }
+    }
+
     // Sorties de stock par produit (ordre déterministe → pas d'interblocage entre POS).
     let sale_ref = sale_id.to_string();
     let ctx = MoveCtx {
@@ -458,6 +532,11 @@ pub(crate) async fn create_inner(
     order.sort_by_key(|p| (p.pk.product_id, p.line_no));
     let mut cost_total = Decimal::ZERO;
     let mut shortages = Vec::new();
+    // Marge : contrôle à chaque vente. Hors ligne, la vente est déjà conclue : pas de refus,
+    // la perte et les avertissements sont tracés dans l'audit `sale.offline_sync`.
+    let global_margin = settings_repo::margin(&mut tx).await?;
+    let mut losses = Vec::new();
+    let mut margin_warnings = Vec::new();
     for p in order {
         let factor = i64::from(p.pk.units_per_package);
         let mut shortage_base = 0;
@@ -490,6 +569,28 @@ pub(crate) async fn create_inner(
         } else {
             Decimal::ZERO // service : pas de stock, pas de coût
         };
+        if p.pk.track_stock {
+            let global = global_margin;
+            // Comparaison au niveau de la ligne, après remise (total de ligne contre coût de ligne) :
+            // aucune division, donc aucun arrondi. Une remise qui fait passer la ligne sous le coût
+            // est une vente à perte, comme un prix catalogue bas.
+            let revenue = p.line_total;
+            let line = json!({
+                "packaging_id": p.pk.packaging_id,
+                "product_name": p.pk.product_name,
+                "name": p.pk.name,
+                "unit_price": p.unit_price,
+                "line_cost": cost_amount,
+            });
+            if margin::is_loss(revenue, cost_amount) {
+                losses.push(line);
+            } else {
+                let threshold = margin::effective_threshold(p.pk.margin_threshold, global);
+                if margin::is_below_threshold(revenue, cost_amount, threshold) {
+                    margin_warnings.push(line);
+                }
+            }
+        }
         cost_total = cost_total.checked_add(cost_amount).ok_or_else(overflow)?;
         repo::insert_line(
             &mut tx,
@@ -506,6 +607,45 @@ pub(crate) async fn create_inner(
                 cost_amount,
                 shortage_base,
                 price_mismatch: p.price_mismatch,
+            },
+        )
+        .await?;
+    }
+    if !losses.is_empty() && offline.is_none() {
+        auth.require_role(&[Role::Admin])?;
+        let reason = req
+            .loss_override_reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+            .ok_or_else(|| {
+                let names: Vec<String> = losses
+                    .iter()
+                    .filter_map(|l| {
+                        Some(format!(
+                            "{} ({})",
+                            l["product_name"].as_str()?,
+                            l["name"].as_str()?
+                        ))
+                    })
+                    .collect();
+                AppError::SaleAtLoss(format!(
+                    "vente à perte : {} vendu sous son coût moyen, motif de dérogation requis",
+                    names.join(", ")
+                ))
+            })?;
+        audit_repo::insert(
+            &mut tx,
+            AuditEntry {
+                user_id: Some(auth.id()),
+                depot_id: Some(depot_id),
+                action: "sale.loss_override",
+                entity_type: "sale",
+                entity_id: Some(sale_ref.clone()),
+                old_values: None,
+                new_values: Some(json!({ "number": number, "lines": losses })),
+                reason: Some(reason),
+                ip_address: None,
             },
         )
         .await?;
@@ -599,6 +739,8 @@ pub(crate) async fn create_inner(
                     "client_created_at": o.client_created_at,
                     "shortages": shortages,
                     "price_mismatches": mismatches,
+                    "losses": losses,
+                    "margin_warnings": margin_warnings,
                 })),
                 reason: None,
                 ip_address: None,
@@ -607,8 +749,18 @@ pub(crate) async fn create_inner(
         .await?;
     }
 
-    let response = serde_json::to_value(load(&mut tx, sale_id).await?)
+    let mut response = serde_json::to_value(load(&mut tx, sale_id).await?)
         .map_err(|e| AppError::Internal(format!("sérialisation vente : {e}")))?;
+    if let Value::Object(map) = &mut response {
+        map.insert("margin_warnings".into(), json!(margin_warnings));
+        // Hors ligne : aucune dérogation appliquée, la perte est seulement tracée (audit).
+        let overrides = if offline.is_none() {
+            losses.clone()
+        } else {
+            Vec::new()
+        };
+        map.insert("loss_overrides".into(), json!(overrides));
+    }
     idempotency_repo::store_response(&mut tx, auth.id(), key, &response).await?;
     tx.commit().await?;
     Ok((true, response))
@@ -714,7 +866,9 @@ pub async fn cancel(
         .filter(|p| p.method == PaymentMethod::Credit.as_str())
         .map(|p| p.amount)
         .sum::<Decimal>();
-    if let Some(customer_id) = before.sale.customer_id
+    // Passage : pas de grand livre ni de solde de vides (comme une vente sans compte).
+    let account_customer = before.sale.customer_id.filter(|_| !before.sale.walk_in);
+    if let Some(customer_id) = account_customer
         && credit > Decimal::ZERO
     {
         customer_service::reverse_sale(
@@ -740,7 +894,7 @@ pub async fn cancel(
                 container_id: c.container_id,
                 kind: ContainerMovementType::SaleCancel,
                 empty_delta: -c.quantity_returned,
-                party_delta: if before.sale.customer_id.is_some() {
+                party_delta: if account_customer.is_some() {
                     c.quantity_returned - c.quantity_out
                 } else {
                     0
@@ -753,7 +907,7 @@ pub async fn cancel(
             &ApplyCtx {
                 operation_id: ctx.operation_id,
                 depot_id,
-                party: before.sale.customer_id.map_or(Party::None, Party::Customer),
+                party: account_customer.map_or(Party::None, Party::Customer),
                 reference_type: Some("sale"),
                 reference_id: Some(&sale_ref),
                 user_id: auth.id(),
@@ -883,8 +1037,20 @@ mod tests {
             (d("2000"), d("100"))
         );
         assert_eq!(
-            settle(d("1900"), &[(MobileMoney, d("1000")), (Cash, d("1000"))])?,
-            (d("2000"), d("100"))
+            settle(d("1900"), &[(MobileMoney, d("900")), (Cash, d("1000"))])?,
+            (d("1900"), d("0"))
+        );
+        assert!(
+            settle(d("1900"), &[(MobileMoney, d("1000")), (Cash, d("1000"))]).is_err(),
+            "hors espèces > reste dû après espèces"
+        );
+        assert!(
+            settle(
+                d("2215000"),
+                &[(Cash, d("2215000")), (MobileMoney, d("2215000"))]
+            )
+            .is_err(),
+            "cas de la facture : 2 215 000 espèces + 2 215 000 mobile money"
         );
         assert!(
             settle(d("1900"), &[(Cash, d("1000"))]).is_err(),

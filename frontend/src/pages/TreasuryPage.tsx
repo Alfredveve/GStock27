@@ -1,3 +1,4 @@
+import { ActivityList } from '../components/ActivityList'
 import { DataTable } from '../components/DataTable'
 import clsx from 'clsx'
 import { Plus } from 'lucide-react'
@@ -6,6 +7,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { useExpenses, useExpenseSummary, useTreasuryAccounts, useTreasuryMovements } from '../api/queries'
 import type { TreasuryAccount } from '../api/types'
 import { Sheet } from '../components/Sheet'
+import { DateRange } from '../components/DateRange'
+import { type DateRangeValue, NO_RANGE, rangeBounds } from '../lib/dateRange'
 import { Button, Card, ErrorBox, KpiCard, Spinner, Tabs } from '../components/ui'
 import { EntryForm } from '../features/treasury/EntryForm'
 import { ExpenseForm } from '../features/treasury/ExpenseForm'
@@ -77,8 +80,9 @@ function Balances({ accounts, onAction, admin }: { accounts: TreasuryAccount[]; 
 function Expenses({ onNew }: { onNew: () => void }) {
   const depotId = useAuth((s) => s.depotId)
   const [status, setStatus] = useState<'' | 'active' | 'cancelled'>('')
+  const [dates, setDates] = useState<DateRangeValue>(NO_RANGE)
   const summary = useExpenseSummary(depotId)
-  const list = useExpenses(depotId, { status: status || undefined })
+  const list = useExpenses(depotId, { status: status || undefined, ...rangeBounds(dates) })
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   return (
     <div className="space-y-3">
@@ -102,11 +106,14 @@ function Expenses({ onNew }: { onNew: () => void }) {
           <p className="text-sm text-slate-500">Aucune dépense ce mois-ci.</p>
         )}
       </Card>
-      <select aria-label="Statut" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={clsx(input, 'max-w-xs')}>
-        <option value="">Toutes</option>
-        <option value="active">Validées</option>
-        <option value="cancelled">Annulées</option>
-      </select>
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Statut" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={clsx(input, 'max-w-xs')}>
+          <option value="">Toutes</option>
+          <option value="active">Validées</option>
+          <option value="cancelled">Annulées</option>
+        </select>
+        <DateRange value={dates} onChange={setDates} label="Dates des dépenses" />
+      </div>
       {list.isPending ? (
         <Spinner />
       ) : list.isError ? (
@@ -170,32 +177,17 @@ function Journal({ accounts }: { accounts: TreasuryAccount[] }) {
       ) : items.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">Aucun mouvement.</p>
       ) : (
-        <DataTable
+        <ActivityList
           label="Journal du compte"
-          rows={items}
-          rowKey={(m) => String(m.id)}
-          columns={[
-            { key: 'date', header: 'Date', cell: (m) => <span className="whitespace-nowrap">{dateTime(m.created_at)}</span> },
-            {
-              key: 'type',
-              header: 'Opération',
-              primary: true,
-              cell: (m) => <span className="font-medium">{MOVEMENT_LABEL[m.movement_type] ?? m.movement_type}</span>,
-            },
-            { key: 'user', header: 'Par', cell: (m) => m.user_name },
-            { key: 'reason', header: 'Motif', hideOnMobile: true, cell: (m) => m.reason || '—' },
-            {
-              key: 'amount',
-              header: 'Montant',
-              align: 'right',
-              cell: (m) => (
-                <span className={clsx('font-semibold', m.amount.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
-                  {formatMoney(m.amount)}
-                </span>
-              ),
-            },
-            { key: 'balance', header: 'Solde', align: 'right', cell: (m) => formatMoney(m.balance_after) },
-          ]}
+          items={items.map((m) => ({
+            key: String(m.id),
+            title: MOVEMENT_LABEL[m.movement_type] ?? m.movement_type,
+            meta: `${dateTime(m.created_at)}${m.user_name ? ` · ${m.user_name}` : ''}`,
+            note: m.reason || undefined,
+            amount: formatMoney(m.amount),
+            tone: m.amount.startsWith('-') ? 'out' : 'in',
+            aside: `Solde ${formatMoney(m.balance_after)}`,
+          }))}
         />
       )}
       {list.hasNextPage && (

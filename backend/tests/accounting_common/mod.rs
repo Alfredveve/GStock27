@@ -81,7 +81,7 @@ pub async fn depot_setup(c: &Ctx, admin: &str, stock: i64, fund: &str) -> R<Shop
             Method::POST,
             "/customers",
             admin,
-            Some(json!({"code": "C1", "name": "Bar", "credit_limit": "100000"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar", "credit_limit": "100000"})),
         )
         .await?;
     Ok(Shop {
@@ -182,6 +182,14 @@ pub async fn sell(
     lines: &[(&str, i64)],
     payments: &[(&str, &str)],
 ) -> R<Uuid> {
+    // Client passager de test (idempotent) : toute vente exige un client.
+    sqlx::query(
+        "INSERT INTO customers (id, code, name, phone) \
+         VALUES ('00000000-0000-4000-8000-00000000c0de', 'PASSAGER', 'Passager', '0600000000') \
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .execute(&c.db)
+    .await?;
     let lines: Vec<Value> = lines
         .iter()
         .map(|(pk, q)| json!({"packaging_id": pk, "quantity": q}))
@@ -191,9 +199,9 @@ pub async fn sell(
         .map(|(m, a)| json!({"method": m, "amount": a}))
         .collect();
     let mut body = json!({"idempotency_key": key, "lines": lines, "payments": payments});
-    if let Some(cu) = customer {
-        body["customer_id"] = json!(cu);
-    }
+    // Sans client explicite, la vente part sur le passager de test.
+    let cu = customer.unwrap_or_else(|| Uuid::from_u128(0x0000000000004000_800000000000c0de));
+    body["customer_id"] = json!(cu);
     let (s, v) = c
         .call(
             Method::POST,

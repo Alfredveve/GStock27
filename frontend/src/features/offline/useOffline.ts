@@ -2,11 +2,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { SyncResult } from '../../api/types'
+import { probeApi } from '../../lib/api'
 import { isAuthenticated, useAuth } from '../../stores/auth'
 import { countPending, countPendingElsewhere, listRejected } from './outbox'
 import { nextDelay, pushPending, refreshSnapshot } from './sync'
 
 const REFRESH_MS = 120_000
+const HEARTBEAT_MS = 30_000
 const WAKE = 'gstock27-sync-now'
 
 interface OfflineStatus {
@@ -63,6 +65,36 @@ export function useOfflineEngine(): void {
   const userId = useAuth((s) => s.user?.id ?? null)
   const depotId = useAuth((s) => s.depotId)
   const authed = useAuth((s) => isAuthenticated(s))
+  const pending = useOfflineStatus((s) => s.pending)
+
+  // Avertissement à la fermeture de l'onglet tant que des ventes attendent l'envoi.
+  useEffect(() => {
+    if (pending <= 0) return
+    const guard = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [pending])
+
+  // Heartbeat vers /health : détecte le retour de l'API même sans événement `online`.
+  useEffect(() => {
+    let stopped = false
+    const beat = async () => {
+      const up = await probeApi()
+      if (stopped) return
+      const was = useOfflineStatus.getState().online
+      useOfflineStatus.setState({ online: up })
+      if (up && !was) syncNow()
+    }
+    void beat()
+    const id = setInterval(() => void beat(), HEARTBEAT_MS)
+    return () => {
+      stopped = true
+      clearInterval(id)
+    }
+  }, [])
 
   useEffect(() => {
     if (!userId || !depotId) return

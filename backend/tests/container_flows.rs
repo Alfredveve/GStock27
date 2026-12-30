@@ -28,7 +28,8 @@ async fn empties(c: &Ctx, token: &str, depot: Uuid) -> R<(i64, i64)> {
 }
 
 fn sale(key: &str, pk: &str, n: i64, cash: &str, returned: Value) -> Value {
-    json!({"idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+    json!({"walk_in": {"phone": "0611111111"}, "idempotency_key": key, "lines": [{"packaging_id": pk, "quantity": n}],
+           "price_type": "wholesale",
            "payments": [{"method": "cash", "amount": cash}], "containers_returned": returned})
 }
 
@@ -68,7 +69,7 @@ async fn world(c: &Ctx, admin: &str) -> R<World> {
             Some(json!({
                 "sku": "BRA", "name": "Bière",
                 "base_unit": {"name": "bouteille", "price_retail": "500"},
-                "packagings": [{"name": "casier", "units_per_package": 24, "price_retail": "11000"}]
+                "packagings": [{"name": "casier", "units_per_package": 24, "price_wholesale": "11000"}]
             })),
         )
         .await?;
@@ -121,6 +122,7 @@ async fn world(c: &Ctx, admin: &str) -> R<World> {
 #[sqlx::test]
 async fn sales_charge_deposit_or_customer_balance(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let w = world(&c, &admin).await?;
     let url = format!("/depots/{}/sales", w.depot);
@@ -198,7 +200,7 @@ async fn sales_charge_deposit_or_customer_balance(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar"})),
         )
         .await?;
     let customer = id_of(&cu)?;
@@ -210,6 +212,7 @@ async fn sales_charge_deposit_or_customer_balance(db: PgPool) -> R {
         json!([{"packaging_id": w.crate_, "quantity": 1}]),
     );
     body["customer_id"] = json!(customer);
+    body["walk_in"] = Value::Null;
     let (st, s4) = c.call(Method::POST, &url, &admin, Some(body)).await?;
     assert_eq!(
         (st, s4["deposit_total"].as_str()),
@@ -293,6 +296,7 @@ async fn sales_charge_deposit_or_customer_balance(db: PgPool) -> R {
 #[sqlx::test]
 async fn purchase_receives_and_returns_containers(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let w = world(&c, &admin).await?;
     // Vides disponibles : 1 casier complet rendu par un client anonyme.
@@ -342,6 +346,7 @@ async fn purchase_receives_and_returns_containers(db: PgPool) -> R {
 #[sqlx::test]
 async fn anonymous_deposit_refund(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let w = world(&c, &admin).await?;
     let ops = format!("/depots/{}/containers/movements", w.depot);
@@ -381,7 +386,13 @@ async fn anonymous_deposit_refund(db: PgPool) -> R {
         Some("10800"),
         "14900 − 4100"
     );
-    assert!(session["movements"].as_array().is_some_and(|m| {
+    let mv = get(
+        &c,
+        &admin,
+        &format!("/cash-sessions/{}/movements", id_of(&session)?),
+    )
+    .await?;
+    assert!(mv["items"].as_array().is_some_and(|m| {
         m.iter()
             .any(|x| x["movement_type"] == "deposit_refund" && x["amount"] == "-4100")
     }));

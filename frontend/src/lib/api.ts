@@ -144,6 +144,23 @@ export const api = {
   },
 }
 
+/**
+ * Sonde de disponibilité (`GET /health`, public) : vrai si l'API répond dans le délai.
+ * `navigator.onLine` ne dit que l'existence d'un réseau, pas l'accès à l'API.
+ */
+export async function probeApi(timeoutMs = 5000): Promise<boolean> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${BASE}/health`, { cache: 'no-store', signal: ctrl.signal })
+    return res.ok
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message
   if (e instanceof Error) return e.message

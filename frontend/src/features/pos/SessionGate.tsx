@@ -7,6 +7,7 @@ import { parseAmountInput } from '../../lib/money'
 import { useAuth } from '../../stores/auth'
 import { useSnapshot } from '../offline/snapshot'
 import { useOffline } from '../offline/useOffline'
+import { MoneyInput } from '../../components/MoneyInput'
 
 /** La vente exige une session de caisse ouverte sur le dépôt courant. */
 export function SessionGate({ children }: { children: ReactNode }) {
@@ -50,7 +51,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
         {open.isError && <ErrorBox message={errorMessage(open.error)} />}
         <label className="block space-y-1">
           <span className="text-sm font-medium">Fonds de caisse</span>
-          <input
+          <MoneyInput
             inputMode="decimal"
             value={float}
             onChange={(e) => setFloat(e.target.value)}

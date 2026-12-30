@@ -72,7 +72,7 @@ async fn static_headers(req: Request, next: Next) -> Response {
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(concat!(
             "default-src 'self'; img-src 'self' data: blob:; ",
-            "style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; ",
+            "style-src 'self'; font-src 'self' data:; connect-src 'self'; ",
             "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
         )),
     );
@@ -179,6 +179,10 @@ fn api_v1() -> Router<AppState> {
             get(handlers::settings::currency).put(handlers::settings::set_currency),
         )
         .route(
+            "/settings/margin",
+            get(handlers::settings::margin).put(handlers::settings::set_margin),
+        )
+        .route(
             "/depots/{depot_id}/commissions",
             get(handlers::commissions::list),
         )
@@ -234,7 +238,7 @@ fn api_v1() -> Router<AppState> {
         )
         .route(
             "/categories/{category_id}",
-            patch(handlers::catalog::update_category),
+            patch(handlers::catalog::update_category).delete(handlers::catalog::delete_category),
         )
         .route(
             "/products",
@@ -258,6 +262,28 @@ fn api_v1() -> Router<AppState> {
             get(handlers::stock::movements),
         )
         .route(
+            "/depots/{depot_id}/stock/replenishment",
+            get(handlers::stock::replenishment),
+        )
+        .route("/receivables/overdue", get(handlers::receivables::overdue))
+        .route(
+            "/customers/{customer_id}/payment-term",
+            get(handlers::receivables::get_payment_term)
+                .put(handlers::receivables::put_payment_term),
+        )
+        .route("/notifications", get(handlers::notifications::list))
+        .route(
+            "/notifications/read-all",
+            post(handlers::notifications::read_all),
+        )
+        .route(
+            "/notifications/{notification_id}/read",
+            post(handlers::notifications::read),
+        )
+        .route("/stock/activity", get(handlers::stock::activity))
+        .route("/stock/totals", get(handlers::stock::totals))
+        .route("/stock/depots", get(handlers::stock::depot_totals))
+        .route(
             "/depots/{depot_id}/stock/adjustments",
             post(handlers::stock::adjust),
         )
@@ -274,6 +300,7 @@ fn api_v1() -> Router<AppState> {
             "/depots/{depot_id}/sync/snapshot",
             get(handlers::sync::snapshot),
         )
+        .route("/depots/{depot_id}/sync/pull", get(handlers::sync::pull))
         .route(
             "/depots/{depot_id}/quotes",
             get(handlers::quotes::list).post(handlers::quotes::create),
@@ -314,7 +341,7 @@ fn api_v1() -> Router<AppState> {
         .route("/cash-sessions/{cash_session_id}", get(handlers::cash::get))
         .route(
             "/cash-sessions/{cash_session_id}/movements",
-            post(handlers::cash::add_movement),
+            get(handlers::cash::movements).post(handlers::cash::add_movement),
         )
         .route(
             "/cash-sessions/{cash_session_id}/close",

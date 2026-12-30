@@ -2,6 +2,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Lock, Printer } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { CashSession } from '../../api/types'
+import { useCashMovements } from '../../api/queries'
 import { Sheet } from '../../components/Sheet'
 import { Button, Card } from '../../components/ui'
 import { dateTime } from '../../lib/format'
@@ -9,9 +10,10 @@ import { formatInt, formatMoney } from '../../lib/money'
 import { CloseForm } from './CloseForm'
 import { DifferenceBadge } from './DifferenceBadge'
 import { MovementForm } from './MovementForm'
-import { MOVEMENT_LABEL, summarize } from './summary'
+import { MOVEMENT_LABEL, orderTotals } from './summary'
 import { pendingBlockReason } from '../offline/guards'
 import { useOffline } from '../offline/useOffline'
+import { ActivityList } from '../../components/ActivityList'
 
 type Action = 'cash_in' | 'cash_out' | 'close' | null
 
@@ -20,7 +22,10 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
   const closeBlocked = pendingBlockReason(useOffline().pending)
   const navigate = useNavigate()
   const open = session.status === 'open'
-  const rows = summarize(session.movements)
+  const rows = orderTotals(session.totals)
+  const movementCount = session.totals.reduce((n, t) => n + t.count, 0)
+  const journal = useCashMovements(session.id)
+  const movements = journal.data?.pages.flatMap((p) => p.items) ?? []
 
   return (
     <div className="space-y-4">
@@ -59,17 +64,17 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
         {open ? (
           <Card className="sm:col-span-3">
             <p className="text-[0.8125rem] font-semibold text-slate-500">Espèces attendues</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums">{formatMoney(session.current_cash)}</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums">{formatMoney(session.current_cash)}</p>
           </Card>
         ) : (
           <>
             <Card>
               <p className="text-[0.8125rem] font-semibold text-slate-500">Attendu</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.expected_cash)}</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums">{formatMoney(session.expected_cash)}</p>
             </Card>
             <Card>
               <p className="text-[0.8125rem] font-semibold text-slate-500">Compté</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(session.counted_cash)}</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums">{formatMoney(session.counted_cash)}</p>
             </Card>
             <Card>
               <p className="text-[0.8125rem] font-semibold text-slate-500">Écart</p>
@@ -112,21 +117,24 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
         </div>
       </Card>
 
-      <Card title={`Journal (${session.movements.length})`}>
-        <ul className="divide-y divide-slate-100 text-sm">
-          {[...session.movements].reverse().map((m) => (
-            <li key={m.id} className="flex items-start justify-between gap-2 py-2">
-              <div className="min-w-0">
-                <p>{MOVEMENT_LABEL[m.movement_type]}</p>
-                <p className="truncate text-xs text-slate-500">
-                  {dateTime(m.created_at)}
-                  {m.reason && ` · ${m.reason}`}
-                </p>
-              </div>
-              <span className="shrink-0 font-medium tabular-nums">{formatMoney(m.amount)}</span>
-            </li>
-          ))}
-        </ul>
+      <Card title={`Journal (${movementCount})`}>
+        <ActivityList
+          bare
+          label="Journal de caisse"
+          items={movements.map((m) => ({
+            key: String(m.id),
+            title: MOVEMENT_LABEL[m.movement_type],
+            meta: dateTime(m.created_at),
+            note: m.reason || undefined,
+            amount: formatMoney(m.amount),
+            tone: m.amount.startsWith('-') ? 'out' : 'neutral',
+          }))}
+        />
+        {journal.hasNextPage && (
+          <Button variant="secondary" className="mt-3 w-full" loading={journal.isFetchingNextPage} onClick={() => journal.fetchNextPage()}>
+            Charger plus
+          </Button>
+        )}
       </Card>
 
       <Sheet open={action === 'cash_in'} onOpenChange={() => setAction(null)} title="Apport d’espèces">

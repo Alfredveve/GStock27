@@ -302,10 +302,10 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
             ),
             (
                 "Tarif",
-                if i.price_type == "wholesale" {
-                    "Gros"
-                } else {
-                    "Détail"
+                match i.price_type.as_str() {
+                    "wholesale" => "Gros",
+                    "mixed" => "Mixte",
+                    _ => "Détail",
                 }
                 .to_string(),
             ),
@@ -364,23 +364,23 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
         columns: vec![
             Column {
                 header: "Article",
-                width_mm: 76.0,
+                width_mm: 62.0,
             },
             Column {
                 header: "Qté",
-                width_mm: 16.0,
+                width_mm: 14.0,
             },
             Column {
                 header: "Prix unitaire",
-                width_mm: 30.0,
+                width_mm: 40.0,
             },
             Column {
                 header: "Remise",
-                width_mm: 28.0,
+                width_mm: 32.0,
             },
             Column {
                 header: "Montant",
-                width_mm: 36.0,
+                width_mm: 38.0,
             },
         ],
         rows,
@@ -407,6 +407,7 @@ pub fn document(r: &InvoiceResponse) -> AppResult<Table> {
                 i.issued_by_name
             ),
         ],
+        currency: Some(i.currency_label.clone()),
         portrait: true,
         header: Some(header),
     })

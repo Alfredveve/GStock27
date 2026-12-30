@@ -89,6 +89,7 @@ fn ret(key: &str, method: &str, lines: Value) -> Value {
 #[sqlx::test]
 async fn partial_returns_restock_refund_and_block_cancel(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (staff_id, staff) = c.user("vendeur", Role::Staff).await?;
     let (depot, bottle) = shop(&c, &admin).await?;
@@ -108,7 +109,7 @@ async fn partial_returns_restock_refund_and_block_cancel(db: PgPool) -> R {
             Method::POST,
             &format!("/depots/{depot}/sales"),
             &admin,
-            Some(json!({"idempotency_key": "vente-0001", "lines": [{"packaging_id": bottle, "quantity": 3}],
+            Some(json!({"walk_in": {"phone": "0600000000"}, "idempotency_key": "vente-0001", "lines": [{"packaging_id": bottle, "quantity": 3}],
                         "payments": [{"method": "cash", "amount": "1950"}]})),
         )
         .await?;
@@ -187,7 +188,7 @@ async fn partial_returns_restock_refund_and_block_cancel(db: PgPool) -> R {
     );
     assert_eq!(cash(&c, &admin).await?, "1300");
 
-    // Trop retourné, avoir sans client : refusés sans effet.
+    // Trop retourné, remboursement à crédit d'un passage (sans compte) : refusés sans effet.
     for (key, method, q) in [("retour-0002", "other", 3), ("retour-0003", "credit", 1)] {
         let body = ret(key, method, json!([{"sale_line_id": line, "quantity": q}]));
         assert_eq!(
@@ -254,6 +255,7 @@ async fn partial_returns_restock_refund_and_block_cancel(db: PgPool) -> R {
 #[sqlx::test]
 async fn credit_refund_with_exact_remainders(db: PgPool) -> R {
     let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
     let (_, admin) = c.user("admin", Role::Admin).await?;
     let (depot, bottle) = shop(&c, &admin).await?;
     let (_, cu) = c
@@ -261,7 +263,7 @@ async fn credit_refund_with_exact_remainders(db: PgPool) -> R {
             Method::POST,
             "/customers",
             &admin,
-            Some(json!({"code": "C1", "name": "Bar X", "credit_limit": "5000"})),
+            Some(json!({"phone": "0600000000", "code": "C1", "name": "Bar X", "credit_limit": "5000"})),
         )
         .await?;
     let customer = id_of(&cu)?;
@@ -272,9 +274,11 @@ async fn credit_refund_with_exact_remainders(db: PgPool) -> R {
             &format!("/depots/{depot}/sales"),
             &admin,
             Some(
+                // Remise de 950 : 1 950 − 950 = 1 000 < coût 1 500 → vente à perte, dérogation Admin.
                 json!({"idempotency_key": "vente-cred-01", "customer_id": customer,
                         "lines": [{"packaging_id": bottle, "quantity": 3, "discount": "950"}],
-                        "payments": [{"method": "credit", "amount": "1000"}]}),
+                        "payments": [{"method": "credit", "amount": "1000"}],
+                        "loss_override_reason": "remise commerciale"}),
             ),
         )
         .await?;

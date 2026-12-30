@@ -1,9 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { adjustPayload, breakdown, parseCount, type AdjustLineForm } from './stock'
+import { adjustPayload, breakdown, nextSort, parseCount, plural, quantityText, type AdjustLineForm } from './stock'
+
+describe('nextSort', () => {
+  it('cycle nom → récent → ancien → nom', () => {
+    expect(nextSort('name')).toBe('updated_desc')
+    expect(nextSort('updated_desc')).toBe('updated_asc')
+    expect(nextSort('updated_asc')).toBe('name')
+  })
+})
+
+describe('quantityText', () => {
+  const b = (name: string, quantity: number) => ({ packaging_id: name, name, units_per_package: 1, quantity })
+  it('phrase en français, pluriels et conjonction « et »', () => {
+    expect(quantityText([b('carton', 2), b('bouteille', 9)])).toBe('2 cartons et 9 bouteilles')
+    expect(quantityText([b('carton', 1), b('casier', 2), b('bouteille', 1)])).toBe('1 carton, 2 casiers et 1 bouteille')
+    expect(quantityText([b('pack', 3)])).toBe('3 packs')
+  })
+  it('soldes négatifs signés, zéros ignorés, libellé vide au choix', () => {
+    expect(quantityText([b('carton', -2), b('bouteille', 0)])).toBe('\u22122 cartons')
+    expect(quantityText([])).toBe('Rupture')
+    expect(quantityText([], 'Aucune vente')).toBe('Aucune vente')
+    expect(plural('casier', 1)).toBe('casier')
+    expect(plural('bouteille', 2)).toBe('bouteilles')
+    expect(plural('pack', 2)).toBe('packs')
+  })
+})
 
 const line = (o: Partial<AdjustLineForm>): AdjustLineForm => ({
   key: 'k', productName: 'Bière', packagingId: 'pk', direction: 'in', quantity: '1', unitCost: '', ...o,
 })
+
 
 describe('breakdown', () => {
   const b = (name: string, quantity: number) => ({ packaging_id: name, name, units_per_package: 1, quantity })

@@ -67,7 +67,12 @@ export interface ProductForm {
   isAlcoholic: boolean
   trackStock: boolean
   isActive: boolean
+  /** Seuil de marge du produit (%), vide = seuil global (Admin). */
+  marginThreshold: string
 }
+
+/** Pourcentage 0 à 100 avec 4 décimales au plus (vide accepté par le formulaire). */
+export const MARGIN_PERCENT = /^(100(\.0{1,4})?|\d{1,2}(\.\d{1,4})?)$/
 
 export const productForm = (p: Product): ProductForm => ({
   sku: p.sku,
@@ -76,6 +81,7 @@ export const productForm = (p: Product): ProductForm => ({
   isAlcoholic: p.is_alcoholic,
   trackStock: p.track_stock,
   isActive: p.is_active,
+  marginThreshold: p.margin_threshold ?? '',
 })
 
 export function productPatch(orig: Product, f: ProductForm): FormResult<Record<string, unknown>> {
@@ -90,15 +96,33 @@ export function productPatch(orig: Product, f: ProductForm): FormResult<Record<s
   if (f.isAlcoholic !== orig.is_alcoholic) patch.is_alcoholic = f.isAlcoholic
   if (orig.kind === 'product' && f.trackStock !== orig.track_stock) patch.track_stock = f.trackStock
   if (f.isActive !== orig.is_active) patch.is_active = f.isActive
+  const threshold = f.marginThreshold.trim()
+  if (threshold !== '' && !MARGIN_PERCENT.test(threshold)) {
+    return { ok: false, errors: { marginThreshold: '0 à 100 %, 4 décimales maximum' } }
+  }
+  if (threshold !== (orig.margin_threshold ?? '')) patch.margin_threshold = threshold === '' ? null : threshold
   return { ok: true, value: patch }
 }
 
+/** Règle de prix : prix détail sur l'unité de base, prix gros sur carton/casier/pack. */
 export interface PackRow {
   name: string
   units: string
   barcode: string
-  priceRetail: string
   priceWholesale: string
+}
+
+/** Conditionnements courants du dépôt, proposés en un clic à la création (facteur modifiable avant envoi). */
+export const PACKAGING_PRESETS = [
+  { key: 'carton', label: 'Carton', units: '12' },
+  { key: 'casier', label: 'Casier', units: '24' },
+  { key: 'pack', label: 'Pack', units: '10' },
+] as const
+
+/** Ligne de conditionnement pré-remplie (nom, facteur) ; le prix gros reste à saisir. */
+export const presetPack = (key: (typeof PACKAGING_PRESETS)[number]['key']): PackRow => {
+  const p = PACKAGING_PRESETS.find((x) => x.key === key)
+  return { name: p?.label.toLowerCase() ?? '', units: p?.units ?? '', barcode: '', priceWholesale: '' }
 }
 
 export interface NewProductForm {
@@ -107,11 +131,11 @@ export interface NewProductForm {
   categoryId: string
   kind: 'product' | 'service'
   isAlcoholic: boolean
-  base: Omit<PackRow, 'units'>
+  base: { name: string; barcode: string; priceRetail: string }
   packs: PackRow[]
 }
 
-/** Création : unité de base (facteur 1) + conditionnements (facteur entier > 1, noms uniques). */
+/** Création : unité de base (facteur 1, prix détail) + conditionnements (facteur entier > 1, prix gros). */
 export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
   const errors: Record<string, string> = {}
   if (f.sku.trim() === '') errors.sku = 'SKU requis'
@@ -126,7 +150,6 @@ export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
     name: f.base.name.trim(),
     barcode: f.base.barcode.trim() || undefined,
     price_retail: price('base.priceRetail', f.base.priceRetail),
-    price_wholesale: price('base.priceWholesale', f.base.priceWholesale),
   }
   const names = new Set([base.name.toLowerCase()])
   const packagings = f.packs.map((r, i) => {
@@ -142,7 +165,6 @@ export function newProductPayload(f: NewProductForm): FormResult<ProductInput> {
       name,
       units_per_package: units,
       barcode: r.barcode.trim() || undefined,
-      price_retail: price(`packs.${i}.priceRetail`, r.priceRetail),
       price_wholesale: price(`packs.${i}.priceWholesale`, r.priceWholesale),
     }
   })
