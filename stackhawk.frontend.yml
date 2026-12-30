@@ -5,7 +5,7 @@
 # Périmètre : pages publiques + spider AJAX. Les écrans authentifiés ne sont pas couverts (jeton en
 # sessionStorage, pas de recette d'authentification SPA) ; l'API est couverte par stackhawk.yml.
 app:
-  applicationId: ${HAWK_APP_ID:ec0ba38d-1e62-46a2-9d8d-bf48d6362fe7}
+  applicationId: ${HAWK_APP_ID:cfea1abc-e793-4be7-8109-5c18fd0e3a4f}
   env: ${FRONT_ENV:Frontend-Dev}
   host: ${FRONT_HOST:http://localhost:8082}
   excludePaths:
