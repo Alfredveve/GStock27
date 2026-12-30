@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
 import { VitePWA } from 'vite-plugin-pwa'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 // L'API Rust écoute sur 8081 (8080 occupé sur ce poste) : proxy en dev, pas de CORS.
 const API_TARGET = process.env.VITE_API_TARGET ?? 'http://127.0.0.1:8081'
@@ -58,5 +58,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
+    // Les parcours Playwright (e2e/) ne sont pas des tests Vitest.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })
