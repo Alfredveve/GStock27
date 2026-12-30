@@ -284,7 +284,7 @@ function SalesChart({ depotId, preset }: { depotId: string; preset: Preset }) {
       className="h-full"
       title={
         <>
-          Chiffre d'affaires net par jour, {preset === 'today' ? "aujourd'hui" : preset === 'month' ? 'mois en cours' : `${days || (preset === '30d' ? 30 : 7)} derniers jours`}
+          Chiffre d'affaires net par jour, {preset === 'today' ? '7 derniers jours' : preset === 'month' ? 'mois en cours' : `${days || (preset === '30d' ? 30 : 7)} derniers jours`}
           {q.data && (
             <span className="mt-0.5 block text-sm font-semibold text-slate-500 tabular-nums">
               Total {formatMoney(q.data.totals.revenue)}, marge {formatMoney(q.data.totals.margin)}
