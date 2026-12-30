@@ -509,7 +509,10 @@ pub(crate) async fn create_inner(
     for (product_id, (sold_base, name)) in &sold_by_product {
         let (quantity_base, threshold) =
             stock_repo::lock_level(&mut tx, depot_id, *product_id).await?;
-        if let Some(min) = threshold.filter(|min| quantity_base - sold_base < *min) {
+        // Hors ligne, la vente est déjà faite : le seuil ne la refuse pas (stock négatif accepté, cf. remove_stock_allowing_shortage).
+        if let Some(min) =
+            threshold.filter(|min| offline.is_none() && quantity_base - sold_base < *min)
+        {
             let sellable = (quantity_base - min).max(0);
             return Err(AppError::BelowThreshold(format!(
                 "seuil atteint pour « {name} » : {sellable} unité(s) vendable(s) au-dessus du seuil de {min} (stock {quantity_base})"

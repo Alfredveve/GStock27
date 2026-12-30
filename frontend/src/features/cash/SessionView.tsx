@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router'
 import type { CashSession } from '../../api/types'
 import { useCashMovements } from '../../api/queries'
 import { Sheet } from '../../components/Sheet'
-import { Button, Card } from '../../components/ui'
+import { Button, Card, ErrorBox } from '../../components/ui'
+import { errorMessage } from '../../lib/api'
 import { dateTime } from '../../lib/format'
 import { formatInt, formatMoney } from '../../lib/money'
 import { CloseForm } from './CloseForm'
@@ -130,8 +131,9 @@ export function SessionView({ session, owner }: { session: CashSession; owner?: 
             tone: m.amount.startsWith('-') ? 'out' : 'neutral',
           }))}
         />
+        {journal.isError && <ErrorBox message={errorMessage(journal.error)} />}
         {journal.hasNextPage && (
-          <Button variant="secondary" className="mt-3 w-full" loading={journal.isFetchingNextPage} onClick={() => journal.fetchNextPage()}>
+          <Button variant="secondary" className="mt-3 w-full print:hidden" loading={journal.isFetchingNextPage} onClick={() => journal.fetchNextPage()}>
             Charger plus
           </Button>
         )}
