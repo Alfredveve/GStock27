@@ -104,3 +104,50 @@ async fn sale_cannot_take_stock_below_threshold_even_for_admin(db: PgPool) -> R 
     assert_eq!(st, StatusCode::CREATED, "{v}");
     Ok(())
 }
+
+/// Hors ligne, la vente est déjà faite au comptoir : elle ne doit pas être refusée par le seuil
+/// (sinon toute la synchronisation échoue). En ligne, la même vente reste refusée.
+#[sqlx::test]
+async fn offline_sale_may_cross_threshold(db: PgPool) -> R {
+    let c = Ctx::new(db)?;
+    common::walk_in(&c.db).await?;
+    let (_, admin) = c.user("admin", Role::Admin).await?;
+    let (depot, product, base) = setup(&c, &admin, 10).await?;
+    set_threshold(&c, &admin, depot, product, json!(10)).await?;
+
+    let (st, v) = sell(&c, &admin, depot, &base, "seuil-hl-online").await?;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
+    assert_eq!(v["error"]["code"], "BELOW_THRESHOLD", "{v}");
+
+    let (st, s) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/cash-sessions"),
+            &admin,
+            Some(json!({"opening_float": "0"})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::CREATED, "{s}");
+    let (st, v) = c
+        .call(
+            Method::POST,
+            &format!("/depots/{depot}/sync/push"),
+            &admin,
+            Some(json!({"operations": [{
+                "operation_id": Uuid::new_v4(),
+                "kind": "sale",
+                "client_created_at": "2026-12-11T10:42:05Z",
+                "offline_ref": "HL-D1-0001",
+                "sale": {
+                    "customer_id": common::WALK_IN,
+                    "price_type": "retail",
+                    "lines": [{"packaging_id": base, "quantity": 1, "unit_price": "650"}],
+                    "payments": [{"method": "cash", "amount": "650"}]
+                }
+            }]})),
+        )
+        .await?;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["results"][0]["status"], "applied", "{v}");
+    Ok(())
+}

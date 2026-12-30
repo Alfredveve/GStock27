@@ -250,7 +250,8 @@ export function NotificationBell() {
   // Les alertes de stock faible sont déjà comptées dans « À traiter » (état courant du stock) :
   // ne restent ici que les relances clients, pour ne pas afficher deux fois la même information.
   const persistedItems = (persisted?.items ?? []).filter((n) => n.kind !== 'low_stock')
-  const unread = persistedItems.filter((n) => n.read_at === null).length
+  // Pastille = seuls les éléments réellement listés (10 au plus), pour ne pas compter l'invisible.
+  const unread = persistedItems.slice(0, 10).filter((n) => n.read_at === null).length
   const markAll = useMarkAllNotificationsRead()
   const [open, setOpen] = useState(false)
   // Nouveautés figées à l'ouverture : elles restent signalées tant que le panneau est ouvert.

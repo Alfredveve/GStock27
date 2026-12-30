@@ -358,6 +358,7 @@ function useSessionUpdated() {
   const qc = useQueryClient()
   return (s: CashSession) => {
     qc.setQueryData(cashKeys.session(s.id), s)
+    qc.invalidateQueries({ queryKey: cashKeys.movements(s.id) })
     qc.invalidateQueries({ queryKey: posKeys.session })
     qc.invalidateQueries({ queryKey: ['cash-sessions'] })
     qc.invalidateQueries({ queryKey: ['dashboard'] })
@@ -1019,7 +1020,6 @@ export function useReplenishment(depotId: string | null, horizonDays: number) {
   })
 }
 
-/** Clients en retard (Admin, Superuser), du plus gros montant échu au plus petit. */
 /** Relances, par pages (« Charger plus »), du plus gros montant échu au plus petit. */
 export function useOverdueCustomers(enabled = true) {
   return useInfiniteQuery({

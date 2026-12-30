@@ -16,6 +16,7 @@ export function PaymentTermCard({ customerId }: { customerId: string }) {
   const start = () => {
     setValue(q.data?.payment_term_days?.toString() ?? '')
     setError(null)
+    save.reset()
     setEditing(true)
   }
 

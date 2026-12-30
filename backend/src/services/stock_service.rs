@@ -683,8 +683,7 @@ pub async fn totals(
     let rows =
         repo::product_totals(&state.db, auth.id(), all, like.as_deref(), limit, offset).await?;
     let ids: Vec<Uuid> = rows.iter().map(|r| r.product_id).collect();
-    let mut by_product: std::collections::HashMap<Uuid, Vec<DepotTotalView>> =
-        std::collections::HashMap::new();
+    let mut by_product: HashMap<Uuid, Vec<DepotTotalView>> = HashMap::new();
     if !ids.is_empty() {
         for d in repo::depot_totals(&state.db, auth.id(), all, &ids).await? {
             by_product
