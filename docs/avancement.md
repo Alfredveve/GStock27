@@ -2,6 +2,35 @@
 
 État constaté le 2026-12-28, branche `feat/dashboard` (commit `90cdea2`).
 
+## 0. Passe de stabilisation (2026-12-31)
+
+Contrôles exécutés sur la base locale `gstock27` (PostgreSQL 18), sans toucher à la production :
+
+| Contrôle | Commande | Résultat |
+|---|---|---|
+| Format backend | `cargo fmt --check` | OK |
+| Lint backend | `cargo clippy --all-targets -- -D warnings` | OK |
+| Tests backend | `cargo test` | 302 réussis, 0 échec, 59 suites |
+| Lint frontend | `npm run lint` / `npx oxlint src` | OK |
+| Tests frontend | `npm test` | 240 réussis (après correction du délai, voir ci-dessous) |
+| Build frontend | `npm run build` | OK, PWA générée (18 entrées) |
+
+### Défauts confirmés et corrigés
+- `backend/src/main.rs` : préfixe parasite `http://localhost:5173/treasuryuse` sur la ligne `use gstock27_backend::{` ; le binaire ne compilait plus. Ligne ramenée à la version de HEAD.
+
+### Défauts ouverts
+- Aucun défaut bloquant ouvert dans les contrôles automatiques.
+
+### Corrigé ensuite
+- `frontend/src/pages/AccountingPage.test.tsx` : dépassement de délai de 5 s sous charge. Le test ne prend que 0,3 s seul ; délai explicite de 30 s ajouté (documenté dans le test). Suite frontend complète relancée : 240/240 réussis, lint OK.
+
+### Non exécuté dans cette passe
+- Test e2e Playwright (`npm run test:e2e`) : exige `E2E_DATABASE_URL` (base dédiée à créer) et `E2E_ADMIN_PASSWORD`, plus Chrome installé.
+- Parcours fonctionnels listés dans la mission : la plupart sont couverts par les tests backend existants (concurrence stock, transferts, inventaires, consignes, factures PDF, devis, sync hors ligne, imports, comptabilité). Aucune nouvelle couverture n'a été ajoutée dans cette passe.
+- Procédures d'installation Windows/Linux, sauvegarde et restauration sur base de test : non exécutées.
+- Validation SYSCOHADA par un expert-comptable : à faire.
+- Tests sur matériel réel (tablette, mobile, caisses simultanées, coupure réseau réelle) : à faire.
+
 ## 1. Rapport de contrôles
 
 | Contrôle | Commande | Résultat |

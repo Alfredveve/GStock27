@@ -52,5 +52,8 @@ describe('AccountingPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirmer la clôture' }))
     expect(mutate).toHaveBeenCalledTimes(1)
     expect(mutate.mock.calls[0][0]).toBe('2026-10')
-  })
+    // Le test prend ~0,3 s seul, mais le premier rendu jsdom peut dépasser
+    // le délai par défaut (5 s) quand toute la suite tourne en parallèle.
+    // Délai explicite : ne masque pas un blocage réel (le test reste synchrone).
+  }, 30_000)
 })
