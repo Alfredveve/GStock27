@@ -438,8 +438,8 @@
     "semantic_hash": ""
   },
   "backend/src/main.rs": {
-    "mtime": 1798204678.2816188,
-    "seen": 1798226148.2499297,
+    "mtime": 1798712668.9196553,
+    "seen": 1798718614.49059,
     "ast_hash": "9f8002fe6d8e0b0cb5f3c6d483f76878",
     "semantic_hash": ""
   },
@@ -2256,9 +2256,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/AccountingPage.test.tsx": {
-    "mtime": 1797106010.0339303,
-    "seen": 1797136094.3729024,
-    "ast_hash": "ba1b97ee8ab2bb778bca539b0eca45b9",
+    "mtime": 1798714276.3245454,
+    "seen": 1798718614.6759593,
+    "ast_hash": "4b6d220ac72710ed6aa28655129c1dd0",
     "semantic_hash": ""
   },
   "frontend/src/pages/AccountingPage.tsx": {
@@ -2334,9 +2334,9 @@
     "semantic_hash": ""
   },
   "frontend/src/pages/DashboardPage.tsx": {
-    "mtime": 1798625945.0149374,
-    "seen": 1798628042.604652,
-    "ast_hash": "2f215823d46b6c116c91d9b16477d504",
+    "mtime": 1798631372.7499099,
+    "seen": 1798718614.6807187,
+    "ast_hash": "b9adf60868138b49ebb5ce4b3a6cfe68",
     "semantic_hash": ""
   },
   "frontend/src/pages/ExpensePage.tsx": {
@@ -3168,9 +3168,81 @@
     "semantic_hash": ""
   },
   "docs/avancement.md": {
-    "mtime": 1798456906.1247067,
-    "seen": 1798628042.794838,
-    "ast_hash": "60788af5950fa6d68668a777fee22951",
+    "mtime": 1798714335.9699564,
+    "seen": 1798718614.7089808,
+    "ast_hash": "25980b0c551af18f8eb4b44611db313e",
+    "semantic_hash": ""
+  },
+  ".agents/skills/nettoyage/nettoyer.ps1": {
+    "mtime": 1797129907.8641322,
+    "seen": 1798718614.4491065,
+    "ast_hash": "60765eae215821757014317415500352",
+    "semantic_hash": ""
+  },
+  ".codex/hooks.json": {
+    "mtime": 1798711444.7251322,
+    "seen": 1798718614.4491065,
+    "ast_hash": "3a43360c08b31eec2d19c6164f0d1f6f",
+    "semantic_hash": ""
+  },
+  ".agents/skills/bonnes-pratiques/SKILL.md": {
+    "mtime": 1798711444.6503625,
+    "seen": 1798718614.7040396,
+    "ast_hash": "27b92d93af1b8f177a1ebeb36999aaa6",
+    "semantic_hash": ""
+  },
+  ".agents/skills/bonnes-pratiques/react.md": {
+    "mtime": 1797161611.9965916,
+    "seen": 1798718614.7040396,
+    "ast_hash": "22af36d9757e9aff88fbeb2f5a16e8ee",
+    "semantic_hash": ""
+  },
+  ".agents/skills/bonnes-pratiques/rust-api.md": {
+    "mtime": 1797161612.0326643,
+    "seen": 1798718614.7040396,
+    "ast_hash": "b5beb0861653e8c4002a4bc6b5214419",
+    "semantic_hash": ""
+  },
+  ".agents/skills/bonnes-pratiques/tailwind.md": {
+    "mtime": 1797161612.0309138,
+    "seen": 1798718614.7040396,
+    "ast_hash": "1af3a0f257c2d99817366131f877db84",
+    "semantic_hash": ""
+  },
+  ".agents/skills/exploitation/SKILL.md": {
+    "mtime": 1798711444.658527,
+    "seen": 1798718614.7040396,
+    "ast_hash": "96cbc7649578ef5eadce4fceca2f003b",
+    "semantic_hash": ""
+  },
+  ".agents/skills/nettoyage/SKILL.md": {
+    "mtime": 1798711444.7113616,
+    "seen": 1798718614.7040396,
+    "ast_hash": "dca0649a71e00162db177e2dc3ff4344",
+    "semantic_hash": ""
+  },
+  ".agents/skills/token-efficient-routing/SKILL.md": {
+    "mtime": 1798711444.7113616,
+    "seen": 1798718614.7040396,
+    "ast_hash": "a2f2b791c92dae85fd5b1de3248051a7",
+    "semantic_hash": ""
+  },
+  ".agents/skills/ui-layout/SKILL.md": {
+    "mtime": 1798711444.7200735,
+    "seen": 1798718614.7040396,
+    "ast_hash": "7dba4cc2ebff11eca6cff7a24e0d1f4e",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1798711444.6205268,
+    "seen": 1798718614.7089808,
+    "ast_hash": "1d5303123d22f49515776f870912ff58",
+    "semantic_hash": ""
+  },
+  "Photo_visa.png": {
+    "mtime": 1798716029.2790475,
+    "seen": 1798718614.7191,
+    "ast_hash": "c759f25efb686768eaa6395505877490",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
